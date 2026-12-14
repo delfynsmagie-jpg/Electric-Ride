@@ -1,0 +1,51 @@
+using UnityEngine;
+
+namespace ElectricRide.Core
+{
+    /// <summary>
+    /// Single place where every input source (touch HUD, keyboard, tests) writes the
+    /// player's intent. Gameplay code only reads from here.
+    /// </summary>
+    public static class InputHub
+    {
+        /// <summary>Left joystick, x = right, y = forward, magnitude 0..1.</summary>
+        public static Vector2 Move;
+        public static bool Throttle;
+        public static bool Brake;
+        public static bool Wheelie;
+        public static bool Drift;
+
+        /// <summary>Camera look delta in screen pixels accumulated since last read.</summary>
+        static Vector2 lookDelta;
+        static int interactRequests;
+
+        public static void AddLook(Vector2 delta) => lookDelta += delta;
+
+        public static Vector2 ConsumeLook()
+        {
+            var d = lookDelta;
+            lookDelta = Vector2.zero;
+            return d;
+        }
+
+        public static void RequestInteract() => interactRequests++;
+
+        public static bool ConsumeInteract()
+        {
+            if (interactRequests <= 0) return false;
+            interactRequests = 0;
+            return true;
+        }
+
+        public static void ResetAll()
+        {
+            Move = Vector2.zero;
+            Throttle = Brake = Wheelie = Drift = false;
+            lookDelta = Vector2.zero;
+            interactRequests = 0;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetOnLoad() => ResetAll();
+    }
+}

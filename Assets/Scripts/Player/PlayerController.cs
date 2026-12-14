@@ -1,0 +1,261 @@
+using ElectricRide.Core;
+using ElectricRide.Scooter;
+using UnityEngine;
+
+namespace ElectricRide.Player
+{
+    public enum PlayerState { OnFoot, Mounting, Riding, Dismounting }
+
+    /// <summary>
+    /// On-foot movement (walk/run relative to the camera), detection of nearby scooters,
+    /// mounting and dismounting with a short transition, and translation of the touch
+    /// controls into scooter inputs while riding.
+    /// </summary>
+    [RequireComponent(typeof(CharacterController))]
+    public sealed class PlayerController : MonoBehaviour
+    {
+        public float walkSpeed = 1.9f;
+        public float runSpeed = 5.2f;
+        public float turnSpeed = 720f;
+        public float gravity = -20f;
+        public float interactRange = 2.4f;
+        public float mountDuration = 0.6f;
+        public Transform cameraTransform;
+
+        public PlayerState State { get; private set; }
+        public ScooterController CurrentScooter { get; private set; }
+        public ScooterController NearbyScooter { get; private set; }
+        public float HorizontalSpeed { get; private set; }
+
+        CharacterController cc;
+        HumanoidAnimator anim;
+        HumanoidRig rig;
+        float verticalVelocity;
+        float transition;
+        Vector3 transitionFromLocal;
+        Quaternion transitionFromRot;
+        Vector3 dismountTarget;
+        bool dismountBraking;
+
+        void Awake()
+        {
+            cc = GetComponent<CharacterController>();
+            cc.height = 1.78f;
+            cc.radius = 0.28f;
+            cc.center = new Vector3(0f, 0.89f, 0f);
+            cc.stepOffset = 0.35f;
+            cc.slopeLimit = 50f;
+            cc.skinWidth = 0.03f;
+            anim = GetComponent<HumanoidAnimator>();
+            rig = GetComponent<HumanoidRig>();
+        }
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            switch (State)
+            {
+                case PlayerState.OnFoot: UpdateOnFoot(dt); break;
+                case PlayerState.Mounting: UpdateMounting(dt); break;
+                case PlayerState.Riding: UpdateRiding(); break;
+                case PlayerState.Dismounting: UpdateDismounting(dt); break;
+            }
+        }
+
+        // ------------------------------------------------------------------ on foot
+
+        void UpdateOnFoot(float dt)
+        {
+            Vector2 m = Vector2.ClampMagnitude(InputHub.Move, 1f);
+            float mag = m.magnitude;
+            Vector3 camF = Vector3.forward, camR = Vector3.right;
+            if (cameraTransform != null)
+            {
+                camF = Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up);
+                if (camF.sqrMagnitude < 1e-4f) camF = Vector3.ProjectOnPlane(cameraTransform.up, Vector3.up);
+                camF.Normalize();
+                camR = Vector3.Cross(Vector3.up, camF);
+            }
+            Vector3 dir = camF * m.y + camR * m.x;
+            float speed = mag < 0.75f ? walkSpeed * (mag / 0.75f) : Mathf.Lerp(walkSpeed, runSpeed, (mag - 0.75f) / 0.25f);
+            Vector3 vel = mag > 0.05f ? dir.normalized * speed : Vector3.zero;
+            if (vel.sqrMagnitude > 0.01f)
+            {
+                Quaternion look = Quaternion.LookRotation(vel, Vector3.up);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, look, turnSpeed * dt);
+            }
+            if (cc.isGrounded && verticalVelocity < 0f) verticalVelocity = -2f;
+            verticalVelocity += gravity * dt;
+            Vector3 before = transform.position;
+            cc.Move((vel + Vector3.up * verticalVelocity) * dt);
+            Vector3 moved = transform.position - before;
+            moved.y = 0f;
+            HorizontalSpeed = dt > 0f ? moved.magnitude / dt : 0f;
+            if (anim != null) { anim.speed = HorizontalSpeed; anim.riding = false; }
+
+            NearbyScooter = FindNearbyScooter();
+            if (InputHub.ConsumeInteract() && NearbyScooter != null) BeginMount(NearbyScooter);
+        }
+
+        ScooterController FindNearbyScooter()
+        {
+            ScooterController best = null;
+            float bestDist = interactRange;
+            var list = ScooterController.All;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var s = list[i];
+                if (s == null || s.HasRider) continue;
+                Vector3 d = s.transform.position - transform.position;
+                d.y *= 0.5f;
+                float dist = d.magnitude;
+                if (dist < bestDist) { bestDist = dist; best = s; }
+            }
+            return best;
+        }
+
+        // ------------------------------------------------------------------ mounting
+
+        public void BeginMount(ScooterController s)
+        {
+            if (s == null || s.riderAnchor == null) return;
+            CurrentScooter = s;
+            NearbyScooter = null;
+            cc.enabled = false;
+            transform.SetParent(s.riderAnchor, true);
+            transitionFromLocal = transform.localPosition;
+            transitionFromRot = transform.localRotation;
+            transition = 0f;
+            State = PlayerState.Mounting;
+            if (anim != null) { anim.scooter = s; anim.riding = true; anim.speed = 0f; }
+            if (rig != null) rig.SetHelmet(true);
+        }
+
+        void UpdateMounting(float dt)
+        {
+            transition = Mathf.Clamp01(transition + dt / mountDuration);
+            float t = transition * transition * (3f - 2f * transition);
+            // small hop onto the deck
+            float hop = Mathf.Sin(t * Mathf.PI) * 0.12f;
+            transform.localPosition = Vector3.Lerp(transitionFromLocal, Vector3.zero, t) + Vector3.up * hop;
+            transform.localRotation = Quaternion.Slerp(transitionFromRot, Quaternion.identity, t);
+            if (transition >= 1f)
+            {
+                transform.localPosition = Vector3.zero;
+                transform.localRotation = Quaternion.identity;
+                State = PlayerState.Riding;
+                CurrentScooter.SetRider(true);
+            }
+        }
+
+        // ------------------------------------------------------------------ riding
+
+        void UpdateRiding()
+        {
+            var s = CurrentScooter;
+            if (s == null) { ForceOnFoot(); return; }
+            Vector2 m = Vector2.ClampMagnitude(InputHub.Move, 1f);
+            var input = new ScooterInput
+            {
+                steer = Mathf.Sign(m.x) * Mathf.Pow(Mathf.Abs(m.x), 1.35f),
+                throttle = InputHub.Throttle ? 1f : Mathf.Clamp01((m.y - 0.25f) / 0.7f),
+                brake = InputHub.Brake ? 1f : (m.y < -0.35f && s.ForwardSpeed > 0.8f ? Mathf.Clamp01((-m.y - 0.35f) / 0.6f) * 0.7f : 0f),
+                reverse = m.y < -0.5f && s.ForwardSpeed < 0.8f && !InputHub.Throttle,
+                wheelie = InputHub.Wheelie,
+                drift = InputHub.Drift
+            };
+            s.input = input;
+            if (InputHub.ConsumeInteract()) BeginDismount();
+        }
+
+        public void BeginDismount()
+        {
+            if (CurrentScooter == null) return;
+            State = PlayerState.Dismounting;
+            dismountBraking = true;
+            transition = 0f;
+        }
+
+        void UpdateDismounting(float dt)
+        {
+            var s = CurrentScooter;
+            if (s == null) { ForceOnFoot(); return; }
+            if (dismountBraking)
+            {
+                s.input = new ScooterInput { brake = 1f };
+                if (s.SpeedKmh > 2.5f) return;
+                dismountBraking = false;
+                s.SetRider(false);
+                s.Park();
+                if (anim != null) anim.riding = false;
+                if (rig != null) rig.SetHelmet(false);
+                transform.SetParent(null, true);
+                transitionFromLocal = transform.position;
+                transitionFromRot = transform.rotation;
+                dismountTarget = FindDismountPoint(s);
+                transition = 0f;
+            }
+            transition = Mathf.Clamp01(transition + dt / mountDuration);
+            float t = transition * transition * (3f - 2f * transition);
+            Vector3 p = Vector3.Lerp(transitionFromLocal, dismountTarget, t) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 0.08f;
+            transform.position = p;
+            Vector3 fwd = Vector3.ProjectOnPlane(s.transform.forward, Vector3.up).normalized;
+            transform.rotation = Quaternion.Slerp(transitionFromRot, Quaternion.LookRotation(fwd, Vector3.up), t);
+            if (transition >= 1f) ForceOnFoot();
+        }
+
+        Vector3 FindDismountPoint(ScooterController s)
+        {
+            Vector3 basePos = s.transform.position;
+            Vector3 side = -s.transform.right;
+            foreach (var candidate in new[] { basePos + side * 0.65f, basePos - side * 0.65f, basePos - s.transform.forward * 1.1f })
+            {
+                Vector3 c = candidate;
+                if (UnityEngine.Physics.Raycast(c + Vector3.up * 1.5f, Vector3.down, out var hit, 3f, GameLayers.WorldMask, QueryTriggerInteraction.Ignore))
+                    c.y = hit.point.y;
+                Vector3 p0 = c + Vector3.up * 0.35f, p1 = c + Vector3.up * 1.5f;
+                if (!UnityEngine.Physics.CheckCapsule(p0, p1, 0.25f, GameLayers.WorldMask, QueryTriggerInteraction.Ignore))
+                    return c;
+            }
+            return basePos + side * 0.65f;
+        }
+
+        void ForceOnFoot()
+        {
+            transform.SetParent(null, true);
+            Vector3 fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            if (fwd.sqrMagnitude > 1e-4f) transform.rotation = Quaternion.LookRotation(fwd.normalized, Vector3.up);
+            cc.enabled = true;
+            verticalVelocity = 0f;
+            CurrentScooter = null;
+            State = PlayerState.OnFoot;
+            if (anim != null) { anim.riding = false; anim.scooter = null; }
+            if (rig != null) rig.SetHelmet(false);
+        }
+
+        /// <summary>Puts the player back on foot at a position (used by the respawn button).</summary>
+        public void Respawn(Vector3 position, Quaternion rotation)
+        {
+            if (CurrentScooter != null && State != PlayerState.OnFoot)
+            {
+                CurrentScooter.SetRider(false);
+                CurrentScooter.Park();
+            }
+            ForceOnFoot();
+            cc.enabled = false;
+            transform.SetPositionAndRotation(position, rotation);
+            cc.enabled = true;
+        }
+
+        /// <summary>Creates the playable character.</summary>
+        public static PlayerController Create(Vector3 position, Quaternion rotation, Outfit outfit)
+        {
+            var go = new GameObject("Player") { layer = GameLayers.Actors };
+            go.transform.SetPositionAndRotation(position, rotation);
+            go.AddComponent<CharacterController>();
+            HumanoidRig.Build(go.transform, outfit);
+            go.AddComponent<HumanoidAnimator>();
+            return go.AddComponent<PlayerController>();
+        }
+    }
+}

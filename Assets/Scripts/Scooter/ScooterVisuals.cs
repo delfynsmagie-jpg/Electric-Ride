@@ -1,0 +1,109 @@
+using ElectricRide.Core;
+using UnityEngine;
+
+namespace ElectricRide.Scooter
+{
+    /// <summary>
+    /// Animates the moving parts of a scooter model from the physics state: steering,
+    /// suspension travel, wheel spin, swing arms, springs, kickstand and lights.
+    /// </summary>
+    public sealed class ScooterVisuals : MonoBehaviour
+    {
+        public ScooterController controller;
+        public Transform steer;           // rotates around the steering axis (local Y)
+        public Transform frontHolder;     // slides along the steering axis
+        public Transform frontSpin;       // spins around local X
+        public Transform rearHolder;      // moves vertically in body space
+        public Transform rearSpin;
+        public Transform rearArm;         // swing arm pivot (optional)
+        public Transform rearSpring;      // stretched between two points (optional)
+        public Transform rearSpringTop;
+        public Transform kickstand;
+        public Transform visualRoot;      // tilted on the kickstand when parked
+        public Transform gripLeft, gripRight, footFront, footRear, riderAnchor;
+        public float rakeDegrees = 14f;
+        public float rearArmLength = 0.3f;
+
+        public Material headlightMat, tailLightMat, displayMat;
+        public Light headlight;
+
+        static readonly Color TailIdle = new Color(1.2f, 0.05f, 0.05f);
+        static readonly Color TailBrake = new Color(6f, 0.25f, 0.2f);
+        static readonly Color HeadOn = new Color(5f, 5f, 4.6f);
+        static readonly Color DisplayOn = new Color(0.4f, 2.2f, 1.4f);
+
+        float parkedTilt;
+        bool lastPower;
+        bool lastBrake;
+
+        void Start()
+        {
+            ApplyLights(true);
+        }
+
+        void LateUpdate() => Evaluate(Time.deltaTime, false);
+
+        /// <summary>Updates every moving part; public so edit-mode tools can refresh the model.</summary>
+        public void Evaluate(float dt, bool forceLights)
+        {
+            if (controller == null || controller.spec == null) return;
+            var spec = controller.spec;
+            if (forceLights) ApplyLights(true);
+
+            if (steer != null) steer.localRotation = Quaternion.Euler(0f, controller.SteerAngle, 0f);
+
+            // front suspension: slide along the raked steering axis
+            if (frontHolder != null)
+            {
+                float dy = controller.Front.LocalCenterY - spec.wheelRadius;
+                frontHolder.localPosition = Vector3.up * (dy / Mathf.Cos(rakeDegrees * Mathf.Deg2Rad));
+            }
+            if (rearHolder != null)
+            {
+                float dy = controller.Rear.LocalCenterY - spec.wheelRadius;
+                rearHolder.localPosition = new Vector3(0f, spec.wheelRadius + dy, -spec.wheelbase * 0.5f);
+                if (rearArm != null)
+                {
+                    float angle = Mathf.Asin(Mathf.Clamp(dy / Mathf.Max(0.05f, rearArmLength), -0.9f, 0.9f)) * Mathf.Rad2Deg;
+                    rearArm.localRotation = Quaternion.Euler(angle, 0f, 0f);
+                }
+            }
+            if (frontSpin != null) frontSpin.localRotation = Quaternion.Euler(controller.Front.spinAngle, 0f, 0f);
+            if (rearSpin != null) rearSpin.localRotation = Quaternion.Euler(controller.Rear.spinAngle, 0f, 0f);
+
+            if (rearSpring != null && rearSpringTop != null && rearHolder != null)
+            {
+                Vector3 bottom = rearHolder.localPosition + new Vector3(0f, 0.02f, 0.06f);
+                Vector3 top = rearSpringTop.localPosition;
+                Vector3 d = top - bottom;
+                rearSpring.localPosition = bottom;
+                if (d.sqrMagnitude > 1e-6f)
+                    rearSpring.localRotation = Quaternion.FromToRotation(Vector3.up, d.normalized);
+                rearSpring.localScale = new Vector3(1f, d.magnitude / 0.12f, 1f);
+            }
+
+            bool parked = controller.Body != null && controller.Body.isKinematic;
+            float tiltTarget = parked ? -7f : 0f;
+            parkedTilt = Mathf.MoveTowards(parkedTilt, tiltTarget, 40f * dt);
+            if (visualRoot != null) visualRoot.localRotation = Quaternion.Euler(0f, 0f, -parkedTilt);
+            if (kickstand != null)
+                kickstand.localRotation = Quaternion.Slerp(kickstand.localRotation,
+                    Quaternion.Euler(parked ? 0f : -80f, 0f, parked ? -25f : 0f), 10f * dt);
+
+            if (controller.PoweredOn != lastPower || controller.IsBraking != lastBrake) ApplyLights(false);
+        }
+
+        void ApplyLights(bool force)
+        {
+            bool on = controller != null && controller.PoweredOn;
+            bool braking = controller != null && controller.IsBraking;
+            if (!force && on == lastPower && braking == lastBrake) return;
+            lastPower = on;
+            lastBrake = braking;
+            MaterialLibrary.SetEmission(headlightMat, on ? HeadOn : Color.black);
+            MaterialLibrary.SetEmission(displayMat, on ? DisplayOn : Color.black);
+            MaterialLibrary.SetEmission(tailLightMat, braking ? TailBrake : on ? TailIdle : new Color(0.15f, 0f, 0f));
+            if (headlight != null) headlight.enabled = on && EnvironmentState.IsDark;
+        }
+    }
+}

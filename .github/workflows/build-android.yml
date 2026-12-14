@@ -1,0 +1,163 @@
+name: Build Android
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+    inputs:
+      aab:
+        description: 'Also build a Play Store bundle (AAB)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build
+  cancel-in-progress: true
+
+env:
+  UNITY_VERSION: '6000.7'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell || true
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - name: Restore Unity Library cache
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('Packages/manifest.json') }}-${{ hashFiles('Assets/**/*.cs', 'Assets/**/*.asmdef') }}
+          restore-keys: |
+            Library-Android-${{ hashFiles('Packages/manifest.json') }}-
+            Library-Android-
+
+      - name: Install Unity ${{ env.UNITY_VERSION }} with the Android module
+        id: unity
+        uses: buildalon/unity-setup@v3
+        with:
+          unity-version: ${{ env.UNITY_VERSION }}
+          version-file: 'None'
+          build-targets: Android
+
+      - name: Activate the Unity Personal licence
+        uses: buildalon/activate-unity-license@v3
+        with:
+          license: 'personal'
+          username: ${{ secrets.UNITY_USERNAME }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+
+      - name: Resolve packages (first run only)
+        run: bash ci/resolve-packages.sh
+
+      - name: Bootstrap project (URP, scene, materials, Android settings)
+        run: bash ci/unity.sh bootstrap -executeMethod ElectricRide.EditorTools.ProjectBootstrap.Run -quit
+
+      - name: Tests EditMode
+        id: editmode
+        continue-on-error: true
+        run: bash ci/unity.sh editmode -runTests -testPlatform EditMode -testResults "$GITHUB_WORKSPACE/Logs/editmode.xml"
+
+      - name: Tests PlayMode (physics, player, city)
+        id: playmode
+        continue-on-error: true
+        run: bash ci/unity.sh playmode -runTests -testPlatform PlayMode -testResults "$GITHUB_WORKSPACE/Logs/playmode.xml"
+
+      - name: Test summary
+        id: tests
+        if: always()
+        continue-on-error: true
+        run: |
+          python3 ci/test_summary.py > /dev/null; RESULT=$?
+          cat Logs/test-summary.md >> "$GITHUB_STEP_SUMMARY"
+          exit $RESULT
+
+      - name: Screenshots (software rendering)
+        id: screenshots
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglu1-mesa > /dev/null
+          ER_SCREENSHOT_DIR="$GITHUB_WORKSPACE/Screenshots" bash ci/unity.sh screenshots --graphics -executeMethod ElectricRide.EditorTools.ScreenshotCapture.Run -quit
+
+      - name: Build APK
+        env:
+          ER_VERSION: 0.1.${{ github.run_number }}
+          ER_VERSION_CODE: ${{ github.run_number }}
+          ER_BUILD_DIR: Builds/Android
+        run: bash ci/unity.sh build -executeMethod ElectricRide.EditorTools.AndroidBuilder.Build -quit
+
+      - name: Build AAB (Play Store)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.aab }}
+        env:
+          ER_VERSION: 0.1.${{ github.run_number }}
+          ER_VERSION_CODE: ${{ github.run_number }}
+          ER_BUILD_DIR: Builds/Android
+          ER_AAB: '1'
+        run: bash ci/unity.sh build-aab -executeMethod ElectricRide.EditorTools.AndroidBuilder.Build -quit
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ElectricRide-apk
+          path: Builds/Android/*
+          if-no-files-found: error
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: Screenshots/*.png
+          if-no-files-found: ignore
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-logs
+          path: Logs/
+          if-no-files-found: ignore
+
+      - name: Release notes
+        run: |
+          {
+            echo "Version de test 0.1.${{ github.run_number }} générée automatiquement."
+            echo
+            echo "Installe le fichier .apk sur ton téléphone Android (autorise les sources inconnues)."
+            echo
+            echo "Tests EditMode : ${{ steps.editmode.outcome }} · Tests PlayMode : ${{ steps.playmode.outcome }} · Captures : ${{ steps.screenshots.outcome }}"
+            echo
+            cat Logs/test-summary.md 2>/dev/null || true
+          } > release-notes.md
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: Electric Ride 0.1.${{ github.run_number }}
+          body_path: release-notes.md
+          prerelease: true
+          files: Builds/Android/*
+
+      - name: Save resolved package versions in the repository
+        if: ${{ success() && env.PACKAGES_RESOLVED == '1' }}
+        run: |
+          git config user.name "electric-ride-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add Packages/manifest.json Packages/packages-lock.json || true
+          git commit -m "ci: pin Unity package versions [skip ci]" || exit 0
+          git pull --rebase origin main || true
+          git push origin HEAD:main || true

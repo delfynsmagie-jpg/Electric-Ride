@@ -1,0 +1,320 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using ElectricRide.City;
+using ElectricRide.Core;
+using ElectricRide.Player;
+using ElectricRide.Scooter;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace ElectricRide.Tests
+{
+    /// <summary>
+    /// Driving tests run with manual physics stepping: deterministic and much faster than
+    /// real time. They measure what the design document promises (top speed, braking,
+    /// wheels on the ground, no tunnelling through walls, stable cornering, wheelie).
+    /// </summary>
+    public class ScooterPhysicsTests
+    {
+        const float Dt = 0.02f;
+        const float StartZ = -3900f;
+        readonly List<GameObject> spawned = new List<GameObject>();
+        SimulationMode previousMode;
+
+        [SetUp]
+        public void SetUp()
+        {
+            previousMode = UnityEngine.Physics.simulationMode;
+            UnityEngine.Physics.simulationMode = SimulationMode.Script;
+            var ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            ground.name = "TestGround";
+            ground.transform.position = new Vector3(0f, -0.5f, 0f);
+            ground.transform.localScale = new Vector3(80f, 1f, 8000f);
+            spawned.Add(ground);
+            UnityEngine.Physics.SyncTransforms();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (var go in spawned) if (go != null) Object.Destroy(go);
+            spawned.Clear();
+            UnityEngine.Physics.simulationMode = previousMode;
+            InputHub.ResetAll();
+        }
+
+        ScooterController Spawn(string id, float z = StartZ)
+        {
+            var spec = ScooterCatalog.Get(id);
+            Assert.IsNotNull(spec, id);
+            var s = ScooterFactory.Create(spec, new Vector3(0f, 0.02f, z), Quaternion.identity, false, false);
+            spawned.Add(s.gameObject);
+            UnityEngine.Physics.SyncTransforms();
+            s.manualStepping = true;
+            s.Body.interpolation = RigidbodyInterpolation.None;
+            s.SetRider(true);
+            return s;
+        }
+
+        static void Run(ScooterController s, float seconds, Func<float, ScooterInput> input, Action<float> each = null)
+        {
+            int steps = Mathf.RoundToInt(seconds / Dt);
+            for (int i = 0; i < steps; i++)
+            {
+                float t = i * Dt;
+                s.input = input(t);
+                s.Step(Dt);
+                UnityEngine.Physics.Simulate(Dt);
+                each?.Invoke(t);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator VoltS1_ReachesButNeverExceeds25()
+        {
+            yield return null;
+            var s = Spawn("volt_s1");
+            float max = 0f;
+            Run(s, 20f, t => new ScooterInput { throttle = 1f }, t => max = Mathf.Max(max, s.SpeedKmh));
+            Debug.Log($"[Test] Volt S1 final {s.SpeedKmh:0.0} km/h, max {max:0.0} km/h");
+            Assert.That(s.SpeedKmh, Is.InRange(22.5f, 25.6f));
+            Assert.LessOrEqual(max, 25.8f);
+        }
+
+        [UnityTest]
+        public IEnumerator EcoMode_LimitsSpeed()
+        {
+            yield return null;
+            var s = Spawn("volt_s1");
+            s.rideMode = RideMode.Eco;
+            Run(s, 15f, t => new ScooterInput { throttle = 1f });
+            float expected = s.spec.topSpeedKmh * s.spec.ecoFraction;
+            Assert.That(s.SpeedKmh, Is.InRange(expected - 2f, expected + 0.6f));
+        }
+
+        [UnityTest]
+        public IEnumerator Braking_StopsFrom25WithinNineMeters()
+        {
+            yield return null;
+            var s = Spawn("volt_s1");
+            Run(s, 12f, t => new ScooterInput { throttle = 1f });
+            Assert.Greater(s.SpeedKmh, 22f);
+            Vector3 start = s.transform.position;
+            float stopTime = -1f;
+            Run(s, 6f, t => new ScooterInput { brake = 1f }, t => { if (stopTime < 0f && s.SpeedKmh < 1f) stopTime = t; });
+            float dist = Vector3.Distance(start, s.transform.position);
+            Debug.Log($"[Test] braking distance {dist:0.00} m in {stopTime:0.00} s");
+            Assert.Greater(stopTime, 0f, "never stopped");
+            Assert.LessOrEqual(stopTime, 4f);
+            Assert.LessOrEqual(dist, 9f);
+            Assert.Greater(s.transform.up.y, 0.9f, "should not flip over the bars");
+        }
+
+        [UnityTest]
+        public IEnumerator Wheels_StayOnGround_AndScooterStaysUpright()
+        {
+            yield return null;
+            var s = Spawn("volt_s1");
+            int both = 0, total = 0;
+            float maxRoll = 0f, maxPitch = 0f;
+            Run(s, 15f, t => new ScooterInput { throttle = 1f }, t =>
+            {
+                total++;
+                if (s.Front.grounded && s.Rear.grounded) both++;
+                if (t > 0.5f)
+                {
+                    maxRoll = Mathf.Max(maxRoll, Mathf.Abs(s.RollDegrees));
+                    maxPitch = Mathf.Max(maxPitch, Mathf.Abs(s.PitchDegrees));
+                }
+            });
+            float ratio = both / (float)total;
+            Debug.Log($"[Test] grounded {ratio:P1}, max roll {maxRoll:0.0}, max pitch {maxPitch:0.0}");
+            Assert.GreaterOrEqual(ratio, 0.97f);
+            Assert.Less(maxRoll, 4f);
+            Assert.Less(maxPitch, 6f);
+            // the chassis rests on its suspension, not on the deck
+            Assert.That(s.transform.position.y, Is.InRange(-0.03f, 0.05f));
+        }
+
+        [UnityTest]
+        public IEnumerator Cornering_TurnsAndLeansWithoutFalling()
+        {
+            yield return null;
+            var s = Spawn("volt_s1", -100f);
+            Run(s, 6f, t => new ScooterInput { throttle = 1f });
+            float yaw0 = s.transform.eulerAngles.y;
+            float turned = 0f, lastYaw = yaw0, maxRoll = 0f, minUp = 1f;
+            int airborne = 0;
+            Run(s, 8f, t => new ScooterInput { throttle = 0.6f, steer = 0.7f }, t =>
+            {
+                float y = s.transform.eulerAngles.y;
+                turned += Mathf.DeltaAngle(lastYaw, y);
+                lastYaw = y;
+                maxRoll = Mathf.Max(maxRoll, Mathf.Abs(s.RollDegrees));
+                minUp = Mathf.Min(minUp, Vector3.Dot(s.transform.up, Vector3.up));
+                if (!s.Front.grounded && !s.Rear.grounded) airborne++;
+            });
+            Debug.Log($"[Test] turned {turned:0} deg, max roll {maxRoll:0.0}, min up {minUp:0.00}");
+            Assert.Greater(Mathf.Abs(turned), 120f, "the scooter should turn");
+            Assert.Greater(maxRoll, 3f, "the scooter should lean into the turn");
+            Assert.Less(maxRoll, s.spec.maxLeanAngle + 8f);
+            Assert.Greater(minUp, 0.5f);
+            Assert.Less(airborne, 10);
+        }
+
+        [UnityTest]
+        public IEnumerator Wall_StopsTheScooter_NoTunnelling()
+        {
+            yield return null;
+            var s = Spawn("volt_s1");
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.transform.position = new Vector3(0f, 1.5f, StartZ + 40f);
+            wall.transform.localScale = new Vector3(20f, 3f, 1f);
+            spawned.Add(wall);
+            UnityEngine.Physics.SyncTransforms();
+            float maxZ = float.MinValue;
+            Run(s, 20f, t => new ScooterInput { throttle = 1f }, t => maxZ = Mathf.Max(maxZ, s.transform.position.z));
+            float wallFront = StartZ + 40f - 0.5f;
+            Debug.Log($"[Test] max z {maxZ - StartZ:0.00} m, wall front at 39.5 m");
+            Assert.Less(maxZ, wallFront, "root must stay in front of the wall");
+            Assert.Less(s.SpeedKmh, 3f);
+        }
+
+        [UnityTest]
+        public IEnumerator PerformanceModels_ReachTheirTopSpeed([Values("pulse_10", "storm_gt", "titan_x", "overdrive_zero")] string id)
+        {
+            yield return null;
+            var s = Spawn(id);
+            float max = 0f, minUp = 1f;
+            Run(s, 60f, t => new ScooterInput { throttle = 1f }, t =>
+            {
+                max = Mathf.Max(max, s.SpeedKmh);
+                minUp = Mathf.Min(minUp, Vector3.Dot(s.transform.up, Vector3.up));
+            });
+            float top = s.spec.topSpeedKmh;
+            Debug.Log($"[Test] {id}: max {max:0.0} / {top} km/h, min up {minUp:0.00}");
+            Assert.That(max, Is.InRange(top * 0.9f, top * 1.03f));
+            Assert.Greater(minUp, 0.8f);
+        }
+
+        [UnityTest]
+        public IEnumerator Wheelie_LiftsTheFrontWheel_ThenLandsSafely()
+        {
+            yield return null;
+            var s = Spawn("storm_gt");
+            Run(s, 3f, t => new ScooterInput { throttle = 0.5f });
+            float maxPitch = 0f;
+            bool frontLifted = false;
+            Run(s, 2f, t => new ScooterInput { throttle = 0.6f, wheelie = true }, t =>
+            {
+                maxPitch = Mathf.Max(maxPitch, s.PitchDegrees);
+                if (!s.Front.grounded) frontLifted = true;
+            });
+            Run(s, 3f, t => new ScooterInput { throttle = 0.3f });
+            Debug.Log($"[Test] wheelie max pitch {maxPitch:0.0}, final pitch {s.PitchDegrees:0.0}");
+            Assert.IsTrue(frontLifted, "front wheel should lift");
+            Assert.Greater(maxPitch, 8f);
+            Assert.Less(maxPitch, 45f);
+            Assert.Less(Mathf.Abs(s.PitchDegrees), 4f);
+            Assert.IsTrue(s.Front.grounded && s.Rear.grounded);
+        }
+
+        [UnityTest]
+        public IEnumerator Riding_UsesBattery_AndCountsDistance()
+        {
+            yield return null;
+            var s = Spawn("volt_s1");
+            Run(s, 20f, t => new ScooterInput { throttle = 1f });
+            Assert.Less(s.BatteryPercent, 100f);
+            Assert.Greater(s.TripMeters, 80f);
+        }
+    }
+
+    /// <summary>Real-time tests for the character and the city.</summary>
+    public class PlayerAndCityTests
+    {
+        readonly List<GameObject> spawned = new List<GameObject>();
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (var go in spawned) if (go != null) Object.Destroy(go);
+            spawned.Clear();
+            InputHub.ResetAll();
+        }
+
+        GameObject Ground()
+        {
+            var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            g.transform.position = new Vector3(0f, -0.5f, 0f);
+            g.transform.localScale = new Vector3(60f, 1f, 60f);
+            spawned.Add(g);
+            UnityEngine.Physics.SyncTransforms();
+            return g;
+        }
+
+        [UnityTest]
+        public IEnumerator Player_WalksForward_WithTheJoystick()
+        {
+            Ground();
+            var p = PlayerController.Create(new Vector3(0f, 0.05f, 0f), Quaternion.identity, Outfit.Default);
+            spawned.Add(p.gameObject);
+            yield return null;
+            InputHub.Move = new Vector2(0f, 1f);
+            yield return new WaitForSeconds(1.5f);
+            InputHub.Move = Vector2.zero;
+            Debug.Log($"[Test] walked to z = {p.transform.position.z:0.00}");
+            Assert.Greater(p.transform.position.z, 2f);
+            Assert.That(p.transform.position.y, Is.InRange(-0.1f, 0.2f));
+        }
+
+        [UnityTest]
+        public IEnumerator Player_MountsAndDismounts()
+        {
+            Ground();
+            var s = ScooterFactory.Create(ScooterCatalog.Starter, new Vector3(0f, 0f, 3f), Quaternion.identity, true, false);
+            spawned.Add(s.gameObject);
+            var p = PlayerController.Create(new Vector3(0.8f, 0.05f, 1.6f), Quaternion.identity, Outfit.Default);
+            spawned.Add(p.gameObject);
+            yield return null;
+            yield return null;
+            Assert.AreSame(s, p.NearbyScooter, "scooter should be detected within reach");
+            InputHub.RequestInteract();
+            yield return new WaitForSeconds(1.2f);
+            Assert.AreEqual(PlayerState.Riding, p.State);
+            Assert.IsTrue(s.HasRider);
+            Assert.IsTrue(s.PoweredOn, "the scooter switches on when mounted");
+            InputHub.RequestInteract();
+            yield return new WaitForSeconds(2f);
+            Assert.AreEqual(PlayerState.OnFoot, p.State);
+            Assert.IsFalse(s.HasRider);
+            Assert.IsFalse(s.PoweredOn);
+            Assert.IsTrue(s.Body.isKinematic, "parked again");
+            Assert.Greater(Vector3.Distance(p.transform.position, s.transform.position), 0.4f);
+        }
+
+        [UnityTest]
+        public IEnumerator City_Builds_WithAFreeSpawnPoint()
+        {
+            var result = CityBuilder.Build(1234);
+            spawned.Add(result.root);
+            UnityEngine.Physics.SyncTransforms();
+            yield return null;
+            var renderers = result.root.GetComponentsInChildren<MeshRenderer>();
+            var colliders = result.root.GetComponentsInChildren<Collider>();
+            Debug.Log($"[Test] city: {renderers.Length} renderers, {colliders.Length} colliders");
+            Assert.Greater(renderers.Length, 30);
+            Assert.Greater(colliders.Length, 100);
+            Assert.Less(renderers.Length, 1500, "too many draw calls for mobile");
+            Assert.IsTrue(UnityEngine.Physics.Raycast(result.scooterSpawn + Vector3.up * 2f, Vector3.down, out var hit, 5f));
+            Assert.AreEqual(CityBuilder.CurbHeight, hit.point.y, 0.02f, "scooter spawns on the sidewalk");
+            Vector3 p = result.playerSpawn;
+            Assert.IsFalse(UnityEngine.Physics.CheckCapsule(p + Vector3.up * 0.4f, p + Vector3.up * 1.5f, 0.3f), "player spawn must be free");
+            Vector3 sc = result.scooterSpawn;
+            Assert.IsFalse(UnityEngine.Physics.CheckBox(sc + new Vector3(0f, 0.7f, 0f), new Vector3(0.3f, 0.5f, 0.6f)), "scooter spawn must be free");
+        }
+    }
+}

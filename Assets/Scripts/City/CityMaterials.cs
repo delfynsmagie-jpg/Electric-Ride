@@ -1,0 +1,138 @@
+using ElectricRide.Core;
+using UnityEngine;
+
+namespace ElectricRide.City
+{
+    /// <summary>Material palette of the city, all textures generated procedurally.</summary>
+    public sealed class CityMaterials
+    {
+        public Material asphalt, markingWhite, markingYellow, bikeLane, sidewalk, plaza, curb, grass, soil, concrete,
+            roof, metal, darkMetal, bark, water, glassDark, chrome, rubber, shopFrame, awningRed, awningGreen,
+            awningNavy, awningOrange, wood, umbrellaWhite, umbrellaTeal, lampGlow, trafficRed, trafficGreen, trafficAmber,
+            signBlue, bench, planter, carGlass, tailLight, headLight;
+        public Material[] leaves;
+        public Material[] facades;
+        public Material[] towers;
+        public Material[] shopfronts;
+        public Material[] carPaints;
+        public Material[] billboards;
+        public Material[] signBands;
+
+        public static CityMaterials Create()
+        {
+            var m = new CityMaterials();
+            var asphaltTex = ProceduralTextures.Asphalt();
+            var asphaltN = ProceduralTextures.AsphaltNormal();
+            m.asphalt = MaterialLibrary.LitNormal("city_asphalt", Color.white, asphaltTex, asphaltN, 0.22f, 0.6f);
+            m.markingWhite = MaterialLibrary.Lit("city_mark_white", new Color(0.92f, 0.92f, 0.9f), 0.35f);
+            m.markingYellow = MaterialLibrary.Lit("city_mark_yellow", new Color(0.95f, 0.72f, 0.1f), 0.35f);
+            m.bikeLane = MaterialLibrary.Lit("city_bikelane", Color.white, 0.2f, 0f,
+                ProceduralTextures.Noisy(new Color(0.22f, 0.5f, 0.3f), new Color(0.28f, 0.6f, 0.36f), 8, 16, 128, "BikeLane"));
+            var paverTex = ProceduralTextures.Pavers(new Color(0.72f, 0.7f, 0.66f), 4, 3);
+            var paverN = ProceduralTextures.PaverNormal(4);
+            m.sidewalk = MaterialLibrary.LitNormal("city_sidewalk", Color.white, paverTex, paverN, 0.25f, 0.8f);
+            var plazaTex = ProceduralTextures.Pavers(new Color(0.8f, 0.74f, 0.64f), 3, 9, 256, 0.035f);
+            m.plaza = MaterialLibrary.LitNormal("city_plaza", Color.white, plazaTex, ProceduralTextures.PaverNormal(3, 256, 0.035f), 0.3f, 0.6f);
+            m.curb = MaterialLibrary.Lit("city_curb", new Color(0.62f, 0.61f, 0.6f), 0.2f, 0f,
+                ProceduralTextures.Noisy(new Color(0.8f, 0.8f, 0.78f), Color.white, 4, 8, 64, "Curb"));
+            m.grass = MaterialLibrary.Lit("city_grass", Color.white, 0.12f, 0f, ProceduralTextures.Grass());
+            m.soil = MaterialLibrary.Lit("city_soil", new Color(0.24f, 0.18f, 0.13f), 0.1f);
+            m.concrete = MaterialLibrary.Lit("city_concrete", Color.white, 0.2f, 0f,
+                ProceduralTextures.Noisy(new Color(0.66f, 0.66f, 0.64f), new Color(0.78f, 0.78f, 0.76f), 12, 6, 128, "Concrete"));
+            m.roof = MaterialLibrary.Lit("city_roof", new Color(0.42f, 0.42f, 0.43f), 0.15f);
+            m.metal = MaterialLibrary.Lit("city_metal", new Color(0.32f, 0.34f, 0.36f), 0.55f, 0.7f);
+            m.darkMetal = MaterialLibrary.Lit("city_darkmetal", new Color(0.1f, 0.11f, 0.12f), 0.45f, 0.6f);
+            m.bark = MaterialLibrary.Lit("city_bark", new Color(0.3f, 0.22f, 0.16f), 0.1f, 0f,
+                ProceduralTextures.Noisy(new Color(0.5f, 0.45f, 0.42f), new Color(0.9f, 0.85f, 0.8f), 5, 12, 64, "Bark"));
+            m.leaves = new[]
+            {
+                MaterialLibrary.Lit("city_leaves_a", Color.white, 0.15f, 0f, ProceduralTextures.Foliage(new Color(0.12f, 0.3f, 0.1f), new Color(0.35f, 0.58f, 0.2f), 1)),
+                MaterialLibrary.Lit("city_leaves_b", Color.white, 0.15f, 0f, ProceduralTextures.Foliage(new Color(0.15f, 0.33f, 0.12f), new Color(0.45f, 0.62f, 0.22f), 2)),
+                MaterialLibrary.Lit("city_leaves_c", Color.white, 0.15f, 0f, ProceduralTextures.Foliage(new Color(0.1f, 0.26f, 0.12f), new Color(0.28f, 0.5f, 0.24f), 3))
+            };
+            m.water = MaterialLibrary.Lit("city_water", new Color(0.12f, 0.32f, 0.42f), 0.96f, 0.15f);
+            m.glassDark = MaterialLibrary.Lit("city_glass_dark", new Color(0.08f, 0.12f, 0.16f), 0.95f, 0.7f);
+            m.chrome = MaterialLibrary.Lit("city_chrome", new Color(0.8f, 0.8f, 0.82f), 0.9f, 0.95f);
+            m.rubber = MaterialLibrary.Lit("city_rubber", new Color(0.05f, 0.05f, 0.05f), 0.25f);
+            m.shopFrame = MaterialLibrary.Lit("city_shopframe", new Color(0.12f, 0.12f, 0.13f), 0.5f, 0.6f);
+            m.awningRed = MaterialLibrary.Lit("city_awning_red", new Color(0.72f, 0.14f, 0.12f), 0.2f);
+            m.awningGreen = MaterialLibrary.Lit("city_awning_green", new Color(0.12f, 0.4f, 0.24f), 0.2f);
+            m.awningNavy = MaterialLibrary.Lit("city_awning_navy", new Color(0.1f, 0.15f, 0.32f), 0.2f);
+            m.awningOrange = MaterialLibrary.Lit("city_awning_orange", new Color(0.88f, 0.45f, 0.12f), 0.2f);
+            m.wood = MaterialLibrary.Lit("city_wood", new Color(0.55f, 0.36f, 0.2f), 0.3f);
+            m.umbrellaWhite = MaterialLibrary.Lit("city_umbrella_white", new Color(0.94f, 0.92f, 0.88f), 0.2f);
+            m.umbrellaTeal = MaterialLibrary.Lit("city_umbrella_teal", new Color(0.1f, 0.5f, 0.52f), 0.2f);
+            m.lampGlow = MaterialLibrary.Emissive("city_lamp_glow", new Color(1f, 0.95f, 0.85f), new Color(0.8f, 0.7f, 0.5f));
+            m.trafficRed = MaterialLibrary.Emissive("city_tl_red", new Color(0.6f, 0.05f, 0.05f), new Color(3f, 0.2f, 0.15f));
+            m.trafficGreen = MaterialLibrary.Emissive("city_tl_green", new Color(0.05f, 0.5f, 0.2f), new Color(0.2f, 2.5f, 0.9f));
+            m.trafficAmber = MaterialLibrary.Emissive("city_tl_amber", new Color(0.4f, 0.25f, 0.02f), new Color(0.3f, 0.18f, 0f));
+            m.signBlue = MaterialLibrary.Lit("city_sign_blue", new Color(0.1f, 0.3f, 0.7f), 0.4f);
+            m.bench = MaterialLibrary.Lit("city_bench", new Color(0.45f, 0.3f, 0.18f), 0.35f);
+            m.planter = MaterialLibrary.Lit("city_planter", new Color(0.35f, 0.35f, 0.37f), 0.3f);
+            m.carGlass = MaterialLibrary.Lit("city_car_glass", new Color(0.05f, 0.07f, 0.09f), 0.95f, 0.5f);
+            m.tailLight = MaterialLibrary.Emissive("city_car_tail", new Color(0.5f, 0.02f, 0.02f), new Color(0.6f, 0f, 0f));
+            m.headLight = MaterialLibrary.Emissive("city_car_head", new Color(0.9f, 0.9f, 0.85f), new Color(0.3f, 0.3f, 0.28f));
+
+            m.facades = new[]
+            {
+                Facade("fac_cream", new Color(0.86f, 0.8f, 0.68f), new Color(0.35f, 0.3f, 0.26f), 0.46f, 0.5f, 1, false),
+                Facade("fac_brick", new Color(0.62f, 0.32f, 0.24f), new Color(0.88f, 0.86f, 0.82f), 0.42f, 0.52f, 2, false),
+                Facade("fac_white", new Color(0.9f, 0.9f, 0.88f), new Color(0.2f, 0.22f, 0.25f), 0.6f, 0.56f, 3, true),
+                Facade("fac_grey", new Color(0.55f, 0.56f, 0.58f), new Color(0.15f, 0.16f, 0.18f), 0.64f, 0.58f, 4, false),
+                Facade("fac_sand", new Color(0.78f, 0.66f, 0.5f), new Color(0.95f, 0.95f, 0.92f), 0.4f, 0.5f, 5, true),
+                Facade("fac_terracotta", new Color(0.74f, 0.45f, 0.32f), new Color(0.25f, 0.2f, 0.18f), 0.5f, 0.5f, 6, true),
+                Facade("fac_slate", new Color(0.32f, 0.36f, 0.4f), new Color(0.75f, 0.75f, 0.72f), 0.66f, 0.6f, 7, false)
+            };
+            m.towers = new[]
+            {
+                Tower("tower_blue", new Color(0.55f, 0.72f, 0.88f), new Color(0.1f, 0.2f, 0.32f), new Color(0.6f, 0.65f, 0.7f), 11),
+                Tower("tower_teal", new Color(0.5f, 0.78f, 0.8f), new Color(0.08f, 0.24f, 0.28f), new Color(0.2f, 0.22f, 0.24f), 12),
+                Tower("tower_bronze", new Color(0.78f, 0.66f, 0.5f), new Color(0.2f, 0.15f, 0.1f), new Color(0.25f, 0.2f, 0.16f), 13),
+                Tower("tower_silver", new Color(0.82f, 0.86f, 0.9f), new Color(0.25f, 0.3f, 0.36f), new Color(0.7f, 0.72f, 0.75f), 14)
+            };
+            m.shopfronts = new[]
+            {
+                MaterialLibrary.Lit("shop_a", Color.white, 0.8f, 0.1f, ProceduralTextures.Shopfront(new Color(0.12f, 0.12f, 0.13f), 1)),
+                MaterialLibrary.Lit("shop_b", Color.white, 0.8f, 0.1f, ProceduralTextures.Shopfront(new Color(0.45f, 0.3f, 0.18f), 2)),
+                MaterialLibrary.Lit("shop_c", Color.white, 0.8f, 0.1f, ProceduralTextures.Shopfront(new Color(0.85f, 0.85f, 0.82f), 3))
+            };
+            m.carPaints = new[]
+            {
+                MaterialLibrary.Lit("car_white", new Color(0.9f, 0.9f, 0.9f), 0.85f, 0.3f),
+                MaterialLibrary.Lit("car_black", new Color(0.04f, 0.04f, 0.05f), 0.88f, 0.4f),
+                MaterialLibrary.Lit("car_red", new Color(0.6f, 0.06f, 0.06f), 0.85f, 0.4f),
+                MaterialLibrary.Lit("car_blue", new Color(0.1f, 0.22f, 0.5f), 0.85f, 0.4f),
+                MaterialLibrary.Lit("car_silver", new Color(0.6f, 0.62f, 0.64f), 0.85f, 0.7f),
+                MaterialLibrary.Lit("car_yellow", new Color(0.95f, 0.75f, 0.1f), 0.85f, 0.3f)
+            };
+            m.billboards = new Material[4];
+            for (int i = 0; i < m.billboards.Length; i++)
+            {
+                var tex = ProceduralTextures.Billboard(i * 3 + 1);
+                m.billboards[i] = MaterialLibrary.Emissive("billboard_" + i, Color.white, new Color(0.55f, 0.55f, 0.55f), tex);
+            }
+            m.signBands = new[]
+            {
+                MaterialLibrary.Lit("band_teal", new Color(0.05f, 0.45f, 0.45f), 0.4f),
+                MaterialLibrary.Lit("band_wine", new Color(0.45f, 0.08f, 0.15f), 0.4f),
+                MaterialLibrary.Lit("band_black", new Color(0.08f, 0.08f, 0.09f), 0.5f),
+                MaterialLibrary.Lit("band_gold", new Color(0.75f, 0.58f, 0.25f), 0.6f, 0.5f)
+            };
+            return m;
+        }
+
+        static Material Facade(string key, Color wall, Color frame, float winW, float winH, int seed, bool balcony)
+        {
+            var glassTop = new Color(0.62f, 0.75f, 0.86f);
+            var glassBottom = new Color(0.12f, 0.15f, 0.19f);
+            var tex = ProceduralTextures.FacadeBay(wall, frame, glassTop, glassBottom, winW, winH, seed, balcony);
+            return MaterialLibrary.Lit(key, Color.white, 0.35f, 0f, tex);
+        }
+
+        static Material Tower(string key, Color top, Color bottom, Color mullion, int seed)
+        {
+            var tex = ProceduralTextures.CurtainWall(top, bottom, mullion, seed);
+            return MaterialLibrary.Lit(key, Color.white, 0.9f, 0.55f, tex);
+        }
+    }
+}

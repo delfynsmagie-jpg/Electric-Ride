@@ -1,0 +1,298 @@
+using System;
+using System.IO;
+using ElectricRide.Core;
+using ElectricRide.Scooter;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+
+namespace ElectricRide.EditorTools
+{
+    /// <summary>
+    /// Makes the repository a complete, buildable Unity project without anyone opening the
+    /// editor: URP assets, material templates (so the right shader variants ship), the City
+    /// scene, scooter spec assets, Android player settings, input handling and app icon.
+    /// Run by CI before tests and builds; also available from the menu.
+    /// </summary>
+    public static class ProjectBootstrap
+    {
+        public const string ScenePath = "Assets/Scenes/City/City.unity";
+        public const string ApplicationId = "com.delfynsmagie.electricride";
+        const string SettingsDir = "Assets/Settings";
+        const string MaterialsDir = "Assets/Resources/ElectricRide/Materials";
+        const string ScootersDir = "Assets/Resources/ElectricRide/Scooters";
+        const string IconPath = "Assets/Art/Icon/AppIcon.png";
+
+        [MenuItem("Electric Ride/Bootstrap project")]
+        public static void Run()
+        {
+            try
+            {
+                EnsureFolders();
+                ConfigurePlayerSettings();
+                ConfigureInputHandling();
+                ConfigureRenderPipeline();
+                CreateMaterialTemplates();
+                CreateScooterSpecAssets();
+                CreateIcon();
+                CreateScene();
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh();
+                Debug.Log("[Bootstrap] Project ready.");
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                throw;
+            }
+        }
+
+        static void EnsureFolders()
+        {
+            foreach (var dir in new[] { SettingsDir, MaterialsDir, ScootersDir, "Assets/Scenes/City", "Assets/Art/Icon" })
+                Directory.CreateDirectory(dir);
+            AssetDatabase.Refresh();
+        }
+
+        static void ConfigurePlayerSettings()
+        {
+            PlayerSettings.companyName = "Delfyns";
+            PlayerSettings.productName = "Electric Ride";
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, ApplicationId);
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToPortrait = false;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            PlayerSettings.colorSpace = ColorSpace.Linear;
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Minimal);
+            try { PlayerSettings.SplashScreen.showUnityLogo = false; } catch (Exception) { /* not allowed on some licences */ }
+            PlayerSettings.SplashScreen.backgroundColor = new Color(0.04f, 0.05f, 0.06f);
+            if (string.IsNullOrEmpty(PlayerSettings.bundleVersion) || PlayerSettings.bundleVersion == "0.1")
+                PlayerSettings.bundleVersion = "0.1.0";
+        }
+
+        static void ConfigureInputHandling()
+        {
+            // 2 = both the Input System package and the legacy manager. Takes effect on the next editor start,
+            // which is why CI runs the bootstrap in its own editor session before tests and builds.
+            var assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+            if (assets == null || assets.Length == 0) return;
+            var so = new SerializedObject(assets[0]);
+            var p = so.FindProperty("activeInputHandler");
+            if (p != null && p.intValue != 2)
+            {
+                p.intValue = 2;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                Debug.Log("[Bootstrap] Active input handling set to Both.");
+            }
+        }
+
+        static void ConfigureRenderPipeline()
+        {
+            var urp = GraphicsSettings.defaultRenderPipeline as UniversalRenderPipelineAsset;
+            if (urp == null)
+            {
+                urp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(SettingsDir + "/ER_URP.asset");
+            }
+            if (urp == null)
+            {
+                var renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+                AssetDatabase.CreateAsset(renderer, SettingsDir + "/ER_Renderer.asset");
+                var ppd = FindPostProcessData();
+                if (ppd != null)
+                {
+                    var so = new SerializedObject(renderer);
+                    var prop = so.FindProperty("postProcessData");
+                    if (prop != null)
+                    {
+                        prop.objectReferenceValue = ppd;
+                        so.ApplyModifiedPropertiesWithoutUndo();
+                    }
+                }
+                urp = UniversalRenderPipelineAsset.Create(renderer);
+                AssetDatabase.CreateAsset(urp, SettingsDir + "/ER_URP.asset");
+                Debug.Log("[Bootstrap] Created URP asset.");
+            }
+            urp.shadowDistance = 70f;
+            urp.shadowCascadeCount = 2;
+            urp.msaaSampleCount = 2;
+            urp.renderScale = 1f;
+            urp.supportsHDR = true;
+            EditorUtility.SetDirty(urp);
+            GraphicsSettings.defaultRenderPipeline = urp;
+            int current = QualitySettings.GetQualityLevel();
+            for (int i = 0; i < QualitySettings.names.Length; i++)
+            {
+                QualitySettings.SetQualityLevel(i, false);
+                QualitySettings.renderPipeline = urp;
+            }
+            QualitySettings.SetQualityLevel(current, false);
+            AssetDatabase.SaveAssets();
+        }
+
+        static UnityEngine.Object FindPostProcessData()
+        {
+            var direct = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset");
+            if (direct != null) return direct;
+            foreach (var guid in AssetDatabase.FindAssets("t:PostProcessData"))
+            {
+                var o = AssetDatabase.LoadAssetAtPath<ScriptableObject>(AssetDatabase.GUIDToAssetPath(guid));
+                if (o != null) return o;
+            }
+            Debug.LogWarning("[Bootstrap] PostProcessData not found: post-processing may be disabled.");
+            return null;
+        }
+
+        static void CreateMaterialTemplates()
+        {
+            var lit = Shader.Find("Universal Render Pipeline/Lit");
+            if (lit == null) throw new Exception("URP Lit shader not found.");
+            SaveMaterial(MaterialLibrary.LitName, lit, m => { });
+            SaveMaterial(MaterialLibrary.LitNormalName, lit, m =>
+            {
+                var flat = new Texture2D(4, 4, TextureFormat.RGBA32, false, true);
+                var px = new Color32[16];
+                for (int i = 0; i < 16; i++) px[i] = new Color32(128, 128, 255, 255);
+                flat.SetPixels32(px);
+                flat.Apply();
+                string path = MaterialsDir + "/FlatNormal.asset";
+                AssetDatabase.DeleteAsset(path);
+                AssetDatabase.CreateAsset(flat, path);
+                m.SetTexture("_BumpMap", flat);
+                m.EnableKeyword("_NORMALMAP");
+            });
+            SaveMaterial(MaterialLibrary.EmissiveName, lit, m =>
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", Color.white);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            });
+            var skyShader = Shader.Find("Skybox/Procedural");
+            if (skyShader != null)
+            {
+                SaveMaterial(MaterialLibrary.SkyName, skyShader, m =>
+                {
+                    m.SetFloat("_SunDisk", 2f);
+                    m.SetFloat("_SunSize", 0.045f);
+                    m.SetFloat("_SunSizeConvergence", 6f);
+                    m.SetFloat("_AtmosphereThickness", 0.82f);
+                    m.SetColor("_SkyTint", new Color(0.42f, 0.56f, 0.82f));
+                    m.SetColor("_GroundColor", new Color(0.45f, 0.47f, 0.5f));
+                    m.SetFloat("_Exposure", 1.15f);
+                });
+            }
+        }
+
+        static void SaveMaterial(string name, Shader shader, Action<Material> setup)
+        {
+            string path = MaterialsDir + "/" + name + ".mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader) { name = name };
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.shader = shader;
+            setup(mat);
+            EditorUtility.SetDirty(mat);
+        }
+
+        static void CreateScooterSpecAssets()
+        {
+            foreach (var spec in ScooterCatalog.CreateDefaults())
+            {
+                string path = ScootersDir + "/" + spec.id + ".asset";
+                var existing = AssetDatabase.LoadAssetAtPath<ScooterSpec>(path);
+                if (existing != null)
+                {
+                    EditorUtility.CopySerialized(spec, existing);
+                    existing.name = spec.id;
+                    EditorUtility.SetDirty(existing);
+                }
+                else
+                {
+                    spec.name = spec.id;
+                    AssetDatabase.CreateAsset(spec, path);
+                }
+            }
+        }
+
+        static void CreateIcon()
+        {
+            const int size = 512;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color32[size * size];
+            var bg0 = new Color(0.03f, 0.04f, 0.05f);
+            var bg1 = new Color(0.08f, 0.12f, 0.12f);
+            var neon = new Color(0.24f, 0.95f, 0.55f);
+            // lightning bolt polygon (normalised)
+            var bolt = new[] { new Vector2(0.58f, 0.9f), new Vector2(0.3f, 0.47f), new Vector2(0.48f, 0.47f), new Vector2(0.4f, 0.1f), new Vector2(0.72f, 0.56f), new Vector2(0.53f, 0.56f) };
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                var p = new Vector2((x + 0.5f) / size, (y + 0.5f) / size);
+                Color c = Color.Lerp(bg0, bg1, p.y);
+                float d = Vector2.Distance(p, new Vector2(0.5f, 0.5f));
+                float ring = Mathf.Abs(d - 0.38f);
+                if (ring < 0.025f) c = Color.Lerp(c, neon, 1f - ring / 0.025f);
+                c = Color.Lerp(c, neon * 0.4f, Mathf.Clamp01(1f - ring / 0.08f) * 0.3f);
+                if (Inside(bolt, p)) c = Color.Lerp(neon, Color.white, 0.35f);
+                c.a = 1f;
+                px[y * size + x] = c;
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            File.WriteAllBytes(IconPath, tex.EncodeToPNG());
+            AssetDatabase.ImportAsset(IconPath, ImportAssetOptions.ForceUpdate);
+            var importer = AssetImporter.GetAtPath(IconPath) as TextureImporter;
+            if (importer != null)
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.mipmapEnabled = false;
+                importer.alphaIsTransparency = false;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.SaveAndReimport();
+            }
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(IconPath);
+            if (icon != null)
+                PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+        }
+
+        static bool Inside(Vector2[] poly, Vector2 p)
+        {
+            bool inside = false;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+            {
+                if (((poly[i].y > p.y) != (poly[j].y > p.y)) &&
+                    (p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x))
+                    inside = !inside;
+            }
+            return inside;
+        }
+
+        static void CreateScene()
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var game = new GameObject("Game");
+            game.AddComponent<GameBootstrap>();
+            var sky = AssetDatabase.LoadAssetAtPath<Material>(MaterialsDir + "/" + MaterialLibrary.SkyName + ".mat");
+            if (sky != null) RenderSettings.skybox = sky;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.55f, 0.66f, 0.82f);
+            RenderSettings.ambientEquatorColor = new Color(0.62f, 0.6f, 0.56f);
+            RenderSettings.ambientGroundColor = new Color(0.3f, 0.28f, 0.25f);
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            Debug.Log("[Bootstrap] Scene saved: " + ScenePath);
+        }
+    }
+}
