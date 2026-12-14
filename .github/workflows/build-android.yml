@@ -35,6 +35,12 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      - name: Check the Unity secrets (format only, values never printed)
+        env:
+          U: ${{ secrets.UNITY_USERNAME }}
+          P: ${{ secrets.UNITY_PASSWORD }}
+        run: python3 ci/check_credentials.py
+
       - name: Restore Unity Library cache
         uses: actions/cache@v4
         with:
@@ -57,8 +63,8 @@ jobs:
         uses: buildalon/activate-unity-license@v3
         with:
           license: 'personal'
-          username: ${{ secrets.UNITY_USERNAME }}
-          password: ${{ secrets.UNITY_PASSWORD }}
+          # username/password are read from UNITY_USERNAME_BASE64 / UNITY_PASSWORD_BASE64,
+          # cleaned by ci/check_credentials.py
 
       - name: Resolve packages (first run only)
         run: bash ci/resolve-packages.sh
