@@ -46,6 +46,7 @@ namespace ElectricRide.Player
             cc.stepOffset = 0.35f;
             cc.slopeLimit = 50f;
             cc.skinWidth = 0.03f;
+            cc.minMoveDistance = 0f; // never drop small per-frame moves at high frame rates
             anim = GetComponent<HumanoidAnimator>();
             rig = GetComponent<HumanoidRig>();
         }

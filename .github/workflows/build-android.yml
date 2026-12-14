@@ -87,7 +87,7 @@ jobs:
         if: always()
         continue-on-error: true
         run: |
-          python3 ci/test_summary.py > /dev/null; RESULT=$?
+          python3 ci/test_summary.py; RESULT=$?
           cat Logs/test-summary.md >> "$GITHUB_STEP_SUMMARY"
           exit $RESULT
 
@@ -114,6 +114,24 @@ jobs:
           ER_BUILD_DIR: Builds/Android
           ER_AAB: '1'
         run: bash ci/unity.sh build-aab -executeMethod ElectricRide.EditorTools.AndroidBuilder.Build -quit
+
+      - name: Publish logs, test results and screenshots to the ci-results branch
+        if: always()
+        continue-on-error: true
+        run: |
+          OUT="$RUNNER_TEMP/ci-results"
+          rm -rf "$OUT" && mkdir -p "$OUT/Logs" "$OUT/Screenshots"
+          cp Screenshots/*.png "$OUT/Screenshots/" 2>/dev/null || true
+          cp Logs/*.xml Logs/*.md "$OUT/Logs/" 2>/dev/null || true
+          for f in Logs/*.log; do [ -f "$f" ] && grep -v "warning UAL0\|warning UAC1" "$f" > "$OUT/$f" || true; done
+          find . -path ./Library -prune -o -path "*outputs/logs/*.log" -print 2>/dev/null | while read -r f; do cp "$f" "$OUT/Logs/" ; done
+          cp Packages/manifest.json "$OUT/" 2>/dev/null || true
+          echo "Run ${{ github.run_number }} · commit ${{ github.sha }} · $(date -u)" > "$OUT/README.md"
+          cd "$OUT"
+          git init -q && git checkout -q -b ci-results
+          git add -A
+          git -c user.name="electric-ride-ci" -c user.email="ci@users.noreply.github.com" commit -q -m "CI results run ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-results
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

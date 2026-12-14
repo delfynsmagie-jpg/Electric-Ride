@@ -17,7 +17,9 @@ CODE=$?
 echo "---- $NAME: Unity exit code $CODE ----"
 grep -E "error CS[0-9]+|warning CS0618|Exception:|\[Bootstrap\]|\[Build\]|\[Test\]|\[City\]|\[Screenshots\]|Compilation failed|Scripts have compiler errors|Build completed|Error building" "$LOG" | head -250 || true
 if [ $CODE -ne 0 ]; then
+  echo "---- error details ----"
+  grep -n -A 45 -E "What went wrong|FAILURE: Build failed|CommandInvokationFailure|BuildFailedException" "$LOG" | head -200 || true
   echo "---- last lines of $LOG ----"
-  tail -60 "$LOG"
+  tail -40 "$LOG"
 fi
 exit $CODE
