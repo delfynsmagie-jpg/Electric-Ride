@@ -51,6 +51,7 @@ jobs:
           unity-version: ${{ env.UNITY_VERSION }}
           version-file: 'None'
           build-targets: Android
+          cache-installation: true
 
       - name: Activate the Unity Personal licence
         uses: buildalon/activate-unity-license@v3
