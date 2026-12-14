@@ -74,16 +74,16 @@ namespace ElectricRide.EditorTools
             {
                 var spec = ScooterCatalog.Get(ids[i]);
                 if (spec == null) continue;
-                var s = ScooterFactory.Create(spec, new Vector3(-8f, 0f, -150f + i * 1.6f), Quaternion.Euler(0f, 90f, 0f), true, false);
+                var s = ScooterFactory.Create(spec, new Vector3(-8f, 0f, -150f + i * 1.6f), Quaternion.Euler(0f, 180f, 0f), true, false);
                 RefreshScooter(s);
             }
-            Shot(cam, dir, "04_collection", new Vector3(-3.2f, 1.3f, -146f), new Vector3(-8f, 0.55f, -146f), 55f);
+            Shot(cam, dir, "04_collection", new Vector3(-1.5f, 1.4f, -146f), new Vector3(-8f, 0.5f, -146f), 55f);
 
             // 5. plaza with fountain and terrace
             Shot(cam, dir, "05_place", new Vector3(18f, 3.2f, -26f), new Vector3(46f, 1.5f, 4f));
 
             // 6. the avenue from above
-            Shot(cam, dir, "06_avenue", new Vector3(-6f, 38f, -230f), new Vector3(0f, 0f, -40f), 55f);
+            Shot(cam, dir, "06_avenue", new Vector3(0f, 42f, -195f), new Vector3(0f, 0f, -20f), 55f);
 
             // 7. street level towards the towers
             Shot(cam, dir, "07_tours", new Vector3(6f, 1.7f, -70f), new Vector3(-40f, 25f, -10f), 62f);
@@ -132,6 +132,7 @@ namespace ElectricRide.EditorTools
             cam.fieldOfView = fov;
             var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
             cam.targetTexture = rt;
+            cam.Render(); // warm-up: the first render can miss shadows, textures and reflections
             cam.Render();
             var prev = RenderTexture.active;
             RenderTexture.active = rt;
