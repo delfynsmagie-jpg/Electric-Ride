@@ -105,8 +105,14 @@ namespace ElectricRide.EditorTools
             }
             if (urp == null)
             {
-                var renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
-                AssetDatabase.CreateAsset(renderer, SettingsDir + "/ER_Renderer.asset");
+                string rendererPath = SettingsDir + "/ER_Renderer.asset";
+                // Prefer URP's own factory (same as the editor menu: fills every default resource).
+                ScriptableRendererData renderer = CreateRendererWithUrpFactory(rendererPath);
+                if (renderer == null)
+                {
+                    renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+                    AssetDatabase.CreateAsset(renderer, rendererPath);
+                }
                 var ppd = FindPostProcessData();
                 if (ppd != null)
                 {
@@ -137,6 +143,34 @@ namespace ElectricRide.EditorTools
             }
             QualitySettings.SetQualityLevel(current, false);
             AssetDatabase.SaveAssets();
+        }
+
+        static ScriptableRendererData CreateRendererWithUrpFactory(string path)
+        {
+            try
+            {
+                var method = typeof(UniversalRenderPipelineAsset).GetMethod("CreateRendererAsset",
+                    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                var rendererType = typeof(UniversalRenderPipelineAsset).Assembly.GetType("UnityEngine.Rendering.Universal.RendererType");
+                if (method == null || rendererType == null) return null;
+                var parameters = method.GetParameters();
+                var args = new object[parameters.Length];
+                for (int i = 0; i < parameters.Length; i++)
+                {
+                    if (i == 0) args[i] = path;
+                    else if (parameters[i].ParameterType == rendererType) args[i] = Enum.Parse(rendererType, "UniversalRenderer");
+                    else if (parameters[i].ParameterType == typeof(bool)) args[i] = false;
+                    else args[i] = parameters[i].HasDefaultValue ? parameters[i].DefaultValue : null;
+                }
+                var data = method.Invoke(null, args) as ScriptableRendererData;
+                if (data != null) Debug.Log("[Bootstrap] Renderer created with URP's factory.");
+                return data;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Bootstrap] URP renderer factory unavailable, using fallback: " + e.Message);
+                return null;
+            }
         }
 
         static UnityEngine.Object FindPostProcessData()
