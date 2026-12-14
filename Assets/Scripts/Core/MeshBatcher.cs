@@ -21,7 +21,7 @@ namespace ElectricRide.Core
             {
                 unchecked
                 {
-                    int h = material != null ? material.GetInstanceID() : 0;
+                    int h = material != null ? material.GetHashCode() : 0;
                     h = h * 397 ^ cx;
                     h = h * 397 ^ cz;
                     return h * 2 + (shadows ? 1 : 0);
