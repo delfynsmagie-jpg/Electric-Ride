@@ -552,21 +552,17 @@ namespace ElectricRide.Scooter
                 return;
             }
             wheelieTime += dt;
-            float pitchRateUp = -Vector3.Dot(Body.angularVelocity, t.right) * Mathf.Rad2Deg;
             float ease = WheelieAmount * WheelieAmount * (3f - 2f * WheelieAmount);
             // balance point with a small natural sway
             float sway = Mathf.Sin(wheelieTime * 4.4f) * 1.2f * ease;
             float target = spec.wheelieAngle * Mathf.Lerp(0.8f, 1.05f, throttle) * ease + sway;
-            // The rider carries the weight over the rear wheel: cancel the pitch moment of the
-            // suspension so the controller only has to place the nose at the target angle.
-            float lever = spec.wheelbase * 0.5f;
-            float inertia = Mathf.Max(0.1f, Body.inertiaTensor.x);
-            // the weight shift fades with the wheelie so that, once released, gravity brings the nose down
-            float feedForward = Front.grounded || Rear.grounded ? (Rear.load - Front.load) * lever / inertia * Mathf.Rad2Deg * ease : 0f;
-            float damping = landing ? wheelieDamping * 1.6f : wheelieDamping;
-            float a = feedForward + wheelieStiffness * (target - PitchDegrees) - damping * pitchRateUp;
-            a = Mathf.Clamp(a, -3000f, 3000f);
-            Body.AddTorque(-t.right * (a * Mathf.Deg2Rad), ForceMode.Acceleration);
+            // The rider holds the balance point: the nose follows the target with a limited
+            // rate (rate control, far steadier than fighting the suspension with torques).
+            Vector3 axis = t.right;
+            float rateUp = -Vector3.Dot(Body.angularVelocity, axis) * Mathf.Rad2Deg;
+            float desired = Mathf.Clamp((target - PitchDegrees) * wheelieStiffness * 0.15f, -wheelieDamping * 6f, wheelieDamping * 6f);
+            float next = Mathf.Lerp(rateUp, desired, 0.35f);
+            Body.angularVelocity += -axis * ((next - rateUp) * Mathf.Deg2Rad);
             IsWheelieActive = !Front.grounded && PitchDegrees > 3f;
         }
     }

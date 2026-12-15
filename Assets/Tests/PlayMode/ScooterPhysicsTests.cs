@@ -352,18 +352,14 @@ namespace ElectricRide.Tests
             foreach (var bone in new[] { HumanBodyBones.Hips, HumanBodyBones.Head, HumanBodyBones.LeftUpperLeg, HumanBodyBones.RightFoot,
                          HumanBodyBones.LeftHand, HumanBodyBones.RightLowerArm, HumanBodyBones.LeftIndexProximal })
                 Assert.IsNotNull(animator.GetBoneTransform(bone), "mapped bone " + bone);
-            float top = float.MinValue, bottom = float.MaxValue;
-            foreach (var r in rider.GetComponentsInChildren<SkinnedMeshRenderer>())
-            {
-                top = Mathf.Max(top, r.bounds.max.y);
-                bottom = Mathf.Min(bottom, r.bounds.min.y);
-            }
-            Debug.Log($"[Test] character height {top - bottom:0.00} m");
-            Assert.That(top - bottom, Is.InRange(1.55f, 1.95f));
             Vector3 l = animator.GetBoneTransform(HumanBodyBones.LeftFoot).position, r2 = animator.GetBoneTransform(HumanBodyBones.RightFoot).position;
-            Vector3 head = animator.GetBoneTransform(HumanBodyBones.Head).position;
+            float ground = p.transform.position.y;
+            float hips = animator.GetBoneTransform(HumanBodyBones.Hips).position.y - ground;
+            float head = animator.GetBoneTransform(HumanBodyBones.Head).position.y - ground;
+            Debug.Log($"[Test] character: hips {hips:0.00} m, head joint {head:0.00} m above the ground");
             Assert.Less(l.x, r2.x, "facing +Z: the left foot is on the -X side");
-            Assert.Greater(head.y, 1.4f);
+            Assert.That(hips, Is.InRange(0.8f, 1.1f), "adult proportions");
+            Assert.That(head, Is.InRange(1.4f, 1.75f), "adult proportions");
             InputHub.Move = new Vector2(0f, 1f);
             yield return new WaitForSeconds(1f);
             InputHub.Move = Vector2.zero;

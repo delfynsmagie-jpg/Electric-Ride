@@ -94,6 +94,24 @@ namespace ElectricRide.Core
             ambience.Play();
             GameSettings.Changed += () => { if (ambience != null) ambience.volume = 0.35f * GameSettings.Ensure().ambienceVolume; };
 
+            // life without pedestrians: birds over the park and the woods, birdsong
+            Birds.Create(new Vector3(-92f, 0f, 8f), 9, 11);
+            Birds.Create(new Vector3(-88f, 0f, 155f), 7, 23);
+            foreach (var spot in new[] { new Vector3(-92f, 4f, 8f), new Vector3(-88f, 4f, 155f), new Vector3(44f, 4f, 0f) })
+            {
+                var src = new GameObject("Birdsong").AddComponent<AudioSource>();
+                src.transform.position = spot;
+                src.clip = ProceduralAudio.Birdsong();
+                src.loop = true;
+                src.spatialBlend = 1f;
+                src.rolloffMode = AudioRolloffMode.Linear;
+                src.minDistance = 10f;
+                src.maxDistance = 90f;
+                src.volume = 0.5f * GameSettings.Ensure().ambienceVolume;
+                src.time = Random.Range(0f, 7f);
+                src.Play();
+            }
+
             Step(0.97f, "Reflets");
             probe = EnvironmentSetup.CreateReflectionProbe(city.bounds);
             yield return null;

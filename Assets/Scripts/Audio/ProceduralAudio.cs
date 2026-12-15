@@ -10,10 +10,52 @@ namespace ElectricRide.Audio
     public static class ProceduralAudio
     {
         const int Rate = 44100;
-        static AudioClip motor, roll, squeal, chime, ambience;
+        static AudioClip motor, roll, squeal, chime, ambience, birds;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => motor = roll = squeal = chime = ambience = null;
+        static void ResetStatics() => motor = roll = squeal = chime = ambience = birds = null;
+
+        /// <summary>Birdsong loop for the park and the woods: chirps and short trills at random.</summary>
+        public static AudioClip Birdsong()
+        {
+            if (birds != null) return birds;
+            int n = Rate * 8;
+            var data = new float[n];
+            var rng = new System.Random(77);
+            for (int call = 0; call < 34; call++)
+            {
+                int start = rng.Next(0, n - Rate / 2);
+                float f0 = 2600f + (float)rng.NextDouble() * 2400f;
+                int notes = rng.Next(1, 6);
+                float noteLen = 0.05f + (float)rng.NextDouble() * 0.09f;
+                float amp = 0.12f + (float)rng.NextDouble() * 0.2f;
+                bool down = rng.NextDouble() < 0.5;
+                for (int k = 0; k < notes; k++)
+                {
+                    int s0 = start + (int)(k * noteLen * 1.35f * Rate);
+                    int len = (int)(noteLen * Rate);
+                    float phase = 0f;
+                    for (int i = 0; i < len && s0 + i < n; i++)
+                    {
+                        float u = i / (float)len;
+                        float f = f0 * (down ? 1.25f - 0.45f * u : 0.8f + 0.5f * u) * (1f + 0.04f * k);
+                        phase += 2f * Mathf.PI * f / Rate;
+                        float env = Mathf.Sin(Mathf.PI * u);
+                        data[s0 + i] += amp * env * env * Mathf.Sin(phase + 0.6f * Mathf.Sin(phase * 0.5f));
+                    }
+                }
+            }
+            // gentle fade at both ends so the loop never clicks
+            int fade = Rate / 20;
+            for (int i = 0; i < fade; i++)
+            {
+                data[i] *= i / (float)fade;
+                data[n - 1 - i] *= i / (float)fade;
+            }
+            birds = AudioClip.Create("Birdsong", n, 1, Rate, false);
+            birds.SetData(data, 0);
+            return birds;
+        }
 
         static float Hash(int i)
         {

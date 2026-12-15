@@ -13,6 +13,7 @@ namespace ElectricRide.Player
     /// the grips. A helmet is worn while riding.
     /// </summary>
     [RequireComponent(typeof(Animator))]
+    [ExecuteAlways] // so the riding IK also applies when the editor tools pose the character
     public sealed class RiderAnimator : CharacterAnimator
     {
         public const string ModelPath = "ElectricRide/Characters/Rider";
@@ -24,7 +25,7 @@ namespace ElectricRide.Player
         Animator animator;
         GameObject helmet;
         float riderLean, ankleHeight = 0.085f, curl;
-        bool editInit;
+        bool editInit, evaluating;
 
         readonly List<Transform[]> fingersL = new List<Transform[]>(), fingersR = new List<Transform[]>();
 
@@ -238,8 +239,10 @@ namespace ElectricRide.Player
             {
                 if (!editInit) { animator.Rebind(); editInit = true; }
                 Feed(dt);
+                evaluating = true;
                 animator.Update(dt);
                 LateUpdate();
+                evaluating = false;
             }
         }
 
@@ -268,19 +271,19 @@ namespace ElectricRide.Player
             float wheelie = scooter.WheelieAmount;
             float dt = Application.isPlaying ? Time.deltaTime : 0.05f;
             float targetLean = Mathf.Clamp(scooter.LongitudinalAcceleration * 1.3f, -8f, 9f);
-            targetLean = Mathf.Lerp(targetLean, -16f, wheelie);
+            targetLean = Mathf.Lerp(targetLean, -9f, wheelie);
             riderLean = Mathf.Lerp(riderLean, targetLean, Mathf.Clamp01(dt * 5f));
 
             // body: knees bent, weight slightly back, stance turned towards the front foot,
             // leaning forward to the bars, back in a wheelie, a little against the turn
-            Quaternion stance = Quaternion.LookRotation(Quaternion.AngleAxis(-14f, up) * fwd, up);
+            Quaternion stance = Quaternion.LookRotation(Quaternion.AngleAxis(-8f, up) * fwd, up);
             Quaternion pitch = Quaternion.AngleAxis(10f + riderLean, right);
             Quaternion counter = Quaternion.AngleAxis(-scooter.RollDegrees * 0.3f, fwd);
             animator.bodyRotation = Quaternion.Slerp(animator.bodyRotation, counter * pitch * stance, w);
             Vector3 deckMid = (scooter.footFront.position + scooter.footRear.position) * 0.5f;
             Vector3 body = animator.bodyPosition;
             Vector3 along = Vector3.Project(body - deckMid, up);
-            Vector3 target = deckMid + along - up * (0.07f + 0.06f * wheelie) - fwd * (0.02f + 0.13f * wheelie);
+            Vector3 target = deckMid + along - up * (0.07f + 0.05f * wheelie) - fwd * (0.02f + 0.08f * wheelie);
             animator.bodyPosition = Vector3.Lerp(body, target, w);
 
             // feet on the deck, front foot straight, rear foot turned out
@@ -308,7 +311,7 @@ namespace ElectricRide.Player
 
         void LateUpdate()
         {
-            if (animator == null) return;
+            if (animator == null || (!Application.isPlaying && !evaluating)) return;
             float dt = Application.isPlaying ? Time.deltaTime : 0.05f;
             curl = Mathf.MoveTowards(curl, Mathf.Lerp(18f, 62f, Smooth(rideWeight)), dt * 200f);
             CurlFingers(fingersL, true, curl);
