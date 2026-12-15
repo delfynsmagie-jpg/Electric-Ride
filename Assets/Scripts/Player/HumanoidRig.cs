@@ -13,6 +13,10 @@ namespace ElectricRide.Player
         /// <summary>Shop mannequin: white plastic skin, no hair, no eyes.</summary>
         public bool mannequin;
         public bool helmetChrome;
+        /// <summary>Woman's body (RiderF model) instead of the man's.</summary>
+        public bool female;
+        /// <summary>CharacterLooks.HairStyleNames index.</summary>
+        public int hairStyle;
 
         public static Outfit Default => new Outfit
         {

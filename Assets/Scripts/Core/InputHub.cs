@@ -16,6 +16,16 @@ namespace ElectricRide.Core
         public static bool MoveCameraRelative;
         public static bool Brake;
         public static bool Wheelie;
+        /// <summary>On foot: the action button held (or Shift, pad LB): sprint.</summary>
+        public static bool Sprint;
+        static int jumpRequests;
+        public static void RequestJump() => jumpRequests++;
+        public static bool ConsumeJump()
+        {
+            if (jumpRequests <= 0) return false;
+            jumpRequests = 0;
+            return true;
+        }
 
         /// <summary>Camera look delta in screen pixels accumulated since last read.</summary>
         static Vector2 lookDelta;
@@ -42,7 +52,8 @@ namespace ElectricRide.Core
         public static void ResetAll()
         {
             Move = Vector2.zero;
-            Throttle = Brake = Wheelie = MoveCameraRelative = false;
+            Throttle = Brake = Wheelie = MoveCameraRelative = Sprint = false;
+            jumpRequests = 0;
             lookDelta = Vector2.zero;
             interactRequests = 0;
         }

@@ -11,7 +11,11 @@ namespace ElectricRide.EditorTools
     /// </summary>
     public sealed class CharacterImportSettings : AssetPostprocessor
     {
-        static bool IsRider(string path) => path.Replace('\\', '/').EndsWith("/Resources/ElectricRide/Characters/Rider.fbx");
+        static bool IsRider(string path)
+        {
+            string p = path.Replace('\\', '/');
+            return p.EndsWith("/Resources/ElectricRide/Characters/Rider.fbx") || p.EndsWith("/Resources/ElectricRide/Characters/RiderF.fbx");
+        }
 
         void OnPreprocessModel()
         {
@@ -42,7 +46,7 @@ namespace ElectricRide.EditorTools
                 int bar = n.LastIndexOf('|');
                 if (bar >= 0) n = n.Substring(bar + 1);
                 c.name = n;
-                bool once = n == "Fall" || n == "GetUp";
+                bool once = n == "Fall" || n == "GetUp" || n == "Jump";
                 c.loopTime = !once;
                 c.loopPose = !once;
                 c.lockRootRotation = true;

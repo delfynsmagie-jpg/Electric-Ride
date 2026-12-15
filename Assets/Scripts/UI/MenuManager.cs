@@ -158,6 +158,8 @@ namespace ElectricRide.UI
                     profile.Save();
                 };
             }
+            Widgets.Button(c, "MODIFIER MON PERSONNAGE", new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(240f, -590f), new Vector2(400f, 64f),
+                new Color(0.12f, 0.55f, 0.32f, 1f), () => { Close(); OpenCreator(false); }, 20);
             profile.LevelProgress(out int inLevel, out int needed);
             var lvlRt = UIFactory.NewRect("Level", c, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(50f, -450f), new Vector2(380f, 50f));
             UIFactory.Label(lvlRt, "NIVEAU " + profile.level, 34, UIFactory.Accent, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);

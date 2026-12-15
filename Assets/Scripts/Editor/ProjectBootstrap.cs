@@ -40,7 +40,8 @@ namespace ElectricRide.EditorTools
                 CreateMaterialTemplates();
                 CreateScooterSpecAssets();
                 CreateIcon();
-                CreateRiderController();
+                CreateRiderController(RiderModel, RiderController);
+                CreateRiderController(RiderModelF, RiderControllerF);
                 CreateScene();
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
@@ -335,12 +336,15 @@ namespace ElectricRide.EditorTools
 
         const string RiderModel = "Assets/Resources/ElectricRide/Characters/Rider.fbx";
         const string RiderController = "Assets/Resources/ElectricRide/Characters/RiderController.controller";
+        const string RiderModelF = "Assets/Resources/ElectricRide/Characters/RiderF.fbx";
+        const string RiderControllerF = "Assets/Resources/ElectricRide/Characters/RiderControllerF.controller";
 
         /// <summary>
-        /// Animator controller of the character: a locomotion blend tree (Idle, Walk, Run by
-        /// speed in m/s) and a Ride state, with the IK pass enabled for the riding pose.
+        /// Animator controller of a character model: a locomotion blend tree (Idle, Walk, Run
+        /// and a faster Run for the sprint, by speed in m/s), a Jump state while airborne and a
+        /// Ride state, with the IK pass enabled for the riding pose.
         /// </summary>
-        static void CreateRiderController()
+        static void CreateRiderController(string RiderModel, string RiderController)
         {
             if (!File.Exists(RiderModel))
             {
@@ -380,14 +384,40 @@ namespace ElectricRide.EditorTools
             };
             AssetDatabase.AddObjectToAsset(tree, controller);
             tree.AddChild(idle, 0f);
-            tree.AddChild(walk, 1.45f);
+            tree.AddChild(walk, 1.35f);
             tree.AddChild(run, 4.6f);
+            tree.AddChild(run, 7.8f);
+            // the sprint: the same run, faster strides
+            var kids = tree.children;
+            kids[3].timeScale = 1.45f;
+            tree.children = kids;
+            controller.AddParameter("Airborne", AnimatorControllerParameterType.Bool);
             var loco = sm.AddState("Locomotion");
             loco.motion = tree;
             var ride = sm.AddState("Ride");
             ride.motion = idle;
             ride.iKOnFeet = false;
             sm.defaultState = loco;
+            // jump: legs tucked while in the air, back to walking on landing
+            if (clips.TryGetValue("Jump", out var jumpClip))
+            {
+                var jump = sm.AddState("Jump");
+                jump.motion = jumpClip;
+                jump.speed = 0.85f;
+                var up = loco.AddTransition(jump);
+                up.AddCondition(UnityEditor.Animations.AnimatorConditionMode.If, 0f, "Airborne");
+                up.hasExitTime = false;
+                up.duration = 0.08f;
+                var land = jump.AddTransition(loco);
+                land.AddCondition(UnityEditor.Animations.AnimatorConditionMode.IfNot, 0f, "Airborne");
+                land.hasExitTime = false;
+                land.duration = 0.12f;
+                var jumpToRide = jump.AddTransition(ride);
+                jumpToRide.AddCondition(UnityEditor.Animations.AnimatorConditionMode.If, 0f, "Riding");
+                jumpToRide.hasExitTime = false;
+                jumpToRide.duration = 0.2f;
+            }
+            else Debug.LogWarning("[Bootstrap] no Jump clip in " + RiderModel);
             var toRide = loco.AddTransition(ride);
             toRide.AddCondition(UnityEditor.Animations.AnimatorConditionMode.If, 0f, "Riding");
             toRide.hasExitTime = false;

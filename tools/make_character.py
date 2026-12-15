@@ -9,7 +9,9 @@
   onto that skeleton: idle, walk, run,
 exported as one FBX for Unity.
 
-Usage: venv/bin/python make_character.py <mpfb data dir> <cmu data dir> <out dir>
+Usage: venv/bin/python make_character.py <mpfb data dir> <cmu data dir> <out dir> [--female]
+Without --female: Rider.fbx (young man). With it: RiderF.fbx (young woman), same skeleton
+and clip names, so the same Animator controller drives both.
 """
 import gzip
 import json
@@ -24,6 +26,9 @@ from mathutils import Matrix, Quaternion, Vector
 DATA, CMU, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
 PREVIEW = "--preview" in sys.argv
+FEMALE = "--female" in sys.argv
+NAME = "RiderF" if FEMALE else "Rider"
+TEXP = "riderf" if FEMALE else "rider"   # prefix of the exported textures
 
 # ------------------------------------------------------------------ base mesh
 
@@ -58,13 +63,20 @@ def load_target(name):
 
 V, UV, FACES = load_obj(os.path.join(DATA, "3dobjs", "base.obj"))
 TARGETS = [
+    ("caucasian-female-young", 0.34),
+    ("african-female-young", 0.33),
+    ("asian-female-young", 0.33),
+    ("proportions/female-young-averagemuscle-averageweight-idealproportions", 0.85),
+    ("universal-female-young-maxmuscle-averageweight", 0.12),
+    ("height/female-young-averagemuscle-averageweight-maxheight", 0.12),
+] if FEMALE else [
     ("caucasian-male-young", 0.34),
     ("african-male-young", 0.33),
     ("asian-male-young", 0.33),
     ("proportions/male-young-averagemuscle-averageweight-idealproportions", 0.8),
     ("universal-male-young-averagemuscle-maxweight", 0.05),
-    ("universal-male-young-maxmuscle-averageweight", 0.25),
-    ("height/male-young-averagemuscle-averageweight-maxheight", 0.06),
+    ("universal-male-young-maxmuscle-averageweight", 0.3),
+    ("height/male-young-averagemuscle-averageweight-maxheight", 0.08),
 ]
 for name, w in TARGETS:
     for i, dx, dy, dz in load_target(name):
@@ -108,6 +120,8 @@ def J(name):
 
 SH_L, SH_R = J("l-shoulder"), J("r-shoulder")
 EL_L, EL_R = J("l-elbow"), J("r-elbow")
+WR_L, WR_R = J("l-hand"), J("r-hand")
+TIP_L, TIP_R = J("l-finger-3-4"), J("r-finger-3-4")
 NECK = J("neck")
 WAIST_Z = J("spine-4").z + 0.02
 ANK_L, ANK_R = J("l-ankle"), J("r-ankle")
@@ -125,11 +139,25 @@ def region(p, margin=0.0):
     shrinks the clothed areas (used to keep skin under the edges of the clothes)."""
     left = p.x > 0
     sh = SH_L if left else SH_R
-    on_arm = abs(p.x) > abs(sh.x) - 0.02 and p.z > HIP_Z
+    el = EL_L if left else EL_R
+    wr = WR_L if left else WR_R
+    # near the arm itself: shoulder -> elbow -> wrist -> hand (wide hips are not arms)
+    def seg_dist(a, b):
+        d = b - a
+        t = max(0.0, min(1.0, (p - a).dot(d) / d.length_squared))
+        return (p - (a + d * t)).length, t
+    d1, t1 = seg_dist(sh, el)
+    d2, _ = seg_dist(el, wr)
+    d3, _ = seg_dist(wr, TIP_L if left else TIP_R)
+    fore = (wr - el).normalized()
+    in_hand = (p - wr).length < 0.13 and (p - wr).dot(fore) > -0.01
+    on_arm = (t1 > 0.05 and d1 < 0.075) or d2 < 0.07 or d3 < 0.06 or in_hand
     if on_arm:
         upper = (EL_L - SH_L).length
         return "shirt" if arm_t(p, left) < 0.42 - margin / upper else "skin"
-    if p.z > NECK.z - 0.035 - margin:
+    if p.z > NECK.z - 0.035 - margin and math.hypot(p.x - NECK.x, p.y - NECK.y) < 0.085:
+        return "skin"
+    if p.z > NECK.z + 0.03:
         return "skin"
     ank = ANK_L if left else ANK_R
     if p.z < ank.z + 0.05 - margin:
@@ -189,9 +217,12 @@ for g, corners in FACES:
             continue
         r = max(set(regs), key=regs.count)
         (shirt_faces if r == "shirt" else pants_faces if r == "pants" else shoe_faces).append(corners)
+        # the T-shirt hangs a few centimetres over the waistband (no gap when bending)
+        if r == "pants" and all(P(vi).z > WAIST_Z - 0.045 for vi, _ in corners):
+            shirt_faces.append(corners)
 
 body = new_mesh("Body", body_faces)
-shirt = new_mesh("Shirt", shirt_faces, 0.007)
+shirt = new_mesh("Shirt", shirt_faces, 0.0095)
 pants = new_mesh("Pants", pants_faces, 0.006)
 shoes = new_mesh("Shoes", shoe_faces, 0.014)
 EYE_Z = J("l-eye").z
@@ -228,6 +259,8 @@ def scalp(corners):
 
 
 hair = new_mesh("Hair", [c for g, c in FACES if g == "body" and scalp(c)], 0.007)
+# hair styles, chosen in the game: short (above), shaved close to the scalp, long to the shoulders
+hair_buzz = new_mesh("HairBuzz", [c for g, c in FACES if g == "body" and scalp(c)], 0.0025)
 eyes = new_mesh("Eyes", [c for g, c in FACES if g in ("helper-l-eye", "helper-r-eye")])
 # the eyes share the body UV atlas: stretch each eye's island to the whole eye texture
 eye_islands = []
@@ -286,11 +319,17 @@ def mask(name, size):
 def skin_texture(size=1024):
     rng = np.random.default_rng(3)
     base = np.array([0.80, 0.60, 0.48], dtype=np.float32)
-    noise = rng.normal(0, 1, (size // 8, size // 8)).astype(np.float32)
     from PIL import Image
-    n = np.asarray(Image.fromarray(noise).resize((size, size), Image.BICUBIC), dtype=np.float32)
     tex = np.ones((size, size, 3), dtype=np.float32) * base
-    tex *= (1.0 + 0.025 * n)[..., None]
+    # blotches, then finer mottling, then pores
+    for cells, amp in ((size // 32, 0.035), (size // 8, 0.022), (size // 2, 0.012)):
+        noise = rng.normal(0, 1, (cells, cells)).astype(np.float32)
+        n = np.asarray(Image.fromarray(noise).resize((size, size), Image.BICUBIC), dtype=np.float32)
+        tex *= (1.0 + amp * n)[..., None]
+    # a slightly redder tint in the blotches, as living skin has
+    red = np.asarray(Image.fromarray(rng.normal(0, 1, (size // 16, size // 16)).astype(np.float32)).resize((size, size), Image.BICUBIC), dtype=np.float32)
+    tex[..., 0] *= 1.0 + 0.02 * red
+    tex[..., 2] *= 1.0 - 0.015 * red
     lips = mask("mpfb_lips.jpg", size)[..., None]
     ears = mask("mpfb_ears.jpg", size)[..., None]
     lids = mask("mpfb_eyelids.jpg", size)[..., None]
@@ -396,9 +435,11 @@ def paint_regions(tex, size):
         elif all(r in ("pants", "shoes") for r in regs):
             draws["pants"].polygon(poly, fill=255)
     out = tex.copy()
-    colors = {"hair": np.array([0.07, 0.05, 0.035]), "shirt": np.array([0.08, 0.09, 0.1]), "pants": np.array([0.16, 0.24, 0.42])}
+    colors = {"hair": np.array([0.07, 0.05, 0.035])}
     for k, layer in layers.items():
-        a = np.asarray(layer.filter(ImageFilter.GaussianBlur(1.2 if k != "hair" else 2.0)), dtype=np.float32)[..., None] / 255.0
+        if k not in colors:
+            continue
+        a = np.asarray(layer.filter(ImageFilter.GaussianBlur(1.2 if k != "hair" else 4.0)), dtype=np.float32)[..., None] / 255.0
         out = out * (1 - a) + colors[k] * a
     return out
 
@@ -409,22 +450,62 @@ def scalp_soft(p):
         return False
     front = rel.y < 0.035
     if front:
-        return rel.z > 0.042
+        return rel.z > 0.058
     return rel.z > (-0.02 if abs(p.x) > 0.055 else -0.065)
 
 
-skin_arr = paint_regions(eyebrows_into(skin_texture(1024), 1024), 1024)
-skin_img = image_from_array("rider_skin", skin_arr)
+def face_tones_into(tex, size):
+    """Life in the face: warmer cheeks, nose and ears, a shade under the eyes and, for the
+    man, a light beard shadow. Painted per face of the mesh with soft falloffs, then blurred."""
+    from PIL import Image, ImageDraw, ImageFilter
+    eye_l, eye_r = J("l-eye"), J("r-eye")
+    mid = (eye_l + eye_r) * 0.5
+    zones = [
+        # centre, radius (m), colour, strength
+        (eye_l + Vector((0.012, -0.004, -0.038)), 0.028, (0.86, 0.46, 0.42), 0.22),
+        (eye_r + Vector((-0.012, -0.004, -0.038)), 0.028, (0.86, 0.46, 0.42), 0.22),
+        (mid + Vector((0.0, -0.03, -0.042)), 0.016, (0.85, 0.45, 0.4), 0.16),
+        (eye_l + Vector((0.0, -0.004, -0.016)), 0.012, (0.42, 0.3, 0.32), 0.14),
+        (eye_r + Vector((0.0, -0.004, -0.016)), 0.012, (0.42, 0.3, 0.32), 0.14),
+    ]
+    if not FEMALE:
+        # chin, jaw line and upper lip
+        zones += [(mid + Vector((0.0, -0.01, -0.115)), 0.045, (0.42, 0.36, 0.34), 0.28),
+                  (mid + Vector((0.0, -0.035, -0.075)), 0.022, (0.42, 0.36, 0.34), 0.24)]
+    out = tex.copy()
+    for centre, radius, colour, strength in zones:
+        layer = Image.new("L", (size, size), 0)
+        d = ImageDraw.Draw(layer)
+        for g, corners in FACES:
+            if g != "body":
+                continue
+            pts = [P(vi) for vi, _ in corners]
+            c = sum(pts, Vector((0, 0, 0))) / len(pts)
+            if c.y > mid.y + 0.03:      # only the front of the head
+                continue
+            w = 1.0 - (c - centre).length / radius
+            if w <= 0:
+                continue
+            poly = [(UV[ti][0] * size, (1 - UV[ti][1]) * size) for _, ti in corners]
+            d.polygon(poly, fill=int(255 * min(1.0, w * 1.6)))
+        a = np.asarray(layer.filter(ImageFilter.GaussianBlur(size / 300)), dtype=np.float32)[..., None] / 255.0 * strength
+        out = out * (1 - a) + np.array(colour) * a
+    return out
+
+
+skin_arr = paint_regions(face_tones_into(eyebrows_into(skin_texture(1024), 1024), 1024), 1024)
+skin_img = image_from_array(TEXP + "_skin", skin_arr)
 mat_skin = make_material("Skin", (1, 1, 1), 0.55, skin_img)
 mat_shirt = make_material("Shirt", (0.08, 0.09, 0.1), 0.85)
-mat_pants = make_material("Jeans", (1, 1, 1), 0.9, image_from_array("rider_denim", denim()))
+mat_pants = make_material("Jeans", (1, 1, 1), 0.9, image_from_array(TEXP + "_denim", denim()))
 mat_shoes = make_material("Sneakers", (0.92, 0.92, 0.9), 0.6)
 mat_hair = make_material("Hair", (0.06, 0.04, 0.03), 0.7)
-mat_eyes = make_material("EyeL", (1, 1, 1), 0.15, image_from_array("rider_eye_l", iris(pupils[0])))
-mat_eyes_r = make_material("EyeR", (1, 1, 1), 0.15, image_from_array("rider_eye_r", iris(pupils[1])))
+mat_eyes = make_material("EyeL", (1, 1, 1), 0.15, image_from_array(TEXP + "_eye_l", iris(pupils[0])))
+mat_eyes_r = make_material("EyeR", (1, 1, 1), 0.15, image_from_array(TEXP + "_eye_r", iris(pupils[1])))
 eyes.data.materials.append(mat_eyes)
 eyes.data.materials.append(mat_eyes_r)
-for obj, mat in ((body, mat_skin), (shirt, mat_shirt), (pants, mat_pants), (shoes, mat_shoes), (hair, mat_hair)):
+for obj, mat in ((body, mat_skin), (shirt, mat_shirt), (pants, mat_pants), (shoes, mat_shoes), (hair, mat_hair),
+                 (hair_buzz, mat_hair)):
     obj.data.materials.append(mat)
 # dark rubber soles
 mat_sole = make_material("Sole", (0.12, 0.12, 0.13), 0.8)
@@ -432,6 +513,249 @@ shoes.data.materials.append(mat_sole)
 for poly in shoes.data.polygons:
     if all(shoes.data.vertices[v].co.z < 0.025 for v in poly.vertices):
         poly.material_index = 1
+
+# ------------------------------------------------------------------ clean edges and hair styles
+
+import bmesh
+from mathutils import kdtree
+
+
+def smooth_boundaries(obj, iters=14, lam=0.5):
+    """Smooths the cut edges of a mesh (collar, sleeves, hem, hairline): the base mesh's
+    faces leave a zigzag where a garment stops."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    nb = {}
+    for v in bm.verts:
+        if v.is_boundary:
+            nb[v] = [e.other_vert(v) for e in v.link_edges if e.is_boundary]
+    for _ in range(iters):
+        new = {}
+        for v, ns in nb.items():
+            if len(ns) == 2:
+                new[v] = v.co.lerp((ns[0].co + ns[1].co) * 0.5, lam)
+        for v, c in new.items():
+            v.co = c
+    loops = []
+    seen = set()
+    for v in nb:
+        if v in seen or len(nb[v]) != 2:
+            continue
+        loop = [v]
+        seen.add(v)
+        prev, cur = None, v
+        while True:
+            nxt = [n for n in nb[cur] if n is not prev and len(nb.get(n, [])) == 2]
+            if not nxt or nxt[0] in seen:
+                break
+            prev, cur = cur, nxt[0]
+            loop.append(cur)
+            seen.add(cur)
+        if len(loop) >= 8:
+            loops.append([x.co.copy() for x in loop])
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+    return loops
+
+
+def taper_edge(obj, depth):
+    """Pulls the rim of a cap towards the skin (two rings), so the hairline has no step."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.normal_update()
+    rim = {v for v in bm.verts if v.is_boundary}
+    ring = {e.other_vert(v) for v in rim for e in v.link_edges} - rim
+    moves = [(v, depth) for v in rim] + [(v, depth * 0.45) for v in ring]
+    for v, d in moves:
+        v.co -= v.normal * d
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+
+
+def tube(name, loops, radius, mat, closed=True, sides=6):
+    """A thin round rib along each loop (finished hems, cuffs and collars)."""
+    verts, faces = [], []
+    for pts in loops:
+        n = len(pts)
+        base = len(verts)
+        for i in range(n):
+            p = pts[i]
+            t = (pts[(i + 1) % n] - pts[i - 1]).normalized()
+            a = t.orthogonal().normalized()
+            b = t.cross(a).normalized()
+            for k in range(sides):
+                ang = 2 * math.pi * k / sides
+                verts.append(p + (a * math.cos(ang) + b * math.sin(ang)) * radius)
+        for i in range(n if closed else n - 1):
+            j = (i + 1) % n
+            for k in range(sides):
+                k2 = (k + 1) % sides
+                faces.append((base + i * sides + k, base + j * sides + k, base + j * sides + k2, base + i * sides + k2))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([tuple(v) for v in verts], [], faces)
+    mesh.uv_layers.new(name="UVMap")
+    for p in mesh.polygons:
+        p.use_smooth = True
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    return obj
+
+
+def head_frame():
+    """Skull axis (x, y of its centre) and a lookup of the skull radius by direction and height."""
+    pts = [P(i) for i in group_verts["body"] if P(i).z > NECK.z + 0.025]
+    cx = sum(p.x for p in pts) / len(pts)
+    cy = sum(p.y for p in pts) / len(pts)
+    top = max(p.z for p in pts)
+    bins = {}
+    for p in pts:
+        th = math.atan2(p.x - cx, p.y - cy)          # 0 = towards the back (+y)
+        r = math.hypot(p.x - cx, p.y - cy)
+        key = (int((th + math.pi) / (math.pi / 18)), int((top - p.z) / 0.01))
+        bins[key] = max(bins.get(key, 0.0), r)
+    def radius(th, z):
+        kt = int((th + math.pi) / (math.pi / 18)) % 36
+        kz = int((top - z) / 0.01)
+        for dz in range(0, 40):
+            for kk in (kz - dz, kz + dz):
+                for t2 in (kt, (kt + 1) % 36, (kt - 1) % 36):
+                    if (t2, kk) in bins and kk <= kz + 2:
+                        return bins[(t2, kk)]
+        return 0.09
+    return cx, cy, top, radius
+
+
+def hair_curtain(name, mat):
+    """Long hair falling to the shoulders at the back and to the jaw on the sides, open on the
+    face; worn with the short cap on top (which gives the hairline)."""
+    cx, cy, top, radius = head_frame()
+    cols, rows = 40, 26
+    z_top = EYE_Z + 0.065
+    verts, faces, uvs = [], [], []
+    span = math.radians(112)
+    for i in range(cols + 1):
+        th = -span + 2 * span * i / cols
+        back = math.cos(th)                       # 1 at the back, lower towards the face
+        bottom = NECK.z - 0.13 * max(0.0, back) - 0.02 + (EYE_Z - 0.1 - NECK.z) * max(0.0, -back) * 1.3
+        bottom -= 0.025 * (i % 2)                 # uneven tips
+        for j in range(rows + 1):
+            z = z_top + (bottom - z_top) * j / rows
+            side = abs(math.sin(th))
+            r = radius(th, max(z, NECK.z + 0.03)) + 0.009 - 0.004 * side + 0.008 * max(0.0, (z_top - z) / 0.25)
+            verts.append(Vector((cx + math.sin(th) * r, cy + math.cos(th) * r, z)))
+            uvs.append((i / cols * 4.0, j / rows))
+    for i in range(cols):
+        for j in range(rows):
+            a = i * (rows + 1) + j
+            faces.append((a, a + rows + 1, a + rows + 2, a + 1))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([tuple(v) for v in verts], [], faces)
+    uvl = mesh.uv_layers.new(name="UVMap")
+    for poly in mesh.polygons:
+        for li in poly.loop_indices:
+            uvl.data[li].uv = uvs[mesh.loops[li].vertex_index]
+        poly.use_smooth = True
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    # two-sided: a copy turned inwards, so the inside of the curtain is never invisible
+    mod = obj.modifiers.new("Solid", "SOLIDIFY")
+    mod.thickness = 0.005
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier="Solid")
+    obj.data.materials.append(mat)
+    return obj
+
+
+def ponytail(name, mat):
+    cx, cy, top, radius = head_frame()
+    z0 = EYE_Z + 0.03
+    root = Vector((cx, cy + radius(0.0, z0) + 0.012, z0))
+    pts = [root, root + Vector((0, 0.045, -0.03)), root + Vector((0, 0.07, -0.1)), root + Vector((0, 0.075, -0.2)), root + Vector((0, 0.07, -0.29))]
+    radii = [0.03, 0.034, 0.03, 0.022, 0.008]
+    verts, faces = [], []
+    sides = 10
+    for k, p in enumerate(pts):
+        t = (pts[min(k + 1, len(pts) - 1)] - pts[max(k - 1, 0)]).normalized()
+        a = t.cross(Vector((1, 0, 0))).normalized()
+        b = t.cross(a).normalized()
+        for s_ in range(sides):
+            ang = 2 * math.pi * s_ / sides
+            verts.append(p + (a * math.cos(ang) + b * math.sin(ang)) * radii[k])
+    for k in range(len(pts) - 1):
+        for s_ in range(sides):
+            s2 = (s_ + 1) % sides
+            faces.append((k * sides + s_, (k + 1) * sides + s_, (k + 1) * sides + s2, k * sides + s2))
+    faces.append(tuple((len(pts) - 1) * sides + s_ for s_ in range(sides)))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([tuple(v) for v in verts], [], faces)
+    mesh.uv_layers.new(name="UVMap")
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    return obj
+
+
+def bun(name, mat):
+    cx, cy, top, radius = head_frame()
+    z0 = EYE_Z + 0.06
+    c = Vector((cx, cy + radius(0.0, z0) + 0.03, z0))
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=9, radius=0.048)
+    for v in bm.verts:
+        v.co = Vector((v.co.x, v.co.y * 0.8, v.co.z * 0.9)) + c
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.uv_layers.new(name="UVMap")
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    return obj
+
+
+def finish_edges_and_hair():
+    out = []
+    shirt_loops = smooth_boundaries(shirt)
+    pants_loops = smooth_boundaries(pants)
+    smooth_boundaries(hair, iters=30)
+    smooth_boundaries(hair_buzz, iters=30)
+    taper_edge(hair, 0.0055)
+    out.append(tube("ShirtRib", shirt_loops, 0.0055, mat_shirt))
+    out.append(tube("PantsRib", pants_loops, 0.005, mat_pants))
+    out.append(hair_curtain("HairLong", mat_hair))
+    out.append(ponytail("HairTail", mat_hair))
+    out.append(bun("HairBun", mat_hair))
+    return out
+
+
+def copy_weights_nearest(obj, source, only_head=False):
+    """Skin weights for meshes that are not part of the base mesh: from the nearest vertex of
+    'source' (ribs follow the garment); hair is rigid with the head."""
+    if only_head:
+        vg = obj.vertex_groups.new(name="head")
+        vg.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
+        return
+    kd = kdtree.KDTree(len(source.data.vertices))
+    for i, v in enumerate(source.data.vertices):
+        kd.insert(v.co, i)
+    kd.balance()
+    names = {g.index: g.name for g in source.vertex_groups}
+    groups = {}
+    for v in obj.data.vertices:
+        _, idx, _ = kd.find(v.co)
+        for g in source.data.vertices[idx].groups:
+            n = names[g.group]
+            if n not in groups:
+                groups[n] = obj.vertex_groups.new(name=n)
+            groups[n].add([v.index], g.weight, "REPLACE")
+
 
 # ------------------------------------------------------------------ skeleton
 
@@ -453,8 +777,8 @@ def bone_point(spec):
     return Vector((d[0], d[1], d[2] + LIFT))
 
 
-arm_data = bpy.data.armatures.new("RiderRig")
-arm = bpy.data.objects.new("Rider", arm_data)
+arm_data = bpy.data.armatures.new(NAME + "Rig")
+arm = bpy.data.objects.new(NAME, arm_data)
 bpy.context.scene.collection.objects.link(arm)
 bpy.context.view_layer.objects.active = arm
 bpy.ops.object.mode_set(mode="EDIT")
@@ -477,8 +801,12 @@ for name, spec in rig.items():
         ebones[name].parent = ebones[parent]
 bpy.ops.object.mode_set(mode="OBJECT")
 
-meshes = [body, shirt, pants, shoes, hair, eyes]
+meshes = [body, shirt, pants, shoes, hair, hair_buzz, eyes]
+extras = finish_edges_and_hair()   # ribs on the clothes, long hair, ponytail, bun
+meshes += extras
 for obj in meshes:
+    if "base_indices" not in obj:
+        continue
     used = list(obj["base_indices"])
     lookup = {vi: k for k, vi in enumerate(used)}
     for bone, entries in weights.items():
@@ -492,6 +820,10 @@ for obj in meshes:
             if vg is None:
                 vg = obj.vertex_groups.new(name=bone)
             vg.add([k], w, "REPLACE")
+for obj in meshes:
+    if "base_indices" not in obj:
+        src = shirt if obj.name.startswith("Shirt") else pants if obj.name.startswith("Pants") else None
+        copy_weights_nearest(obj, src, only_head=src is None)
     obj.parent = arm
     mod = obj.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
@@ -533,7 +865,7 @@ for obj in meshes:
 rest = {b.name: b.matrix_local.copy() for b in arm.data.bones}
 hips_height = rest["pelvis"].translation.z
 print("hips height %.3f m" % hips_height)
-json.dump({"hips_height": hips_height, "height": max(v.co.z for v in body.data.vertices)}, open(os.path.join(OUT, "rider_info.json"), "w"))
+json.dump({"hips_height": hips_height, "height": max(v.co.z for v in body.data.vertices)}, open(os.path.join(OUT, TEXP + "_info.json"), "w"))
 
 # ------------------------------------------------------------------ motion capture retargeting
 
@@ -570,7 +902,7 @@ def bone_dir_world(obj, name, rest_space=True):
     return (m @ Vector((0, max(b.length, 1e-3), 0)) - head).normalized()
 
 
-def retarget(bvh_file, action_name, start, end, step, in_place=True, heading="average"):
+def retarget(bvh_file, action_name, start, end, step, in_place=True, heading="average", clamp_rise=False):
     """heading: "average" turns the whole clip so the actor faces the character's forward on
     average; "lock" removes every turn of the hips (a dive without the actor's twist)."""
     src = import_bvh(os.path.join(CMU, bvh_file))
@@ -646,7 +978,10 @@ def retarget(bvh_file, action_name, start, end, step, in_place=True, heading="av
                     t = k / max(1, len(frames) - 1)
                     travel = first.lerp(last, t) if in_place else first
                     off = face @ ((h - travel) * scale)
-                    desired.translation = rest["pelvis"].translation + Vector((off.x, off.y, (h.z - s_stand) * scale))
+                    rise = (h.z - s_stand) * scale
+                    if clamp_rise:
+                        rise = min(rise, 0.0)   # the game's physics does the jump; legs tuck under
+                    desired.translation = rest["pelvis"].translation + Vector((off.x, off.y, rise))
                 basis = (parent_world @ local_rest).inverted() @ desired
             else:
                 basis = Matrix.Identity(4)
@@ -667,8 +1002,12 @@ def retarget(bvh_file, action_name, start, end, step, in_place=True, heading="av
 CLIPS = [
     # file, name, first frame, last frame (120 fps source, sampled every 4 frames = 30 fps)
     ("111/111_28.bvh", "Idle", 120, 840),
-    ("007/07_01.bvh", "Walk", 40, 172),
+    # one full stride each; the man walks with a steady, upright gait (subject 35, little hip
+    # roll, feet a hip-width apart), the woman with subject 7's lighter step
+    ("007/07_01.bvh", "Walk", 40, 172) if FEMALE else ("035/35_01.bvh", "Walk", 105, 241),
     ("009/09_01.bvh", "Run", 20, 108),
+    # forward jump from take-off to landing (13_13); the hips never rise above standing height
+    ("013/13_13.bvh", "Jump", 193, 269),
     # crash: thrown forward, landing face down (90_16 "fall on face")
     ("090/90_16.bvh", "Fall", 348, 520),
     # getting up from lying face down (111_06 "get up from floor", second half)
@@ -678,7 +1017,8 @@ scene = bpy.context.scene
 scene.render.fps = 30
 actions = []
 for f, name, a, b in CLIPS:
-    actions.append(retarget(f, name, a, b, 4, in_place=True, heading="lock" if name == "Fall" else "average"))
+    actions.append(retarget(f, name, a, b, 4, in_place=True, heading="lock" if name == "Fall" else "average",
+                            clamp_rise=(name == "Jump")))
 
 # ------------------------------------------------------------------ export
 
@@ -686,7 +1026,7 @@ for obj in bpy.context.scene.objects:
     obj.select_set(obj == arm or obj in meshes)
 bpy.context.view_layer.objects.active = arm
 arm.animation_data.action = actions[0]
-fbx = os.path.join(OUT, "Rider.fbx")
+fbx = os.path.join(OUT, NAME + ".fbx")
 bpy.ops.export_scene.fbx(
     filepath=fbx, use_selection=True, object_types={"ARMATURE", "MESH"},
     apply_scale_options="FBX_SCALE_ALL", axis_forward="-Z", axis_up="Y",
@@ -695,4 +1035,4 @@ bpy.ops.export_scene.fbx(
     bake_anim_force_startend_keying=True, bake_anim_step=1.0, bake_anim_simplify_factor=0.5,
     path_mode="COPY", embed_textures=False, mesh_smooth_type="FACE", use_armature_deform_only=True)
 print("exported", fbx, os.path.getsize(fbx))
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "rider.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, TEXP + ".blend"))

@@ -18,6 +18,10 @@ namespace ElectricRide.Player
     {
         public const string ModelPath = "ElectricRide/Characters/Rider";
         public const string ControllerPath = "ElectricRide/Characters/RiderController";
+        public const string ModelPathF = "ElectricRide/Characters/RiderF";
+        public const string ControllerPathF = "ElectricRide/Characters/RiderControllerF";
+        static readonly int AirborneId = Animator.StringToHash("Airborne");
+        bool hasAirborne, airborneKnown;
 
         static readonly int SpeedId = Animator.StringToHash("Speed");
         static readonly int RidingId = Animator.StringToHash("Riding");
@@ -25,6 +29,8 @@ namespace ElectricRide.Player
         float braking;
 
         Animator animator;
+        /// <summary>The woman's body is loaded (changing it needs a new model, not new materials).</summary>
+        public bool female;
         GameObject helmet;
         MeshRenderer helmetShell;
         Outfit outfit;
@@ -42,8 +48,23 @@ namespace ElectricRide.Player
         /// <summary>Same, dressed with the given clothes (the player, the shop staff, mannequins).</summary>
         public static bool TryCreate(Transform root, Outfit outfit)
         {
-            var prefab = Resources.Load<GameObject>(ModelPath);
-            var controller = Resources.Load<RuntimeAnimatorController>(ControllerPath);
+            GameObject prefab = null;
+            RuntimeAnimatorController controller = null;
+            if (outfit.female)
+            {
+                prefab = Resources.Load<GameObject>(ModelPathF);
+                controller = Resources.Load<RuntimeAnimatorController>(ControllerPathF);
+                if (prefab == null || controller == null)
+                {
+                    Debug.LogWarning("[Rider] no woman's model in the build, using the man's");
+                    outfit.female = false;
+                }
+            }
+            if (!outfit.female)
+            {
+                prefab = Resources.Load<GameObject>(ModelPath);
+                controller = Resources.Load<RuntimeAnimatorController>(ControllerPath);
+            }
             if (prefab == null || controller == null) return false;
             var model = Instantiate(prefab, root, false);
             model.name = "Model";
@@ -69,6 +90,7 @@ namespace ElectricRide.Player
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             var rider = model.AddComponent<RiderAnimator>();
             rider.outfit = outfit;
+            rider.female = outfit.female;
             ApplyMaterials(model, outfit);
             rider.Setup(animator);
             return true;
@@ -94,13 +116,21 @@ namespace ElectricRide.Player
         /// URP materials for the parts exported from Blender (Body, Shirt, Pants, Shoes, Hair,
         /// Eyes), coloured by the outfit. Materials are shared between identical colours.
         /// </summary>
+        static bool IsFemaleModel(GameObject model)
+        {
+            var ra = model.GetComponent<RiderAnimator>();
+            return ra != null && ra.female;
+        }
+
         static void ApplyMaterials(GameObject model, Outfit o)
         {
+            // textures of the body actually loaded (the woman's model has its own)
+            string tp = IsFemaleModel(model) ? "riderf" : "rider";
+            if (Tex(tp + "_skin") == null) tp = "rider";
+            Color skinCol = o.skin == default ? Color.white : o.skin;
             Material skin = o.mannequin
                 ? MaterialLibrary.Lit("mannequin_skin", new Color(0.9f, 0.9f, 0.88f), 0.55f)
-                : o.skin == Color.white || o.skin == default
-                    ? MaterialLibrary.Lit("rider_skin", Color.white, 0.38f, 0f, Tex("rider_skin"))
-                    : MaterialLibrary.Lit("rider_skin_" + Hex(o.skin), o.skin, 0.38f, 0f, Tex("rider_skin"));
+                : MaterialLibrary.Lit(tp + "_skin_" + Hex(skinCol), skinCol, 0.38f, 0f, Tex(tp + "_skin"));
             Color topCol = o.top == default ? new Color(0.09f, 0.1f, 0.11f) : o.top;
             var shirt = MaterialLibrary.Lit("rider_shirt_" + Hex(topCol), topCol, 0.18f);
             Material jeans = o.denim || o.pants == default
@@ -111,12 +141,14 @@ namespace ElectricRide.Player
             var sole = MaterialLibrary.Lit("rider_sole", new Color(0.12f, 0.12f, 0.13f), 0.2f);
             Color hairCol = o.hair == default ? new Color(0.07f, 0.05f, 0.035f) : o.hair;
             var hair = MaterialLibrary.Lit("rider_hair_" + Hex(hairCol), hairCol, 0.28f);
-            var eyeL = MaterialLibrary.Lit("rider_eye_l", Color.white, 0.85f, 0f, Tex("rider_eye_l"));
-            var eyeR = MaterialLibrary.Lit("rider_eye_r", Color.white, 0.85f, 0f, Tex("rider_eye_r"));
+            var eyeL = MaterialLibrary.Lit(tp + "_eye_l", Color.white, 0.85f, 0f, Tex(tp + "_eye_l"));
+            var eyeR = MaterialLibrary.Lit(tp + "_eye_r", Color.white, 0.85f, 0f, Tex(tp + "_eye_r"));
             foreach (var r in model.GetComponentsInChildren<Renderer>(true))
             {
                 string n = r.gameObject.name;
                 if (o.mannequin && (n.StartsWith("Hair") || n.StartsWith("Eyes"))) { r.enabled = false; continue; }
+                // only the meshes of the chosen hair style
+                if (n.StartsWith("Hair")) r.enabled = CharacterLooks.ShowsHairMesh(o.hairStyle, n);
                 Material[] mats;
                 if (n.StartsWith("Body")) mats = new[] { skin };
                 else if (n.StartsWith("Shirt")) mats = new[] { shirt };
@@ -137,6 +169,7 @@ namespace ElectricRide.Player
         void Setup(Animator a)
         {
             animator = a;
+            airborneKnown = false;
             var foot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
             if (foot != null) ankleHeight = Mathf.Clamp(foot.position.y - transform.position.y, 0.04f, 0.14f);
             BuildHelmet();
@@ -232,6 +265,8 @@ namespace ElectricRide.Player
         public override void SetHelmet(bool on)
         {
             if (helmet != null) helmet.SetActive(on);
+            foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (r.gameObject.name.StartsWith("HairBun")) r.enabled = !on && CharacterLooks.ShowsHairMesh(outfit.hairStyle, r.gameObject.name);
         }
 
         // ------------------------------------------------------------------ fingers
@@ -291,6 +326,13 @@ namespace ElectricRide.Player
             rideWeight = Mathf.MoveTowards(rideWeight, riding ? 1f : 0f, dt / 0.45f);
             animator.SetFloat(SpeedId, riding ? 0f : speed, 0.12f, Mathf.Max(dt, 1e-4f));
             animator.SetBool(RidingId, riding);
+            if (!airborneKnown && animator.parameterCount > 0)
+            {
+                // older controllers have no jump: look once
+                airborneKnown = true;
+                foreach (var p in animator.parameters) if (p.nameHash == AirborneId) hasAirborne = true;
+            }
+            if (hasAirborne) animator.SetBool(AirborneId, airborne && !riding);
         }
 
         public override void Evaluate(float dt)

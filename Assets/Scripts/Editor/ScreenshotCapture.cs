@@ -301,6 +301,61 @@ namespace ElectricRide.EditorTools
                 shopperMenus.Close();
             }
             menus.Close();
+
+            // character creation at the first launch: a woman, then a man
+            Vector3 plaza = city.playerSpawn + new Vector3(5f, 0f, 6f);
+            var creator = PlayerController.Create(plaza, Quaternion.Euler(0f, 205f, 0f), ClothesCatalog.For(profile));
+            var creatorMenus = ElectricRide.UI.MenuManager.Create(hud, creator, () => null);
+            Action poseCreator = () =>
+            {
+                showcase();
+                var a = creator.GetComponentInChildren<CharacterAnimator>();
+                if (a != null) { a.speed = 0f; for (int i = 0; i < 6; i++) a.Evaluate(0.2f); }
+            };
+            bool savedCreated = profile.characterCreated, savedFemale = profile.female;
+            int savedSkin = profile.skinTone, savedStyle = profile.hairStyle, savedHair = profile.hairColor;
+            profile.characterCreated = false;
+            profile.female = true; profile.hairStyle = 3; profile.skinTone = 2; profile.hairColor = 2;
+            creatorMenus.OpenCreator(true);
+            RenderUI(cam, dir, "42_creation_femme", creatorMenus.GetComponent<Canvas>(), poseCreator);
+            profile.female = false; profile.hairStyle = 0; profile.skinTone = 4; profile.hairColor = 0;
+            creatorMenus.OpenCreator(true);
+            RenderUI(cam, dir, "43_creation_homme", creatorMenus.GetComponent<Canvas>(), poseCreator);
+            profile.female = true; profile.hairStyle = 2; profile.skinTone = 6; profile.hairColor = 0;
+            creatorMenus.OpenCreator(true);
+            RenderUI(cam, dir, "43b_creation_cheveux_longs", creatorMenus.GetComponent<Canvas>(), poseCreator);
+            profile.female = false; profile.hairStyle = 1; profile.skinTone = 0; profile.hairColor = 4;
+            creatorMenus.OpenCreator(true);
+            RenderUI(cam, dir, "43c_creation_rase", creatorMenus.GetComponent<Canvas>(), poseCreator);
+            creatorMenus.Close();
+            profile.characterCreated = savedCreated; profile.female = savedFemale;
+            profile.skinTone = savedSkin; profile.hairStyle = savedStyle; profile.hairColor = savedHair;
+            UnityEngine.Object.DestroyImmediate(creatorMenus.gameObject);
+            UnityEngine.Object.DestroyImmediate(creator.gameObject);
+
+            // on foot: walking (new stride), sprinting, jumping
+            var man = PlayerController.Create(plaza, Quaternion.Euler(0f, 90f, 0f), ClothesCatalog.For(null));
+            PoseWalk(man, 1.3f);
+            Shot(cam, dir, "44_marche_homme", plaza + new Vector3(0.6f, 1.2f, -3.6f), plaza + new Vector3(0f, 0.95f, 0f), 45f);
+            PoseWalk(man, 7.8f);
+            Shot(cam, dir, "45_sprint", plaza + new Vector3(0.6f, 1.2f, -3.6f), plaza + new Vector3(0f, 0.95f, 0f), 45f);
+            var manAnim = man.GetComponentInChildren<CharacterAnimator>();
+            if (manAnim != null)
+            {
+                manAnim.airborne = true;
+                for (int i = 0; i < 3; i++) manAnim.Evaluate(0.1f);
+                man.transform.position = plaza + Vector3.up * 0.4f;
+                Shot(cam, dir, "46_saut", plaza + new Vector3(0.6f, 1.2f, -3.6f), plaza + new Vector3(0f, 1.2f, 0f), 45f);
+            }
+            UnityEngine.Object.DestroyImmediate(man.gameObject);
+            var woman = PlayerController.Create(plaza, Quaternion.Euler(0f, 90f, 0f),
+                new Outfit { female = true, hairStyle = 3, skin = CharacterLooks.Skin(3), hair = CharacterLooks.Hair(1), top = new Color(0.86f, 0.86f, 0.85f),
+                             pants = new Color(0.32f, 0.32f, 0.34f), denim = true, shoes = new Color(0.93f, 0.93f, 0.91f) });
+            PoseWalk(woman, 1.3f);
+            Shot(cam, dir, "47_marche_femme", plaza + new Vector3(0.6f, 1.15f, -3.4f), plaza + new Vector3(0f, 0.9f, 0f), 45f);
+            Shot(cam, dir, "48_visage_femme", plaza + new Vector3(0.9f, 1.55f, -0.3f), plaza + new Vector3(0f, 1.52f, 0f), 30f);
+            UnityEngine.Object.DestroyImmediate(woman.gameObject);
+
             board.Abandon();
             UnityEngine.Object.DestroyImmediate(board.gameObject);
             Time.timeScale = 1f;

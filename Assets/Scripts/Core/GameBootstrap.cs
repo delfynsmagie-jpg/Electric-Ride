@@ -130,6 +130,8 @@ namespace ElectricRide.Core
             yield return null;
             Ready = true;
             if (loading != null) loading.Finish();
+            // first launch: the player makes their character before riding
+            if (!profile.characterCreated) menus.OpenCreator(true);
         }
 
         /// <summary>

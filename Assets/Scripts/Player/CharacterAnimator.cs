@@ -12,6 +12,8 @@ namespace ElectricRide.Player
     {
         public float speed;
         public bool riding;
+        /// <summary>Off the ground after a jump (or a step down).</summary>
+        public bool airborne;
         public ScooterController scooter;
         [Range(0f, 1f)] public float rideWeight;
 

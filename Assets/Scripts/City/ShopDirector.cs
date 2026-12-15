@@ -207,6 +207,21 @@ namespace ElectricRide.City
 
         static Outfit StaffOutfit(string shop)
         {
+            var o = StaffClothes(shop);
+            // Inès (showroom), Zoé (Custom Lab) and Léa (pet shop) are women
+            switch (shop)
+            {
+                case "showroom": o.female = true; o.hairStyle = 3; break;
+                case "custom": o.female = true; o.hairStyle = 4; break;
+                case "pets": o.female = true; o.hairStyle = 2; break;
+                case "depot": o.hairStyle = 1; break;
+                default: o.hairStyle = 0; break;
+            }
+            return o;
+        }
+
+        static Outfit StaffClothes(string shop)
+        {
             switch (shop)
             {
                 case "showroom": return Person(new Color(0.18f, 0.66f, 0.42f), new Color(0.06f, 0.06f, 0.07f), false, new Color(0.08f, 0.08f, 0.09f), new Color(0.78f, 0.62f, 0.52f), new Color(0.09f, 0.06f, 0.04f));

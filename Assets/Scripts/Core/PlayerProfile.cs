@@ -47,6 +47,10 @@ namespace ElectricRide.Core
         public List<ScooterCustomization> customizations = new List<ScooterCustomization>();
         public List<ScooterWear> wear = new List<ScooterWear>();
         // clothes worn (ids from ClothesCatalog, empty = the starting item) and bought
+        // the character, chosen at the first launch (clothes are bought at Urban Wear)
+        public bool characterCreated;
+        public bool female;
+        public int skinTone, hairStyle, hairColor = 1;
         public string top = "", pants = "", shoes = "", helmet = "";
         public List<string> ownedClothes = new List<string>();
         // adopted animals; the companion is the one that follows (-1 = stays at home)
@@ -97,6 +101,9 @@ namespace ElectricRide.Core
             level = Mathf.Max(1, LevelForXp(xp));
             money = Mathf.Max(0, money);
             avatarColor = Mathf.Clamp(avatarColor, 0, 7);
+            skinTone = Mathf.Clamp(skinTone, 0, 6);
+            hairStyle = Mathf.Clamp(hairStyle, 0, 4);
+            hairColor = Mathf.Clamp(hairColor, 0, 6);
         }
 
         public void Save()

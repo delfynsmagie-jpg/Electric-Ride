@@ -25,7 +25,12 @@ namespace ElectricRide.UI
         public System.Action ProfileRequested, SettingsRequested, PhoneRequested;
 
         VirtualJoystick joystick;
-        HoldButton brake, wheelie, interact, modeButton;
+        HoldButton brake, wheelie, interact, modeButton, action;
+        RectTransform actionGroup;
+        Image staminaRing;
+        float actionDownAt = -1f;
+        bool actionWasHeld;
+        const float TapMax = 0.22f;
         Text interactLabel, speedText, modeText, fpsText, hintText;
         Text moneyText, levelText, scooterName, scooterInfo, scooterBattery;
         Image batteryFill, xpFill;
@@ -113,6 +118,23 @@ namespace ElectricRide.UI
             var br = new Vector2(1f, 0f);
             brake = UIFactory.RoundButton(drivingGroup, "Brake", "FREIN", br, new Vector2(-200f, 190f), 240f, new Color(1f, 0.3f, 0.25f), 34);
             wheelie = UIFactory.RoundButton(drivingGroup, "Wheelie", "WHEELING", br, new Vector2(-430f, 120f), 160f, new Color(1f, 0.78f, 0.2f), 22);
+
+            // on foot: tap = jump, hold = sprint; the ring around it is the energy bar
+            actionGroup = UIFactory.Stretch("OnFoot", safe);
+            action = UIFactory.RoundButton(actionGroup, "Action", "", br, new Vector2(-200f, 190f), 220f, new Color(0.24f, 0.86f, 0.52f), 22);
+            var actionIcon = UIFactory.NewRect("Icon", action.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 14f), new Vector2(104f, 104f));
+            var ai = actionIcon.gameObject.AddComponent<RawImage>();
+            ai.texture = Icon("sprint");
+            ai.raycastTarget = false;
+            var capRt = UIFactory.NewRect("Caption", action.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(200f, 30f));
+            UIFactory.Label(capRt, "SAUT · SPRINT", 19, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var ringRt = UIFactory.NewRect("Energy", action.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(262f, 262f));
+            staminaRing = UIFactory.AddImage(ringRt, UIFactory.Ring, UIFactory.Accent, false);
+            staminaRing.type = Image.Type.Filled;
+            staminaRing.fillMethod = Image.FillMethod.Radial360;
+            staminaRing.fillOrigin = (int)Image.Origin360.Top;
+            staminaRing.fillClockwise = false;
+            action.Pressed += () => { actionDownAt = Time.unscaledTime; };
 
             // contextual interaction (mount / dismount)
             interact = UIFactory.PillButton(safe, "Interact", "MONTER", br, new Vector2(-250f, 420f), new Vector2(330f, 92f), 32);
@@ -242,6 +264,16 @@ namespace ElectricRide.UI
             bool thr = false;
             bool brk = brake != null && brake.IsHeld && brake.gameObject.activeInHierarchy;
             bool whl = wheelie != null && wheelie.IsHeld && wheelie.gameObject.activeInHierarchy;
+            // action button: a short tap jumps (on release), holding it sprints
+            bool sprint = false;
+            bool actionHeld = action != null && action.IsHeld && action.gameObject.activeInHierarchy;
+            if (actionHeld && actionDownAt >= 0f && Time.unscaledTime - actionDownAt > TapMax) sprint = true;
+            if (!actionHeld && actionWasHeld && actionDownAt >= 0f)
+            {
+                if (Time.unscaledTime - actionDownAt <= TapMax) InputHub.RequestJump();
+                actionDownAt = -1f;
+            }
+            actionWasHeld = actionHeld;
 #if ENABLE_INPUT_SYSTEM
             var kb = Keyboard.current;
             if (kb != null)
@@ -252,8 +284,12 @@ namespace ElectricRide.UI
                 if (kb.sKey.isPressed || kb.downArrowKey.isPressed) k.y -= 1f;
                 if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) k.x += 1f;
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) k.x -= 1f;
-                if (k != Vector2.zero && move.sqrMagnitude < 0.01f) move = Vector2.ClampMagnitude(k, 1f) * (kb.leftShiftKey.isPressed ? 1f : 0.7f);
-                thr = kb.spaceKey.isPressed;
+                bool onFoot = player != null && player.State == PlayerState.OnFoot;
+                if (k != Vector2.zero && move.sqrMagnitude < 0.01f) move = Vector2.ClampMagnitude(k, 1f) * (onFoot ? 1f : kb.leftShiftKey.isPressed ? 1f : 0.7f);
+                thr = kb.spaceKey.isPressed && !onFoot;
+                // on foot: Shift sprints, Space jumps
+                if (onFoot) sprint |= kb.leftShiftKey.isPressed;
+                if (onFoot && kb.spaceKey.wasPressedThisFrame) InputHub.RequestJump();
                 brk |= kb.bKey.isPressed;
                 whl |= kb.qKey.isPressed;
                 if (kb.eKey.wasPressedThisFrame) Interact();
@@ -276,6 +312,8 @@ namespace ElectricRide.UI
                 }
                 brk |= lt > 0.3f;
                 whl |= pad.buttonWest.isPressed;
+                sprint |= pad.leftShoulder.isPressed || pad.leftStickButton.isPressed;
+                if (pad.buttonEast.wasPressedThisFrame) InputHub.RequestJump();
                 if (pad.buttonSouth.wasPressedThisFrame) Interact();
                 if (pad.buttonNorth.wasPressedThisFrame) CycleMode();
                 Vector2 rs = pad.rightStick.ReadValue();
@@ -287,6 +325,7 @@ namespace ElectricRide.UI
             InputHub.Throttle = thr;
             InputHub.Brake = brk;
             InputHub.Wheelie = whl;
+            InputHub.Sprint = sprint;
         }
 
         void RefreshVisibility()
@@ -295,6 +334,16 @@ namespace ElectricRide.UI
             bool riding = player.State == PlayerState.Riding;
             bool onFoot = player.State == PlayerState.OnFoot;
             SetActive(drivingGroup, riding);
+            SetActive(actionGroup, onFoot);
+            if (staminaRing != null && onFoot)
+            {
+                float e = player.Stamina;
+                staminaRing.fillAmount = e;
+                // green when full, orange then red as it empties, greyed while recovering
+                Color c = player.Exhausted ? new Color(0.6f, 0.6f, 0.62f, 0.9f)
+                    : e > 0.5f ? UIFactory.Accent : e > 0.2f ? new Color(1f, 0.66f, 0.18f) : new Color(1f, 0.28f, 0.22f);
+                staminaRing.color = c;
+            }
             SetActive(speedPanel, riding);
             SetActive(modeButton, riding);
             bool canMount = onFoot && player.NearbyScooter != null;
@@ -307,10 +356,11 @@ namespace ElectricRide.UI
                 hintTimer -= Time.deltaTime;
 #if UNITY_STANDALONE
                 if (riding) hintText.text = "Z accélérer · S freiner · Q/D tourner · A wheeling · E descendre";
-                else if (hintTimer > 9.5f) hintText.text = "Approche-toi de la trottinette et appuie sur E · clic droit pour regarder";
+                else if (hintTimer > 9.5f) hintText.text = "Approche-toi de la trottinette et appuie sur E · Maj : sprint · Espace : sauter";
 #else
                 if (riding) hintText.text = "Pousse le joystick vers où tu veux aller : la trottinette tourne et accélère toute seule";
                 else if (nearInteractable != null) hintText.text = "Appuie sur " + nearInteractable.label + " pour parler au comptoir";
+                else if (onFoot && player.NearbyScooter == null) hintText.text = "Joystick : marcher, à fond : courir · bouton vert : appui = sauter, maintenu = sprint";
 #endif
                 bool show = hintTimer > 0f || (onFoot && player.NearbyScooter == null && Time.timeSinceLevelLoad < 40f);
                 hintText.enabled = show;

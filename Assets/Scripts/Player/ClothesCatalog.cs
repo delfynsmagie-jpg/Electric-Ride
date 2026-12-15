@@ -101,8 +101,10 @@ namespace ElectricRide.Player
             var helmet = Find(Slot.Helmet, p != null ? p.helmet : null);
             return new Outfit
             {
-                skin = Color.white,
-                hair = new Color(0.07f, 0.05f, 0.035f),
+                female = p != null && p.female,
+                hairStyle = p != null ? p.hairStyle : CharacterLooks.DefaultHairMan,
+                skin = CharacterLooks.Skin(p != null ? p.skinTone : 0),
+                hair = CharacterLooks.Hair(p != null ? p.hairColor : 1),
                 top = top.color,
                 topAccent = new Color(0.24f, 0.86f, 0.52f),
                 pants = pants.color,

@@ -889,6 +889,32 @@ def ui_icon(fname, kind, size=128):
         c.line_to(0.16, 0.84)
         c.close_path()
         c.fill()
+    elif kind == "sprint":
+        # a runner in full stride, leaning forward, with speed lines
+        c.set_line_width(0.085)
+        c.arc(0.62, 0.17, 0.085, 0, 2 * math.pi)
+        c.fill()
+        c.move_to(0.57, 0.3)
+        c.line_to(0.47, 0.55)                    # torso
+        c.stroke()
+        c.move_to(0.56, 0.34)
+        c.line_to(0.72, 0.44)
+        c.line_to(0.82, 0.34)                    # front arm
+        c.move_to(0.55, 0.34)
+        c.line_to(0.4, 0.38)
+        c.line_to(0.32, 0.48)                    # back arm
+        c.move_to(0.47, 0.55)
+        c.line_to(0.62, 0.66)
+        c.line_to(0.6, 0.86)                     # front leg
+        c.move_to(0.47, 0.55)
+        c.line_to(0.36, 0.7)
+        c.line_to(0.2, 0.74)                     # back leg
+        c.stroke()
+        c.set_line_width(0.05)
+        for y, x0 in ((0.32, 0.06), (0.47, 0.1), (0.62, 0.04)):
+            c.move_to(x0, y)
+            c.line_to(x0 + 0.16, y)
+        c.stroke()
     elif kind == "garage":
         # open-end wrench across a scooter wheel silhouette
         c.set_line_width(0.07)
@@ -1178,7 +1204,7 @@ if __name__ == "__main__":
     box_print("box_scooter.png")
     floor_board("board_attente.png", "EN ATTENTE", "Diagnostic en cours", "#ff8a1f")
     floor_board("board_pretes.png", "PRÊTES", "À récupérer à l'accueil", "#3ddc85")
-    for k in ("profile", "settings", "phone", "close", "coin", "battery", "garage"):
+    for k in ("profile", "settings", "phone", "close", "coin", "battery", "garage", "sprint"):
         ui_icon("ui_" + k + ".png", k)
     for k in ("limit30", "cycle", "stop", "yield", "parking"):
         road_sign("road_" + k + ".png", k)

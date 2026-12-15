@@ -16,6 +16,13 @@ namespace ElectricRide.Player
     {
         public float walkSpeed = 1.9f;
         public float runSpeed = 5.2f;
+        [Tooltip("Sprint (action button held): faster than the joystick's run, costs energy.")]
+        public float sprintSpeed = 7.8f;
+        [Tooltip("Seconds of sprint on a full energy bar.")]
+        public float sprintEndurance = 6f;
+        [Tooltip("Seconds to refill the bar from empty once the sprint stops.")]
+        public float sprintRecovery = 7f;
+        public float jumpSpeed = 4.3f;
         public float turnSpeed = 720f;
         public float gravity = -20f;
         public float interactRange = 2.4f;
@@ -26,6 +33,12 @@ namespace ElectricRide.Player
         public ScooterController CurrentScooter { get; private set; }
         public ScooterController NearbyScooter { get; private set; }
         public float HorizontalSpeed { get; private set; }
+        /// <summary>Energy for the sprint, 0..1: drains while sprinting, refills slowly after.</summary>
+        public float Stamina { get; private set; } = 1f;
+        public bool Sprinting { get; private set; }
+        /// <summary>True from an empty bar until it is back to 25 %: no sprint meanwhile.</summary>
+        public bool Exhausted { get; private set; }
+        public bool Airborne { get; private set; }
 
         CharacterController cc;
         CharacterAnimator anim;
@@ -35,6 +48,7 @@ namespace ElectricRide.Player
         Quaternion transitionFromRot;
         Vector3 dismountTarget;
         bool dismountBraking;
+        float restTimer, airTimer;
 
         void Awake()
         {
@@ -52,6 +66,12 @@ namespace ElectricRide.Player
         void Update()
         {
             float dt = Time.deltaTime;
+            if (State != PlayerState.OnFoot)
+            {
+                Sprinting = false;
+                Airborne = false;
+                UpdateStamina(dt);
+            }
             switch (State)
             {
                 case PlayerState.OnFoot: UpdateOnFoot(dt); break;
@@ -77,24 +97,67 @@ namespace ElectricRide.Player
                 camR = Vector3.Cross(Vector3.up, camF);
             }
             Vector3 dir = camF * m.y + camR * m.x;
+            // the stick walks, pushed all the way it runs; the action button held sprints
             float speed = mag < 0.75f ? walkSpeed * (mag / 0.75f) : Mathf.Lerp(walkSpeed, runSpeed, (mag - 0.75f) / 0.25f);
+            bool grounded = cc.isGrounded;
+            Sprinting = InputHub.Sprint && !Exhausted && Stamina > 0f && mag > 0.3f;
+            if (Sprinting) speed = Mathf.Max(speed, sprintSpeed * Mathf.Clamp01(mag / 0.6f));
+            UpdateStamina(dt);
             Vector3 vel = mag > 0.05f ? dir.normalized * speed : Vector3.zero;
+            if (!grounded && Airborne)
+            {
+                // in the air the jump keeps its momentum, the stick only nudges it
+                Vector3 keep = new Vector3(lastVelocity.x, 0f, lastVelocity.z);
+                vel = Vector3.MoveTowards(keep, vel, 4f * dt);
+            }
             if (vel.sqrMagnitude > 0.01f)
             {
                 Quaternion look = Quaternion.LookRotation(vel, Vector3.up);
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, look, turnSpeed * dt);
             }
-            if (cc.isGrounded && verticalVelocity < 0f) verticalVelocity = -2f;
+            // jump: action button tapped, Space, pad B
+            bool jump = InputHub.ConsumeJump();
+            if (grounded && verticalVelocity < 0f) verticalVelocity = -2f;
+            if (jump && (grounded || airTimer < 0.12f) && !Airborne)
+            {
+                verticalVelocity = jumpSpeed;
+                Airborne = true;
+                grounded = false;
+            }
+            airTimer = grounded ? 0f : airTimer + dt;
+            if (grounded && verticalVelocity <= 0f) Airborne = false;
+            else if (airTimer > 0.18f) Airborne = true;   // walked off a step
             verticalVelocity += gravity * dt;
+            lastVelocity = vel;
             Vector3 before = transform.position;
             cc.Move((vel + Vector3.up * verticalVelocity) * dt);
             Vector3 moved = transform.position - before;
             moved.y = 0f;
             HorizontalSpeed = dt > 0f ? moved.magnitude / dt : 0f;
-            if (anim != null) { anim.speed = HorizontalSpeed; anim.riding = false; }
+            if (cc.isGrounded && verticalVelocity <= 0f) Airborne = false;
+            if (anim != null) { anim.speed = HorizontalSpeed; anim.riding = false; anim.airborne = Airborne; }
 
             NearbyScooter = FindNearbyScooter();
             if (InputHub.ConsumeInteract() && NearbyScooter != null) BeginMount(NearbyScooter);
+        }
+
+        Vector3 lastVelocity;
+
+        void UpdateStamina(float dt)
+        {
+            if (Sprinting)
+            {
+                Stamina = Mathf.Max(0f, Stamina - dt / Mathf.Max(0.5f, sprintEndurance));
+                restTimer = 0f;
+                if (Stamina <= 0f) Exhausted = true;
+            }
+            else
+            {
+                // a short breath, then the bar climbs back little by little
+                restTimer += dt;
+                if (restTimer > 0.6f) Stamina = Mathf.Min(1f, Stamina + dt / Mathf.Max(0.5f, sprintRecovery));
+            }
+            if (Exhausted && Stamina >= 0.25f) Exhausted = false;
         }
 
         ScooterController FindNearbyScooter()
@@ -374,6 +437,25 @@ namespace ElectricRide.Player
         public void ApplyOutfit(Outfit outfit)
         {
             var rider = GetComponentInChildren<RiderAnimator>(true);
+            if (rider != null && rider.female != outfit.female)
+            {
+                // another body: a new model (the woman's and the man's are separate meshes)
+                var old = rider.gameObject;
+                old.SetActive(false);
+                old.transform.SetParent(null, false);
+                if (Application.isPlaying) Destroy(old); else DestroyImmediate(old);
+                if (RiderAnimator.TryCreate(transform, outfit))
+                {
+                    anim = GetComponentInChildren<CharacterAnimator>();
+                    if (anim != null)
+                    {
+                        anim.riding = State == PlayerState.Riding;
+                        anim.scooter = CurrentScooter;
+                        anim.SetHelmet(State != PlayerState.OnFoot);
+                    }
+                }
+                return;
+            }
             if (rider != null) rider.ApplyOutfit(outfit);
         }
 
