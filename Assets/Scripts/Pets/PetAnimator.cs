@@ -19,11 +19,13 @@ namespace ElectricRide.Pets
         PetRig rig;
         float phase, sitAmount, gait, time, lookYaw, lookPitch, idleTimer, idleYaw;
         uint seed;
+        static int created;
 
         void Awake()
         {
             rig = GetComponent<PetRig>();
-            seed = (uint)GetInstanceID();
+            // each animal its own rhythm (counter, not instance ids: obsolete in Unity 6.7)
+            seed = 2166136261u ^ (uint)(++created * 7919);
             phase = (seed % 100) / 100f;
         }
 
