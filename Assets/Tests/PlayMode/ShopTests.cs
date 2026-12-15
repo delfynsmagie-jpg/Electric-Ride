@@ -136,7 +136,7 @@ namespace ElectricRide.Tests
                 if (!(n.StartsWith("sign_") || n.StartsWith("picture_") || n.StartsWith("poster_"))) continue;
                 pictures++;
                 foreach (var uv in mf.sharedMesh.uv)
-                    Assert.That(uv.x >= -0.001f && uv.x <= 1.001f && uv.y >= -0.001f && uv.y <= 1.001f,
+                    Assert.IsTrue(uv.x >= -0.001f && uv.x <= 1.001f && uv.y >= -0.001f && uv.y <= 1.001f,
                         n + ": texture coordinates " + uv + " outside the picture");
             }
             Assert.Greater(pictures, 10, "shop signs and posters are drawn");
