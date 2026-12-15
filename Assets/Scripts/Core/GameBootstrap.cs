@@ -71,7 +71,7 @@ namespace ElectricRide.Core
             StarterScooter = ScooterFactory.Create(spec, city.scooterSpawn, city.scooterRotation);
             StarterScooter.ApplyTuning(profile.GetTuning(spec.id));
             StarterScooter.SetCondition(profile.GetCondition(spec.id));
-            Player = PlayerController.Create(city.playerSpawn, city.playerRotation, Outfit.Default);
+            Player = PlayerController.Create(city.playerSpawn, city.playerRotation, ClothesCatalog.For(profile));
 
             Step(0.93f, "Caméra et commandes");
             yield return null;
@@ -94,7 +94,7 @@ namespace ElectricRide.Core
             // GPS beacon, delivery jobs and the counters where the player talks to the staff
             City.WaypointBeacon.Create(Player);
             Missions.MissionBoard.Create(city, Player, citySeed + 17);
-            CreateCounters(menus);
+            CreateShops(menus, hud);
 
             ambience = new GameObject("CityAmbience").AddComponent<AudioSource>();
             ambience.clip = ProceduralAudio.CityAmbience();
@@ -133,22 +133,20 @@ namespace ElectricRide.Core
         }
 
         /// <summary>
-        /// Service points in front of the shops (the interiors come with the shop update): the
-        /// depot desk gives the delivery jobs, the Atelier repairs, the showroom sells.
+        /// The walk-in shops: what each counter opens, and the staff greeting the player.
         /// </summary>
-        void CreateCounters(MenuManager menus)
+        void CreateShops(MenuManager menus, GameHUD hud)
         {
-            if (city.landmarks == null) return;
-            var parent = new GameObject("Counters").transform;
-            foreach (var l in city.landmarks)
+            var director = ShopDirector.Create(city.shops, Player);
+            director.SetAction("showroom", menus.OpenShowroom);
+            director.SetAction("atelier", menus.OpenRepair);
+            director.SetAction("custom", menus.OpenCustomLab);
+            director.SetAction("clothes", menus.OpenClothes);
+            director.SetAction("depot", menus.OpenMissions);
+            ShopDirector.Entered += L =>
             {
-                switch (l.id)
-                {
-                    case "depot": Interactable.Create(parent, l.position, "MISSIONS", 3.2f, menus.OpenMissions); break;
-                    case "atelier": Interactable.Create(parent, l.position, "RÉPARER", 3.2f, menus.OpenRepair); break;
-                    case "showroom": Interactable.Create(parent, l.position, "BOUTIQUE", 3.2f, menus.OpenGarage); break;
-                }
-            }
+                if (hud != null) hud.ShowSpeech(L.staffName + " · " + L.name, L.greeting);
+            };
         }
 
         /// <summary>The garage put another scooter in service: it replaces the parked one.</summary>

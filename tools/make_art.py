@@ -168,8 +168,77 @@ def icon_box(ctx):
     ctx.stroke()
 
 
+def icon_spray(ctx):
+    # spray can with a nozzle and a cloud of paint
+    rounded(ctx, 0.3, 0.34, 0.3, 0.56, 0.06)
+    ctx.fill()
+    ctx.rectangle(0.36, 0.22, 0.18, 0.14)
+    ctx.fill()
+    ctx.rectangle(0.4, 0.14, 0.12, 0.08)
+    ctx.fill()
+    for (x, y, r) in ((0.66, 0.12, 0.035), (0.74, 0.2, 0.045), (0.84, 0.1, 0.03), (0.86, 0.26, 0.04), (0.72, 0.32, 0.03), (0.92, 0.18, 0.025)):
+        ctx.arc(x, y, r, 0, 2 * math.pi)
+        ctx.fill()
+
+
 ICONS = {"scooter": icon_scooter, "wrench": icon_wrench, "shirt": icon_shirt, "paw": icon_paw,
-         "cup": icon_cup, "bolt": icon_bolt, "box": icon_box}
+         "cup": icon_cup, "bolt": icon_bolt, "box": icon_box, "spray": icon_spray}
+
+
+def depot_board(fname, W=1280, H=640):
+    """The jobs board behind the depot counter: today's runs, like a station departures board."""
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+    c = cairo.Context(s)
+    c.set_source_rgb(0.04, 0.05, 0.07)
+    c.rectangle(0, 0, W, H)
+    c.fill()
+    c.set_source_rgba(*hexc("#a5b4c4"))
+    c.rectangle(0, 0, W, 92)
+    c.fill()
+    font(c, "Montserrat", cairo.FONT_WEIGHT_BOLD)
+    c.set_font_size(52)
+    c.set_source_rgb(0.04, 0.05, 0.07)
+    c.move_to(36, 66)
+    c.show_text("COURSES DU JOUR")
+    c.set_font_size(30)
+    w = text_w(c, "DÉPÔT LIVRAISONS")
+    c.move_to(W - 36 - w, 60)
+    c.show_text("DÉPÔT LIVRAISONS")
+    rows = [("COLIS", "#1f7ad9", "12 rue des Lilas", "2,1 km", "55 €"),
+            ("REPAS", "#d9661f", "Café du Parc  >  4 boulevard Est", "1,4 km", "65 €"),
+            ("EXPRESS", "#c7263f", "7 rue du Nord", "1,8 km", "90 €"),
+            ("TOURNÉE", "#7340d9", "3 adresses", "3,2 km", "85 €"),
+            ("COLIS", "#1f7ad9", "9 allée du Stade", "2,6 km", "60 €")]
+    y = 120
+    for kind, col, dest, dist, pay in rows:
+        c.set_source_rgba(1, 1, 1, 0.05)
+        rounded(c, 24, y, W - 48, 86, 14)
+        c.fill()
+        c.set_source_rgba(*hexc(col))
+        rounded(c, 40, y + 18, 190, 50, 10)
+        c.fill()
+        c.set_source_rgb(1, 1, 1)
+        c.set_font_size(28)
+        font(c, "Montserrat", cairo.FONT_WEIGHT_BOLD)
+        tw = text_w(c, kind)
+        c.move_to(135 - tw / 2, y + 53)
+        c.show_text(kind)
+        font(c, "Montserrat", cairo.FONT_WEIGHT_NORMAL)
+        c.set_font_size(34)
+        c.move_to(262, y + 56)
+        c.show_text(dest)
+        c.set_source_rgba(1, 1, 1, 0.6)
+        c.set_font_size(30)
+        c.move_to(W - 330, y + 55)
+        c.show_text(dist)
+        font(c, "Montserrat", cairo.FONT_WEIGHT_BOLD)
+        c.set_source_rgb(1.0, 0.82, 0.25)
+        c.set_font_size(36)
+        tw = text_w(c, pay)
+        c.move_to(W - 60 - tw, y + 57)
+        c.show_text(pay)
+        y += 100
+    s.write_to_png(os.path.join(OUT, fname))
 
 
 # ------------------------------------------------------------------ shop signs
@@ -912,7 +981,9 @@ if __name__ == "__main__":
         app_icon("app_" + k + ".png", k)
     phone_wallpaper("phone_wallpaper.png")
     sign("sign_showroom.png", "VOLT SHOWROOM", "Trottinettes électriques", "#3ddc85", "scooter")
-    sign("sign_atelier.png", "L'ATELIER", "Réparation · Personnalisation", "#ff8a1f", "wrench")
+    sign("sign_atelier.png", "L'ATELIER", "Réparation · Entretien", "#ff8a1f", "wrench")
+    sign("sign_custom.png", "CUSTOM LAB", "Personnalisation", "#c04dff", "spray", bg="#0c0a12")
+    depot_board("depot_board.png")
     sign("sign_clothes.png", "URBAN WEAR", "Vêtements · Équipement", "#ff4f8b", "shirt")
     sign("sign_pets.png", "PATTES & CO", "Animalerie", "#38b6ff", "paw")
     sign("sign_cafe.png", "CAFÉ DU PARC", "Boissons · Pâtisseries", "#f2b45a", "cup", bg="#24150c")

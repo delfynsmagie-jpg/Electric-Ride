@@ -53,13 +53,13 @@ namespace ElectricRide.EditorTools
             // 1. spawn: player standing next to the parked starter scooter
             var parked = ScooterFactory.Create(ScooterCatalog.Starter, city.scooterSpawn, city.scooterRotation, true, false);
             RefreshScooter(parked);
-            var walker = PlayerController.Create(city.playerSpawn, Quaternion.Euler(0f, -20f, 0f), Outfit.Default);
+            var walker = PlayerController.Create(city.playerSpawn, Quaternion.Euler(0f, -20f, 0f), ClothesCatalog.For(null));
             PoseWalk(walker, 1.6f);
             Shot(cam, dir, "01_depart", city.playerSpawn + new Vector3(1.8f, 1.9f, -4.2f), city.scooterSpawn + new Vector3(0f, 0.7f, 1f));
 
             // 2. riding on the avenue, camera behind like in game
             var ride = ScooterFactory.Create(ScooterCatalog.Starter, new Vector3(3.5f, 0f, 40f), Quaternion.identity, true, false);
-            var rider = PlayerController.Create(new Vector3(3.5f, 0f, 40f), Quaternion.identity, Outfit.Default);
+            var rider = PlayerController.Create(new Vector3(3.5f, 0f, 40f), Quaternion.identity, ClothesCatalog.For(null));
             Mount(rider, ride);
             Shot(cam, dir, "02_conduite", ride.transform.position + new Vector3(0f, 2.2f, -4.4f), ride.transform.position + new Vector3(0f, 1.4f, 3f));
 
@@ -101,13 +101,13 @@ namespace ElectricRide.EditorTools
 
             // 15. riding pose in a turn and in a wheelie
             var lean = ScooterFactory.Create(ScooterCatalog.Get("storm_gt") ?? ScooterCatalog.Starter, new Vector3(-3.5f, 0f, 120f), Quaternion.Euler(0f, 180f, 0f), true, false);
-            var leaner = PlayerController.Create(lean.transform.position, lean.transform.rotation, Outfit.Default);
+            var leaner = PlayerController.Create(lean.transform.position, lean.transform.rotation, ClothesCatalog.For(null));
             Mount(leaner, lean);
             lean.transform.rotation = Quaternion.Euler(0f, 180f, 12f);
             Settle(leaner, lean);
             Shot(cam, dir, "15_virage", lean.transform.position + new Vector3(2.5f, 1.3f, -4f), lean.transform.position + Vector3.up * 0.9f, 50f);
             var wh = ScooterFactory.Create(ScooterCatalog.Get("storm_gt") ?? ScooterCatalog.Starter, new Vector3(3.5f, 0f, 100f), Quaternion.identity, true, false);
-            var wr = PlayerController.Create(wh.transform.position, wh.transform.rotation, Outfit.Default);
+            var wr = PlayerController.Create(wh.transform.position, wh.transform.rotation, ClothesCatalog.For(null));
             Mount(wr, wh);
             wh.transform.rotation = Quaternion.Euler(-18f, 0f, 0f);
             SetWheelie(wh, 1f);
@@ -123,7 +123,7 @@ namespace ElectricRide.EditorTools
             Shot(cam, dir, "23_storm_gt_detail", studio2 + new Vector3(1.25f, 0.75f, -0.55f), studio2 + new Vector3(0f, 0.45f, 0f), 42f);
             Shot(cam, dir, "24_storm_gt_cote", studio2 + new Vector3(-1.9f, 0.6f, -0.3f), studio2 + new Vector3(0f, 0.5f, 0f), 42f);
             var dashS = ScooterFactory.Create(ScooterCatalog.Get("storm_gt") ?? ScooterCatalog.Starter, new Vector3(3.5f, 0f, 70f), Quaternion.identity, true, false);
-            var dashR = PlayerController.Create(dashS.transform.position, dashS.transform.rotation, Outfit.Default);
+            var dashR = PlayerController.Create(dashS.transform.position, dashS.transform.rotation, ClothesCatalog.For(null));
             Mount(dashR, dashS);
             dashS.SetPower(true);
             RefreshScooter(dashS, true);
@@ -136,7 +136,7 @@ namespace ElectricRide.EditorTools
             // key art for the loading screen: rider on the avenue in front of the plaza
             var art = ScooterFactory.Create(ScooterCatalog.Get("storm_gt") ?? ScooterCatalog.Starter, new Vector3(5f, 0f, -12f), Quaternion.Euler(0f, 12f, 0f), true, false);
             art.SetPower(true);
-            var artRider = PlayerController.Create(art.transform.position, art.transform.rotation, Outfit.Default);
+            var artRider = PlayerController.Create(art.transform.position, art.transform.rotation, ClothesCatalog.For(null));
             Mount(artRider, art);
             Settle(artRider, art);
             RefreshScooter(art, true);
@@ -145,9 +145,29 @@ namespace ElectricRide.EditorTools
             File.Copy(keyArt, Path.Combine(dir, "17_image_chargement.png"), true);
             AssetDatabase.ImportAsset(keyArt);
 
+            // inside the walk-in shops: staff, displays, the turntable, the lift, the lights
+            var director = ShopDirector.Create(city.shops, walker);
+            director.ActivateAll();
+            foreach (var a in director.GetComponentsInChildren<CharacterAnimator>(true))
+                for (int i = 0; i < 4; i++) a.Evaluate(0.2f);
+            foreach (var v in director.GetComponentsInChildren<ScooterVisuals>(true)) v.Evaluate(1f, true);
+            InsideShot(cam, dir, city, "showroom", "30_showroom_interieur", new Vector3(8f, 2.3f, 8f), new Vector3(-2f, 1.0f, -4f), 66f);
+            InsideShot(cam, dir, city, "atelier", "31_atelier_interieur", new Vector3(7.5f, 2.1f, 8.5f), new Vector3(-3f, 0.9f, -5f), 66f);
+            InsideShot(cam, dir, city, "custom", "32_custom_lab_interieur", new Vector3(-7f, 2.2f, 8.5f), new Vector3(2f, 0.7f, -3f), 66f);
+            InsideShot(cam, dir, city, "clothes", "33_urban_wear_interieur", new Vector3(5.8f, 1.9f, 6.8f), new Vector3(-3f, 1.0f, -3f), 68f);
+            InsideShot(cam, dir, city, "depot", "34_depot_interieur", new Vector3(13f, 2.8f, 10f), new Vector3(-4f, 1.4f, -6f), 64f);
+            InsideShot(cam, dir, city, "showroom", "35_showroom_entree", new Vector3(-2f, 1.8f, 16f), new Vector3(0f, 1.6f, 0f), 60f);
+
             // the real UI screens rendered through a camera
             UICaptures(cam, dir, city, art, artRider);
             Debug.Log("[Screenshots] done: " + Path.GetFullPath(dir));
+        }
+
+        static void InsideShot(Camera cam, string dir, CityBuilder.Result city, string shopId, string name, Vector3 localCam, Vector3 localTarget, float fov)
+        {
+            var L = city.shops != null ? city.shops.Find(x => x.id == shopId) : null;
+            if (L == null) { Debug.LogWarning("[Screenshots] no shop " + shopId); return; }
+            Shot(cam, dir, name, L.W(localCam.x, localCam.y, localCam.z), L.W(localTarget.x, localTarget.y, localTarget.z), fov);
         }
 
         static void SetWheelie(ScooterController s, float amount)
@@ -223,8 +243,34 @@ namespace ElectricRide.EditorTools
             scooter.SetCondition(1f);
             profile.SetCondition(scooter.spec.id, 1f);
             if (!profile.ownedScooters.Contains("storm_gt")) profile.ownedScooters.Add("storm_gt");
-            menus.OpenGarage();
-            RenderUI(cam, dir, "26_garage", menus.GetComponent<Canvas>(), null);
+            // shop counters, the camera framing the turntable, the lift and the customer
+            Action showcase = () =>
+            {
+                cam.transform.SetPositionAndRotation(ElectricRide.CameraSystem.ThirdPersonCamera.ShowcasePosition,
+                    Quaternion.LookRotation(ElectricRide.CameraSystem.ThirdPersonCamera.ShowcaseTarget - ElectricRide.CameraSystem.ThirdPersonCamera.ShowcasePosition));
+                cam.fieldOfView = ElectricRide.CameraSystem.ThirdPersonCamera.ShowcaseFov;
+                foreach (var v in UnityEngine.Object.FindObjectsByType<ScooterVisuals>(FindObjectsSortMode.None)) v.Evaluate(1f, true);
+            };
+            menus.OpenShowroom();
+            RenderUI(cam, dir, "26_showroom_achat", menus.GetComponent<Canvas>(), showcase);
+            var custom = profile.GetCustomization("volt_s1");
+            custom.rims = 4; custom.grips = 2; custom.accent = 1;
+            profile.SetCustomization(custom);
+            menus.OpenCustomLab();
+            RenderUI(cam, dir, "36_custom_lab", menus.GetComponent<Canvas>(), showcase);
+            profile.SetCustomization(ScooterCustomization.Factory("volt_s1"));
+            menus.Close();
+            var clothesShop = city.shops != null ? city.shops.Find(x => x.id == "clothes") : null;
+            if (clothesShop != null)
+            {
+                var shopper = PlayerController.Create(clothesShop.counter.position, clothesShop.counter.rotation, ClothesCatalog.For(profile));
+                var shopperMenus = ElectricRide.UI.MenuManager.Create(hud, shopper, () => null);
+                shopperMenus.OpenClothes();
+                var anim = shopper.GetComponentInChildren<CharacterAnimator>();
+                if (anim != null) for (int i = 0; i < 4; i++) anim.Evaluate(0.2f);
+                RenderUI(cam, dir, "37_urban_wear_essayage", shopperMenus.GetComponent<Canvas>(), showcase);
+                shopperMenus.Close();
+            }
             menus.Close();
             board.Abandon();
             UnityEngine.Object.DestroyImmediate(board.gameObject);

@@ -13,7 +13,7 @@ namespace ElectricRide.UI
     /// scooter app. The game pauses while a menu is open (solo for now; the online phase
     /// will keep the world running).
     /// </summary>
-    public sealed class MenuManager : MonoBehaviour
+    public sealed partial class MenuManager : MonoBehaviour
     {
         public PlayerController player;
         public GameHUD hud;
@@ -22,7 +22,7 @@ namespace ElectricRide.UI
         RectTransform root, content;
         GameObject openScreen;
         float previousTimeScale = 1f;
-        Action refresh;
+        Action refresh, onClose;
         float refreshTimer;
 
         public bool IsOpen => openScreen != null;
@@ -102,6 +102,10 @@ namespace ElectricRide.UI
         public void Close()
         {
             refresh = null;
+            var closing = onClose;
+            onClose = null;
+            closing?.Invoke();
+            CameraSystem.ThirdPersonCamera.EndShowcase();
             if (openScreen == null) return;
             if (Application.isPlaying) Destroy(openScreen);
             else DestroyImmediate(openScreen);
@@ -265,155 +269,6 @@ namespace ElectricRide.UI
             y -= step;
         }
 
-        // ------------------------------------------------------------------ garage
-
-        string garageScooter;
-
-        public void OpenGarage()
-        {
-            var profile = PlayerProfile.Ensure();
-            if (string.IsNullOrEmpty(garageScooter) || !profile.ownedScooters.Contains(garageScooter)) garageScooter = profile.currentScooter;
-            var spec = ScooterCatalog.Get(garageScooter) ?? ScooterCatalog.Starter;
-            var c = Open("GARAGE", new Vector2(1600f, 920f));
-            var custom = profile.GetCustomization(spec.id);
-
-            // left: owned scooters
-            var listTitle = UIFactory.NewRect("Owned", c, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(44f, -20f), new Vector2(420f, 40f));
-            UIFactory.Label(listTitle, "MES TROTTINETTES", 22, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Italic);
-            float y = -80f;
-            var ride = myScooter != null ? myScooter() : null;
-            bool riding = player != null && player.CurrentScooter != null;
-            foreach (var id in profile.ownedScooters)
-            {
-                var s = ScooterCatalog.Get(id);
-                if (s == null) continue;
-                bool selected = id == spec.id;
-                var chip = UIFactory.NewRect("S_" + id, c, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(44f, y), new Vector2(420f, 84f));
-                var bg = UIFactory.AddImage(chip, UIFactory.RoundedSmall, selected ? new Color(UIFactory.Accent.r, UIFactory.Accent.g, UIFactory.Accent.b, 0.28f) : UIFactory.CardLight);
-                var dot = UIFactory.NewRect("Dot", chip, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(14f, 50f));
-                UIFactory.AddImage(dot, UIFactory.RoundedSmall, ScooterLook.For(s).accent, false);
-                var lbl = UIFactory.NewRect("Name", chip, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(44f, 0f), new Vector2(360f, 76f));
-                string tag = id == profile.currentScooter ? "  <color=#3ddc85>• en service</color>" : "";
-                UIFactory.Label(lbl, s.displayName + tag + "\n<size=18>Catégorie " + s.category + " · " + Mathf.RoundToInt(s.topSpeedKmh) + " km/h</size>",
-                    26, Color.white, TextAnchor.MiddleLeft).supportRichText = true;
-                var btn = chip.gameObject.AddComponent<HoldButton>();
-                btn.visual = bg;
-                btn.idle = bg.color;
-                btn.held = new Color(UIFactory.Accent.r, UIFactory.Accent.g, UIFactory.Accent.b, 0.5f);
-                string pick = id;
-                btn.Pressed += () => { garageScooter = pick; OpenGarage(); };
-                y -= 96f;
-            }
-            if (spec.id != profile.currentScooter)
-            {
-                if (riding)
-                {
-                    var note = UIFactory.NewRect("RideNote", c, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(44f, 40f), new Vector2(420f, 70f));
-                    UIFactory.Label(note, "Descends de ta trottinette pour en changer.", 20, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Normal)
-                        .horizontalOverflow = HorizontalWrapMode.Wrap;
-                }
-                else
-                {
-                    Widgets.Button(c, "UTILISER CELLE-CI", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(44f, 40f), new Vector2(420f, 76f),
-                        new Color(0.12f, 0.55f, 0.32f, 1f), () =>
-                    {
-                        profile.currentScooter = spec.id;
-                        profile.Save();
-                        ScooterSelected?.Invoke(spec.id);
-                        OpenGarage();
-                    });
-                }
-            }
-
-            // right: customisation of the selected scooter
-            const float X = 540f;
-            var head = UIFactory.NewRect("Head", c, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(X, -20f), new Vector2(980f, 40f));
-            UIFactory.Label(head, "PERSONNALISATION · " + spec.displayName.ToUpperInvariant(), 22, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Italic);
-            var wallet = UIFactory.NewRect("Wallet", c, new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-50f, -20f), new Vector2(400f, 40f));
-            var walletText = UIFactory.Label(wallet, PlayerProfile.FormatMoney(profile.money), 28, new Color(1f, 0.82f, 0.25f), TextAnchor.MiddleRight, FontStyle.Bold);
-            var status = UIFactory.NewRect("Status", c, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(X, 36f), new Vector2(1000f, 44f));
-            var statusText = UIFactory.Label(status, "Les couleurs d'usine sont gratuites. Chaque changement est payé une fois.", 20, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Normal);
-
-            Action<ScooterCustomization, int> apply = (next, price) =>
-            {
-                if (price > 0 && !profile.TrySpend(price))
-                {
-                    statusText.text = "Pas assez d'argent : il faut " + PlayerProfile.FormatMoney(price) + ".";
-                    statusText.color = new Color(1f, 0.45f, 0.4f);
-                    return;
-                }
-                profile.SetCustomization(next);
-                profile.Save();
-                var inWorld = myScooter != null ? myScooter() : null;
-                if (inWorld != null && inWorld.spec.id == next.id) ScooterModelBuilder.ApplyLook(inWorld);
-                OpenGarage();
-            };
-
-            float row = -90f;
-            PaintRow(c, "Cadre", ScooterLook.BodyPaints, custom.body, spec.bodyColor, X, ref row, i =>
-            {
-                var n = custom; n.body = i; apply(n, i >= 0 ? ScooterLook.BodyPaints[i].price : 0);
-            });
-            PaintRow(c, "Accents et ressorts", ScooterLook.AccentPaints, custom.accent, spec.accentColor, X, ref row, i =>
-            {
-                var n = custom; n.accent = i; apply(n, i >= 0 ? ScooterLook.AccentPaints[i].price : 0);
-            });
-            PaintRow(c, "Revêtement du plateau", ScooterLook.DeckTapes, custom.deck, spec.deckColor, X, ref row, i =>
-            {
-                var n = custom; n.deck = i; apply(n, i >= 0 ? ScooterLook.DeckTapes[i].price : 0);
-            });
-
-            Widgets.RowLabel(c, "Équipements", row, X, 24);
-            row -= 64f;
-            EquipmentToggle(c, "LED sous le plateau", ScooterLook.UnderglowPrice, custom.underglow, spec.category >= 2, new Vector2(X, row), on =>
-            {
-                var n = custom; n.underglow = on; apply(n, on ? ScooterLook.UnderglowPrice : 0);
-            });
-            EquipmentToggle(c, "Phare blanc chaud", ScooterLook.WarmLightPrice, custom.warmLight, true, new Vector2(X + 500f, row), on =>
-            {
-                var n = custom; n.warmLight = on; apply(n, on ? ScooterLook.WarmLightPrice : 0);
-            });
-            refresh = () => walletText.text = PlayerProfile.FormatMoney(profile.money);
-        }
-
-        static void PaintRow(RectTransform c, string label, ScooterLook.Paint[] paints, int current, Color factory, float x, ref float y, Action<int> pick)
-        {
-            Widgets.RowLabel(c, label, y, x, 24);
-            y -= 58f;
-            // factory colour first (free), then the paints with their price
-            for (int i = -1; i < paints.Length; i++)
-            {
-                Color col = i < 0 ? factory : paints[i].color;
-                bool on = i == current;
-                var sw = UIFactory.NewRect("Paint" + i, c, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(x + (i + 1) * 92f, y), new Vector2(80f, 80f));
-                var ring = UIFactory.AddImage(sw, UIFactory.Circle, on ? Color.white : new Color(1f, 1f, 1f, 0.12f));
-                var inner = UIFactory.NewRect("Color", sw, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(64f, 64f));
-                UIFactory.AddImage(inner, UIFactory.Circle, new Color(col.r, col.g, col.b, 1f), false);
-                var price = UIFactory.NewRect("Price", sw, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(92f, 24f));
-                UIFactory.Label(price, i < 0 ? "Usine" : paints[i].price + " €", 16, UIFactory.TextDim, TextAnchor.MiddleCenter, FontStyle.Normal);
-                if (on) continue;
-                var btn = sw.gameObject.AddComponent<HoldButton>();
-                btn.visual = ring;
-                btn.idle = ring.color;
-                btn.held = UIFactory.Accent;
-                int index = i;
-                btn.Pressed += () => pick(index);
-            }
-            y -= 92f;
-        }
-
-        static void EquipmentToggle(RectTransform c, string label, int price, bool on, bool available, Vector2 pos, Action<bool> set)
-        {
-            var card = UIFactory.NewRect("Eq_" + label, c, new Vector2(0f, 1f), new Vector2(0f, 0.5f), pos, new Vector2(470f, 84f));
-            UIFactory.AddImage(card, UIFactory.RoundedSmall, UIFactory.CardLight, false);
-            var t = UIFactory.NewRect("Label", card, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(260f, 76f));
-            UIFactory.Label(t, label + "\n<size=18>" + (available ? price + " € à l'achat" : "Non disponible sur ce modèle") + "</size>", 24, Color.white,
-                TextAnchor.MiddleLeft).supportRichText = true;
-            if (!available) return;
-            var b = UIFactory.PillButton(card, "Toggle", on ? "RETIRER" : "INSTALLER", new Vector2(1f, 0.5f), new Vector2(-95f, 0f), new Vector2(170f, 58f), 20);
-            b.Pressed += () => set(!on);
-        }
-
         // ------------------------------------------------------------------ missions (depot desk)
 
         public void OpenMissions()
@@ -503,53 +358,61 @@ namespace ElectricRide.UI
         public void OpenRepair()
         {
             var profile = PlayerProfile.Ensure();
-            var c = Open("L'ATELIER · RÉPARATIONS", new Vector2(1400f, 860f));
-            var sub = UIFactory.NewRect("Sub", c, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(44f, -14f), new Vector2(1300f, 36f));
-            UIFactory.Label(sub, "Après une chute, la trottinette perd en vitesse et en freinage : on la remet à neuf ici.", 22, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Italic);
-            float y = -90f;
-            foreach (var id in profile.ownedScooters)
+            var c = OpenSide("L'ATELIER", "Après une chute, la trottinette perd en vitesse et en freinage");
+            float y = -6f;
+            // the most damaged first, six at most on screen
+            var ids = new System.Collections.Generic.List<string>(profile.ownedScooters);
+            ids.Sort((a, b2) => profile.GetCondition(a).CompareTo(profile.GetCondition(b2)));
+            if (ids.Count > 6) ids.RemoveRange(6, ids.Count - 6);
+            foreach (var id in ids)
             {
                 var spec = ScooterCatalog.Get(id);
                 if (spec == null) continue;
                 float cond = profile.GetCondition(id);
                 int cost = PlayerProfile.RepairCost(spec, cond);
-                var row = UIFactory.NewRect("R_" + id, c, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(1300f, 104f));
+                var row = UIFactory.NewRect("R_" + id, c, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(740f, 96f));
                 UIFactory.AddImage(row, UIFactory.RoundedSmall, UIFactory.CardLight, false);
-                var dot = UIFactory.NewRect("Dot", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(14f, 70f));
+                var dot = UIFactory.NewRect("Dot", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(12f, 64f));
                 UIFactory.AddImage(dot, UIFactory.RoundedSmall, ScooterLook.For(spec).accent, false);
-                var name = UIFactory.NewRect("Name", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(50f, 0f), new Vector2(520f, 90f));
-                UIFactory.Label(name, spec.displayName + "\n<size=19>Catégorie " + spec.category + (id == profile.currentScooter ? " · en service" : "") + "</size>",
-                    28, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold).supportRichText = true;
+                var name = UIFactory.NewRect("Name", row, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -8f), new Vector2(380f, 40f));
+                UIFactory.Label(name, spec.displayName + (id == profile.currentScooter ? "  · en service" : ""), 24, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
                 int pct = Mathf.RoundToInt(cond * 100f);
                 Color pc = pct >= 80 ? UIFactory.Accent : pct >= 50 ? new Color(1f, 0.72f, 0.25f) : new Color(1f, 0.4f, 0.35f);
-                var barBg = UIFactory.NewRect("Bar", row, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(60f, 0f), new Vector2(260f, 16f));
+                var barBg = UIFactory.NewRect("Bar", row, new Vector2(0f, 0f), new Vector2(0f, 0.5f), new Vector2(40f, 26f), new Vector2(300f, 14f));
                 UIFactory.AddImage(barBg, UIFactory.RoundedSmall, new Color(1f, 1f, 1f, 0.12f), false);
-                var fill = UIFactory.NewRect("Fill", barBg, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(260f * cond, 16f));
+                var fill = UIFactory.NewRect("Fill", barBg, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(300f * cond, 14f));
                 UIFactory.AddImage(fill, UIFactory.RoundedSmall, pc, false);
-                var pr = UIFactory.NewRect("Pct", row, new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), new Vector2(205f, 0f), new Vector2(110f, 40f));
-                UIFactory.Label(pr, pct + " %", 26, pc, TextAnchor.MiddleLeft, FontStyle.Bold);
+                var pr = UIFactory.NewRect("Pct", row, new Vector2(0f, 0f), new Vector2(0f, 0.5f), new Vector2(352f, 26f), new Vector2(90f, 30f));
+                UIFactory.Label(pr, pct + " %", 22, pc, TextAnchor.MiddleLeft, FontStyle.Bold);
                 if (cost <= 0)
                 {
-                    var ok = UIFactory.NewRect("Ok", row, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-30f, 0f), new Vector2(300f, 40f));
-                    UIFactory.Label(ok, "Comme neuve", 24, UIFactory.TextDim, TextAnchor.MiddleRight, FontStyle.Italic);
+                    var ok = UIFactory.NewRect("Ok", row, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(240f, 40f));
+                    UIFactory.Label(ok, "Comme neuve", 22, UIFactory.TextDim, TextAnchor.MiddleRight, FontStyle.Italic);
                 }
                 else
                 {
                     string scooterId = id;
                     bool afford = profile.money >= cost;
-                    Widgets.Button(row, "RÉPARER · " + PlayerProfile.FormatMoney(cost), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-20f, 0f),
-                        new Vector2(330f, 70f), afford ? new Color(0.75f, 0.38f, 0.1f, 1f) : new Color(0.3f, 0.3f, 0.32f, 1f), () =>
+                    Widgets.Button(row, "RÉPARER · " + PlayerProfile.FormatMoney(cost), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f),
+                        new Vector2(270f, 66f), afford ? new Color(0.75f, 0.38f, 0.1f, 1f) : new Color(0.3f, 0.3f, 0.32f, 1f), () =>
                         {
-                            if (!profile.TrySpend(cost)) return;
+                            if (!profile.TrySpend(cost))
+                            {
+                                if (hud != null) hud.ShowToast("Pas assez d'argent pour cette réparation.");
+                                return;
+                            }
                             profile.SetCondition(scooterId, 1f);
                             profile.Save();
                             foreach (var sc in UnityEngine.Object.FindObjectsByType<ScooterController>(FindObjectsSortMode.None))
                                 if (sc.spec != null && sc.spec.id == scooterId) sc.SetCondition(1f);
+                            if (hud != null) hud.ShowToast(ScooterCatalog.Get(scooterId).displayName + " remise à neuf !");
                             OpenRepair();
-                        }, 22);
+                        }, 21);
                 }
-                y -= 120f;
+                y -= 106f;
             }
+            Line(c, "Le prix dépend des dégâts et de la valeur du modèle. Une trottinette abîmée roule moins vite et freine moins bien.",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(720f, 64f), 19, UIFactory.TextDim, TextAnchor.MiddleCenter);
         }
 
         // ------------------------------------------------------------------ phone

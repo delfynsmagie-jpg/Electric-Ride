@@ -43,6 +43,8 @@ namespace ElectricRide.Scooter
         [Tooltip("Headlight lens emission when lit.")]
         public Color headlightOnColor = HeadOn;
 
+        /// <summary>Held upright by a stand (shop turntable, lift, repair stand): no lean, kickstand up.</summary>
+        public bool upright;
         float parkedTilt;
         bool lastPower;
         bool lastBrake;
@@ -94,7 +96,7 @@ namespace ElectricRide.Scooter
                 rearSpring.localScale = new Vector3(1f, d.magnitude / rearSpringLength, 1f);
             }
 
-            bool parked = controller.Body != null && controller.Body.isKinematic;
+            bool parked = controller.Body != null && controller.Body.isKinematic && !upright;
             float tiltTarget = parked ? -7f : 0f;
             parkedTilt = Mathf.MoveTowards(parkedTilt, tiltTarget, 40f * dt);
             if (visualRoot != null) visualRoot.localRotation = Quaternion.Euler(0f, 0f, -parkedTilt);

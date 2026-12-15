@@ -79,6 +79,33 @@ namespace ElectricRide.Scooter
             return ctrl;
         }
 
+        /// <summary>
+        /// A scooter shown in a shop: same detailed model, no physics, no sound, lights and
+        /// dashboard off. 'look' is its paint (null = the player's own customisation).
+        /// </summary>
+        public static ScooterController CreateDisplay(ScooterSpec spec, Vector3 position, Quaternion rotation,
+            ScooterCustomization? look, bool upright)
+        {
+            ScooterLook.Override = look;
+            ScooterController ctrl;
+            try { ctrl = Create(spec, position, rotation, true, false); }
+            finally { ScooterLook.Override = null; }
+            ctrl.gameObject.name = "Display_" + spec.id;
+            var visuals = ctrl.GetComponent<ScooterVisuals>();
+            if (visuals != null)
+            {
+                if (visuals.headlight != null) visuals.headlight.enabled = false;
+                visuals.headlight = null;
+                visuals.upright = upright;
+                visuals.Evaluate(1f, true);
+            }
+            var dash = ctrl.GetComponent<ScooterDashboard>();
+            if (dash != null) dash.enabled = false;
+            foreach (var l in ctrl.GetComponentsInChildren<Light>(true)) l.enabled = false;
+            ctrl.enabled = false;
+            return ctrl;
+        }
+
         static void CreateMountPoints(Transform root, ScooterSpec spec, ScooterController ctrl)
         {
             ctrl.riderAnchor = NewChild(root, "RiderAnchor", new Vector3(0f, spec.deckHeight, -0.03f));

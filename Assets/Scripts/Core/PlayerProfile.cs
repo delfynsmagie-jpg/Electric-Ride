@@ -38,6 +38,9 @@ namespace ElectricRide.Core
         public List<ScooterTuning> tunings = new List<ScooterTuning>();
         public List<ScooterCustomization> customizations = new List<ScooterCustomization>();
         public List<ScooterWear> wear = new List<ScooterWear>();
+        // clothes worn (ids from ClothesCatalog, empty = the starting item) and bought
+        public string top = "", pants = "", shoes = "", helmet = "";
+        public List<string> ownedClothes = new List<string>();
         public long createdUnix;
 
         public static PlayerProfile Current { get; private set; }
@@ -71,6 +74,11 @@ namespace ElectricRide.Core
             if (tunings == null) tunings = new List<ScooterTuning>();
             if (customizations == null) customizations = new List<ScooterCustomization>();
             if (wear == null) wear = new List<ScooterWear>();
+            if (ownedClothes == null) ownedClothes = new List<string>();
+            if (top == null) top = "";
+            if (pants == null) pants = "";
+            if (shoes == null) shoes = "";
+            if (helmet == null) helmet = "";
             if (!ownedScooters.Contains("volt_s1")) ownedScooters.Insert(0, "volt_s1");
             if (string.IsNullOrEmpty(currentScooter) || !ownedScooters.Contains(currentScooter)) currentScooter = "volt_s1";
             level = Mathf.Max(1, LevelForXp(xp));
@@ -131,6 +139,17 @@ namespace ElectricRide.Core
             if (spec == null || condition >= 0.999f) return 0;
             return Mathf.Max(20, Mathf.RoundToInt((1f - condition) * (90f + spec.price * 0.04f) / 5f) * 5);
         }
+
+        /// <summary>Buys a scooter at the showroom; false when it is owned already or too expensive.</summary>
+        public bool BuyScooter(ScooterSpec spec)
+        {
+            if (spec == null || ownedScooters.Contains(spec.id)) return false;
+            if (!TrySpend(spec.price)) return false;
+            ownedScooters.Add(spec.id);
+            return true;
+        }
+
+        public bool OwnsClothes(string id, int price) => price <= 0 || ownedClothes.Contains(id);
 
         /// <summary>Pays for a garage item; false when the player cannot afford it.</summary>
         public bool TrySpend(int amount)

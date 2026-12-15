@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using ElectricRide.Core;
+using ElectricRide.Player;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -48,6 +49,8 @@ namespace ElectricRide.City
             public List<Landmark> landmarks;
             /// <summary>Front doors that can receive deliveries ("12 rue des Lilas").</summary>
             public List<Landmark> addresses;
+            /// <summary>Shops you can walk into (doors, staff, displays are added by ShopDirector).</summary>
+            public List<ShopLayout> shops;
         }
 
         static CityMaterials m;
@@ -56,6 +59,7 @@ namespace ElectricRide.City
         static Transform colliders;
         static System.Random rng;
         static List<Landmark> landmarks, addresses;
+        static List<ShopLayout> shops;
         static Dictionary<string, int> streetNumbers;
 
         static float R(float a, float c) => a + (float)rng.NextDouble() * (c - a);
@@ -78,6 +82,7 @@ namespace ElectricRide.City
             b = new MeshBatcher(80f);
             landmarks = new List<Landmark>();
             addresses = new List<Landmark>();
+            shops = new List<ShopLayout>();
             streetNumbers = new Dictionary<string, int>();
             var root = new GameObject("City");
             root.AddComponent<TrafficLightCycle>();
@@ -123,9 +128,10 @@ namespace ElectricRide.City
                 playerRotation = Quaternion.identity,
                 bounds = new Bounds(Vector3.zero, new Vector3(HalfWidth * 2f + 60f, 220f, HalfLength * 2f + 80f)),
                 landmarks = landmarks,
-                addresses = addresses
+                addresses = addresses,
+                shops = shops
             };
-            m = null; b = null; props = null; colliders = null; landmarks = null; addresses = null; streetNumbers = null;
+            m = null; b = null; props = null; colliders = null; landmarks = null; addresses = null; shops = null; streetNumbers = null;
             done?.Invoke(res);
         }
 
@@ -393,6 +399,14 @@ namespace ElectricRide.City
             addresses.Add(new Landmark { id = "addr_" + addresses.Count, name = n + " " + street, position = p, front = front });
         }
 
+        /// <summary>Registers a walk-in shop; its landmark (GPS target, map pin) is just outside the door.</summary>
+        static void AddShop(ShopLayout L)
+        {
+            shops.Add(L);
+            Vector3 f = L.Front;
+            Mark(L.id, L.name, L.door + f * 2.2f, f);
+        }
+
         static void Mark(string id, string name, Vector3 position, Vector3 front)
         {
             landmarks.Add(new Landmark { id = id, name = name, position = position, front = front });
@@ -650,16 +664,22 @@ namespace ElectricRide.City
 
             // the shops, all facing the avenue or the plaza, each with its name in lights
             var face = Vector3.left;
-            props.Shop(new Vector3(31f, CurbHeight, -62f), face, 32f, 22f, 7.5f, "showroom", m.whitePaint, MaterialLibrary.Lit("shop_green", new Color(0.12f, 0.62f, 0.36f), 0.4f));
-            Mark("showroom", "Volt Showroom", new Vector3(20f, CurbHeight, -62f), face);
-            props.Shop(new Vector3(28f, CurbHeight, 52f), face, 16f, 16f, 6.2f, "clothes", m.houseWalls[1], MaterialLibrary.Lit("shop_pink", new Color(0.85f, 0.22f, 0.45f), 0.4f));
-            Mark("clothes", "Urban Wear", new Vector3(20f, CurbHeight, 52f), face);
+            // shops you walk into: their door is the GPS destination
+            AddShop(props.Showroom(new Vector3(31f, CurbHeight, -62f), face, MaterialLibrary.Lit("shop_green", new Color(0.12f, 0.62f, 0.36f), 0.4f)));
+            var tops = new List<Color>();
+            foreach (var t in ClothesCatalog.Tops) tops.Add(t.color);
+            var shoes = new List<Color>();
+            foreach (var t in ClothesCatalog.Shoes) shoes.Add(t.color);
+            var helmets = new List<Color>();
+            foreach (var t in ClothesCatalog.Helmets) helmets.Add(t.color);
+            AddShop(props.ClothesShop(new Vector3(28f, CurbHeight, 52f), face, m.houseWalls[1], MaterialLibrary.Lit("shop_pink", new Color(0.85f, 0.22f, 0.45f), 0.4f),
+                tops, shoes, helmets));
             props.Shop(new Vector3(28f, CurbHeight, 70f), face, 16f, 16f, 6.2f, "pets", m.houseWalls[2], MaterialLibrary.Lit("shop_blue", new Color(0.12f, 0.5f, 0.82f), 0.4f));
             Mark("pets", "Pattes & Co", new Vector3(20f, CurbHeight, 70f), face);
             props.Shop(new Vector3(85f, CurbHeight, 0f), face, 20f, 14f, 6.2f, "cafe", m.houseWalls[0], MaterialLibrary.Lit("shop_brown", new Color(0.36f, 0.22f, 0.13f), 0.4f));
             Mark("cafe", "Café du Parc", new Vector3(78f, CurbHeight, 0f), face);
-            props.Shop(new Vector3(89f, CurbHeight, -28f), face, 22f, 22f, 7f, "atelier", m.concrete, MaterialLibrary.Lit("shop_orange", new Color(0.9f, 0.45f, 0.1f), 0.4f));
-            Mark("atelier", "L'Atelier", new Vector3(78f, CurbHeight, -28f), face);
+            AddShop(props.Atelier(new Vector3(89f, CurbHeight, -28f), face, MaterialLibrary.Lit("shop_orange", new Color(0.9f, 0.45f, 0.1f), 0.4f)));
+            AddShop(props.CustomLab(new Vector3(89f, CurbHeight, 28f), face, MaterialLibrary.Lit("shop_violet", new Color(0.55f, 0.18f, 0.85f), 0.45f)));
             // cafe terrace on the plaza
             for (float z = -9f; z <= 9f; z += 4.5f)
                 for (float x = 66f; x <= 72f; x += 3.2f)
@@ -667,7 +687,7 @@ namespace ElectricRide.City
             ChargingStation(new Vector3(24f, CurbHeight, 30f));
 
             // greenery between the shops and the car park
-            foreach (var lawn in new[] { new Rect(78f, 14f, 24f, 50f), new Rect(100f, -40f, 6f, 80f), new Rect(44f, 44f, 54f, 34f), new Rect(48f, -78f, 50f, 34f) })
+            foreach (var lawn in new[] { new Rect(78f, 42f, 24f, 22f), new Rect(100f, -40f, 6f, 80f), new Rect(44f, 44f, 54f, 34f), new Rect(48f, -78f, 50f, 34f) })
             {
                 var c = new Vector3(lawn.center.x, CurbHeight, lawn.center.y);
                 b.Get(m.meadow, c, false).AddGroundQuad(lawn.xMin, lawn.yMin, lawn.xMax, lawn.yMax, CurbHeight + 0.01f, 3f);
@@ -808,8 +828,7 @@ namespace ElectricRide.City
             for (int i = 0; i < 5; i++) props.Bench(new Vector3(68f, CurbHeight, -190f + i * 18f), 90f);
             // delivery depot with its yard (missions will start here)
             var depot = new Vector3(130f, CurbHeight, -190f);
-            props.Shop(depot, Vector3.forward, 40f, 24f, 9f, "depot", m.concrete, MaterialLibrary.Lit("shop_steel", new Color(0.25f, 0.32f, 0.4f), 0.5f, 0.3f));
-            Mark("depot", "Dépôt Livraisons", depot + Vector3.forward * 14f, Vector3.forward);
+            AddShop(props.Depot(depot, Vector3.forward, MaterialLibrary.Lit("shop_steel", new Color(0.25f, 0.32f, 0.4f), 0.5f, 0.3f), m.Picture("depot_board")));
             var yard = new Rect(108f, -172f, 48f, 66f);
             for (float z = yard.yMin; z < yard.yMax; z += 33f)
                 b.Get(m.asphalt, new Vector3(yard.center.x, 0f, z + 16f), false).AddGroundQuad(yard.xMin, z, yard.xMax, Mathf.Min(yard.yMax, z + 33f), CurbHeight + 0.006f, 6f);

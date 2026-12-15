@@ -44,6 +44,12 @@ namespace ElectricRide.City
             return MaterialLibrary.Emissive("city_lamp_" + phase + "_" + names[lamp], baseCol[lamp], Color.black);
         }
 
+        /// <summary>Back-lit picture on a wall (the depot jobs board).</summary>
+        public Material Picture(string art)
+        {
+            return MaterialLibrary.Emissive("picture_" + art, Color.white, new Color(0.8f, 0.8f, 0.8f), Art(art));
+        }
+
         /// <summary>Lit interior seen through a shop window.</summary>
         public Material Interior(string id)
         {

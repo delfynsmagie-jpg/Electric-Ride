@@ -29,6 +29,31 @@ namespace ElectricRide.CameraSystem
         Vector3 smoothedPivot;
         bool initialized;
 
+        // shop showcase: a fixed framing while a shop panel is open (the game is paused, so
+        // it moves with unscaled time)
+        static bool showcase;
+        static Vector3 showcasePos, showcaseTarget;
+        static float showcaseFov = 50f;
+        bool showcaseSnapped;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => showcase = false;
+
+        /// <summary>Frames something in a shop (the stage, the lift, the player trying clothes).</summary>
+        public static void Showcase(Vector3 position, Vector3 target, float fov = 50f)
+        {
+            showcase = true;
+            showcasePos = position;
+            showcaseTarget = target;
+            showcaseFov = fov;
+        }
+
+        public static void EndShowcase() => showcase = false;
+        public static Vector3 ShowcasePosition => showcasePos;
+        public static Vector3 ShowcaseTarget => showcaseTarget;
+        public static float ShowcaseFov => showcaseFov;
+        public static bool InShowcase => showcase;
+
         void Awake()
         {
             cam = GetComponent<Camera>();
@@ -38,6 +63,22 @@ namespace ElectricRide.CameraSystem
         void LateUpdate()
         {
             if (player == null) return;
+            if (showcase)
+            {
+                float k = showcaseSnapped ? 1f - Mathf.Exp(-Time.unscaledDeltaTime * 6f) : 1f;
+                transform.position = Vector3.Lerp(transform.position, showcasePos, k);
+                Quaternion framing = Quaternion.LookRotation(showcaseTarget - showcasePos, Vector3.up);
+                transform.rotation = Quaternion.Slerp(transform.rotation, framing, k);
+                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, showcaseFov, k);
+                showcaseSnapped = true;
+                return;
+            }
+            if (showcaseSnapped)
+            {
+                // back to the player: start again from behind them
+                showcaseSnapped = false;
+                initialized = false;
+            }
             float dt = Time.deltaTime;
             bool riding = player.State != PlayerState.OnFoot && player.CurrentScooter != null;
             Transform target = riding ? player.CurrentScooter.transform : player.transform;

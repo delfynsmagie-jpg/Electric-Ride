@@ -54,6 +54,8 @@ namespace ElectricRide.Scooter
         public float angularSpeed;   // rad/s
         public float spinAngle;      // degrees, visual only
         public float longitudinalSlip;
+        /// <summary>How far the ground under the wheel is above full compression (a kerb being climbed).</summary>
+        public float climb;
 
         /// <summary>Wheel centre height in the scooter's local space.</summary>
         public float LocalCenterY => localAnchor.y - (restLength - compression);
@@ -392,6 +394,8 @@ namespace ElectricRide.Scooter
             // --- suspension
             Suspension(Front, springFront, damperFront, dt);
             Suspension(Rear, springRear, damperRear, dt);
+            ClimbWheel(Front, Rear, dt);
+            ClimbWheel(Rear, Front, dt);
 
             // --- drivetrain
             bool powered = PoweredOn && HasRider;
@@ -548,12 +552,16 @@ namespace ElectricRide.Scooter
                 w.compression = Mathf.Clamp(raw, 0f, w.restLength);
                 float rate = (w.compression - previous) / dt;
                 float force = k * w.compression + c * rate;
-                // bump stop: stiffer spring plus cancelling the closing speed
+                w.climb = over;
                 if (over > 0f)
                 {
-                    force += k * 3f * over;
+                    // Past full travel (a kerb edge, a hard landing). A stiff bump stop would
+                    // launch the scooter: instead the wheel just stops sinking (its closing speed
+                    // is cancelled, nothing more) and ClimbWheel lifts the frame over the step,
+                    // the way the rider's legs and the tyre absorb it.
+                    force = Mathf.Min(force, Body.mass * MotorModel.Gravity * 0.65f);
                     float closing = Mathf.Max(0f, -Vector3.Dot(Body.GetPointVelocity(anchor), up));
-                    force += closing * Body.mass * 0.5f / dt * 0.5f;
+                    force += closing * EffectiveMass(anchor, up) / dt;
                 }
                 force = Mathf.Max(0f, force);
                 w.load = force;
@@ -563,7 +571,66 @@ namespace ElectricRide.Scooter
             {
                 w.grounded = false;
                 w.load = 0f;
+                w.climb = 0f;
                 w.compression = Mathf.MoveTowards(w.compression, 0f, dt * 0.5f);
+            }
+        }
+
+        /// <summary>Mass felt at a point pushed along 'dir' (translation plus rotation of the body).</summary>
+        float EffectiveMass(Vector3 point, Vector3 dir)
+        {
+            Vector3 r = point - Body.worldCenterOfMass;
+            Vector3 rn = Vector3.Cross(r, dir);
+            Vector3 local = Quaternion.Inverse(Body.rotation * Body.inertiaTensorRotation) * rn;
+            Vector3 inertia = Body.inertiaTensor;
+            float inv = 1f / Body.mass + local.x * local.x / Mathf.Max(1e-3f, inertia.x)
+                        + local.y * local.y / Mathf.Max(1e-3f, inertia.y) + local.z * local.z / Mathf.Max(1e-3f, inertia.z);
+            return 1f / inv;
+        }
+
+        /// <summary>
+        /// Lifts the frame over a step under one wheel without launching it: the scooter pivots
+        /// about the other wheel's contact (nose up when the front climbs, back down when the
+        /// rear follows) at a rate that grows with speed. Lifting costs a little speed, like a
+        /// real kerb. No velocity is added, so the scooter does not bounce off the pavement.
+        /// </summary>
+        void ClimbWheel(WheelState w, WheelState other, float dt)
+        {
+            if (w.climb <= 0.002f) return;
+            float speed = Mathf.Abs(ForwardSpeed);
+            float moving = Mathf.Clamp01(speed / 0.4f);
+            if (moving <= 0f) return;
+            float d = Mathf.Min(w.climb, (0.5f + 0.3f * speed) * moving * dt);
+            Transform t = transform;
+            Vector3 newPos;
+            Quaternion newRot;
+            if (other.grounded)
+            {
+                Vector3 anchor = t.TransformPoint(w.localAnchor);
+                float dist = Mathf.Max(0.3f, Mathf.Abs(Vector3.Dot(anchor - other.contactPoint, t.forward)));
+                // Unity: a positive turn about 'right' lowers the nose
+                var q = Quaternion.AngleAxis(d / dist * Mathf.Rad2Deg * (w.isFront ? -1f : 1f), t.right);
+                Vector3 pivot = other.contactPoint;
+                newPos = pivot + q * (t.position - pivot);
+                newRot = q * t.rotation;
+            }
+            else
+            {
+                newPos = t.position + t.up * d;
+                newRot = t.rotation;
+            }
+            t.SetPositionAndRotation(newPos, newRot);
+            Body.position = newPos;
+            Body.rotation = newRot;
+            w.climb -= d;
+            // energy spent lifting the share of the weight on this wheel
+            Vector3 vel = Body.linearVelocity;
+            float vf = Vector3.Dot(vel, t.forward);
+            if (Mathf.Abs(vf) > 0.1f)
+            {
+                float v2 = vf * vf - 2f * MotorModel.Gravity * d * 0.75f;
+                float nv = Mathf.Max(v2 > 0f ? Mathf.Sqrt(v2) : 0f, Mathf.Abs(vf) * 0.97f) * Mathf.Sign(vf);
+                Body.linearVelocity = vel + t.forward * (nv - vf);
             }
         }
 

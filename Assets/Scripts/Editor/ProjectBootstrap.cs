@@ -224,6 +224,12 @@ namespace ElectricRide.EditorTools
                 m.SetColor("_EmissionColor", Color.white);
                 m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
             });
+            SaveMaterial(MaterialLibrary.GlassName, lit, m =>
+            {
+                MaterialLibrary.SetupTransparent(m);
+                m.SetColor("_BaseColor", new Color(0.75f, 0.85f, 0.9f, 0.25f));
+                m.SetFloat("_Smoothness", 0.92f);
+            });
             var skyShader = Shader.Find("Skybox/Procedural");
             if (skyShader != null)
             {

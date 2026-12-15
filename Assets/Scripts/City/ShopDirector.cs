@@ -1,0 +1,412 @@
+using System;
+using System.Collections.Generic;
+using ElectricRide.Core;
+using ElectricRide.Player;
+using ElectricRide.Scooter;
+using UnityEngine;
+
+namespace ElectricRide.City
+{
+    /// <summary>
+    /// Brings the walk-in shops to life: automatic sliding doors, interior lights, the staff
+    /// behind the counter (they turn their head to the customer), workers and mannequins,
+    /// scooters on display, the showroom turntable and the Custom Lab lift. Everything of a
+    /// shop is switched off while the player is far away. Talking to the staff opens the
+    /// shop's menu through the action registered for it.
+    /// </summary>
+    public sealed class ShopDirector : MonoBehaviour
+    {
+        public static ShopDirector Current { get; private set; }
+        /// <summary>The player walked into a shop (name, who greets, what they say).</summary>
+        public static event Action<ShopLayout> Entered;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { Current = null; Entered = null; }
+
+        public PlayerController player;
+        public float activeRadius = 48f;
+
+        public sealed class Shop
+        {
+            public ShopLayout layout;
+            public GameObject root;           // everything switched off when far
+            public Transform doorLeft, doorRight;
+            public Vector3 doorLeftClosed, doorRightClosed, doorSlide;
+            public float doorOpen;
+            public readonly List<Light> lights = new List<Light>();
+            public Transform stage;            // turntable disc / lift top
+            public ScooterController onStage;
+            public string stageId;
+            public bool rotateStage;
+            public RiderAnimator staff;
+            public Interactable counter;
+            public bool active;
+        }
+
+        readonly List<Shop> shops = new List<Shop>();
+        readonly Dictionary<string, Action> actions = new Dictionary<string, Action>();
+        ShopLayout inside;
+        float checkTimer;
+
+        public IReadOnlyList<Shop> Shops => shops;
+
+        public static ShopDirector Create(List<ShopLayout> layouts, PlayerController player)
+        {
+            var d = new GameObject("Shops").AddComponent<ShopDirector>();
+            d.player = player;
+            Current = d;
+            if (layouts != null)
+                foreach (var L in layouts) d.shops.Add(d.Build(L));
+            return d;
+        }
+
+        void OnDestroy()
+        {
+            if (Current == this) Current = null;
+        }
+
+        public Shop Get(string id)
+        {
+            foreach (var s in shops) if (s.layout.id == id) return s;
+            return null;
+        }
+
+        /// <summary>Switches every shop on whatever the distance (editor captures).</summary>
+        public void ActivateAll()
+        {
+            foreach (var s in shops)
+            {
+                s.active = true;
+                s.root.SetActive(true);
+            }
+        }
+
+        /// <summary>Opens (1) or closes (0) every door at once (tests, captures).</summary>
+        public void SetDoors(float open)
+        {
+            foreach (var s in shops)
+            {
+                s.doorOpen = Mathf.Clamp01(open);
+                float e = s.doorOpen * s.doorOpen * (3f - 2f * s.doorOpen);
+                if (s.doorLeft != null) s.doorLeft.position = s.doorLeftClosed - s.doorSlide * e;
+                if (s.doorRight != null) s.doorRight.position = s.doorRightClosed + s.doorSlide * e;
+            }
+        }
+
+        /// <summary>What happens when the player talks to the staff of a shop.</summary>
+        public void SetAction(string shopId, Action action)
+        {
+            actions[shopId] = action;
+        }
+
+        /// <summary>The shop the player stands in, or null.</summary>
+        public ShopLayout Inside => inside;
+
+        // ------------------------------------------------------------------ building
+
+        Shop Build(ShopLayout L)
+        {
+            var s = new Shop { layout = L };
+            s.root = new GameObject("Shop_" + L.id);
+            s.root.transform.SetParent(transform, false);
+            BuildDoor(s);
+            for (int i = 0; i < L.lights.Count; i++)
+            {
+                var go = new GameObject("Light");
+                go.transform.SetParent(s.root.transform, false);
+                go.transform.position = L.lights[i];
+                var light = go.AddComponent<Light>();
+                light.type = LightType.Point;
+                light.range = L.lightRange;
+                light.intensity = L.lightIntensity;
+                light.color = i < L.lightColors.Count ? L.lightColors[i] : Color.white;
+                light.shadows = LightShadows.None;
+                light.renderMode = LightRenderMode.Auto;
+                s.lights.Add(light);
+            }
+
+            // staff behind the counter, and the action when the customer talks to them
+            s.staff = SpawnPerson(s.root.transform, "Staff_" + L.staffName, L.staff, StaffOutfit(L.id), true);
+            string id = L.id;
+            s.counter = Interactable.Create(s.root.transform, L.counter.position, L.counterLabel, 2.4f, () =>
+            {
+                if (actions.TryGetValue(id, out var a)) a?.Invoke();
+            });
+            int w = 0;
+            foreach (var spot in L.workers) SpawnPerson(s.root.transform, "Worker", spot, WorkerOutfit(L.id, w++), true);
+            int k = 0;
+            foreach (var spot in L.mannequins) SpawnMannequin(s.root.transform, spot, k++);
+
+            // scooters on display
+            foreach (var spot in L.displays) SpawnDisplay(s.root.transform, spot);
+            if (L.hasStage)
+            {
+                var disc = new GameObject("Stage").transform;
+                disc.SetParent(s.root.transform, false);
+                disc.SetPositionAndRotation(L.stage.position, L.stage.rotation);
+                if (L.id == "showroom")
+                {
+                    // the turntable disc itself (the base is part of the city mesh)
+                    var md = new MeshData();
+                    md.AddCylinder(Vector3.zero, L.stageRadius, 0.06f, 48, Quaternion.identity);
+                    var go = new GameObject("Disc");
+                    go.transform.SetParent(disc, false);
+                    go.AddComponent<MeshFilter>().sharedMesh = md.ToMesh("TurntableDisc");
+                    go.AddComponent<MeshRenderer>().sharedMaterial = MaterialLibrary.Lit("turntable_top", new Color(0.86f, 0.86f, 0.86f), 0.82f, 0.1f);
+                    s.rotateStage = true;
+                }
+                s.stage = disc;
+                if (L.id == "showroom") ShowOnStage(s, "storm_gt", ScooterCustomization.Factory("storm_gt"));
+                else ShowPlayersScooter(s);
+            }
+            s.root.SetActive(false);
+            return s;
+        }
+
+        void BuildDoor(Shop s)
+        {
+            var L = s.layout;
+            var glass = MaterialLibrary.Glass("door_glass", new Color(0.75f, 0.85f, 0.9f, 0.22f));
+            float pw = L.doorWidth * 0.5f + 0.04f, ph = L.doorHeight - 0.04f;
+            Vector3 right = L.rotation * Vector3.right;
+            Vector3 inward = -L.Front * 0.12f;
+            s.doorSlide = right * (L.doorWidth * 0.5f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var panel = new GameObject(side < 0 ? "DoorLeft" : "DoorRight");
+                panel.transform.SetParent(s.root.transform, false);
+                Vector3 closed = L.door + inward + right * (side * L.doorWidth * 0.25f) + Vector3.up * (ph * 0.5f + 0.02f);
+                panel.transform.SetPositionAndRotation(closed, L.rotation);
+                var md = new MeshData();
+                md.AddBox(Vector3.zero, new Vector3(pw, ph, 0.02f), Quaternion.identity, Vector2.one);
+                var glassGo = new GameObject("Glass");
+                glassGo.transform.SetParent(panel.transform, false);
+                glassGo.AddComponent<MeshFilter>().sharedMesh = md.ToMesh("DoorGlass");
+                glassGo.AddComponent<MeshRenderer>().sharedMaterial = glass;
+                var frame = new MeshData();
+                frame.AddBox(new Vector3(0f, ph * 0.5f - 0.03f, 0f), new Vector3(pw, 0.06f, 0.05f), Quaternion.identity, Vector2.one);
+                frame.AddBox(new Vector3(0f, -ph * 0.5f + 0.05f, 0f), new Vector3(pw, 0.1f, 0.05f), Quaternion.identity, Vector2.one);
+                frame.AddBox(new Vector3(-pw * 0.5f + 0.03f, 0f, 0f), new Vector3(0.06f, ph, 0.05f), Quaternion.identity, Vector2.one);
+                frame.AddBox(new Vector3(pw * 0.5f - 0.03f, 0f, 0f), new Vector3(0.06f, ph, 0.05f), Quaternion.identity, Vector2.one);
+                frame.AddBox(new Vector3(side * -(pw * 0.5f - 0.12f), 0f, 0.04f), new Vector3(0.03f, 0.9f, 0.03f), Quaternion.identity, Vector2.one);
+                var frameGo = new GameObject("Frame");
+                frameGo.transform.SetParent(panel.transform, false);
+                frameGo.AddComponent<MeshFilter>().sharedMesh = frame.ToMesh("DoorFrame");
+                frameGo.AddComponent<MeshRenderer>().sharedMaterial = MaterialLibrary.Lit("door_frame", new Color(0.55f, 0.57f, 0.6f), 0.6f, 0.8f);
+                panel.AddComponent<BoxCollider>().size = new Vector3(pw, ph, 0.06f);
+                if (side < 0) { s.doorLeft = panel.transform; s.doorLeftClosed = closed; }
+                else { s.doorRight = panel.transform; s.doorRightClosed = closed; }
+            }
+        }
+
+        static Outfit StaffOutfit(string shop)
+        {
+            switch (shop)
+            {
+                case "showroom": return Person(new Color(0.18f, 0.66f, 0.42f), new Color(0.06f, 0.06f, 0.07f), false, new Color(0.08f, 0.08f, 0.09f), new Color(0.78f, 0.62f, 0.52f), new Color(0.09f, 0.06f, 0.04f));
+                case "atelier": return Person(new Color(0.07f, 0.11f, 0.24f), new Color(0.2f, 0.22f, 0.26f), false, new Color(0.08f, 0.08f, 0.09f), new Color(0.62f, 0.45f, 0.36f), new Color(0.03f, 0.03f, 0.03f));
+                case "custom": return Person(new Color(0.32f, 0.15f, 0.48f), new Color(0.32f, 0.32f, 0.34f), true, new Color(0.93f, 0.93f, 0.91f), new Color(0.95f, 0.86f, 0.8f), new Color(0.55f, 0.18f, 0.55f));
+                case "clothes": return Person(new Color(0.86f, 0.86f, 0.85f), new Color(0.32f, 0.32f, 0.34f), true, new Color(0.06f, 0.06f, 0.065f), new Color(0.48f, 0.34f, 0.27f), new Color(0.04f, 0.03f, 0.02f));
+                case "depot": return Person(new Color(0.95f, 0.45f, 0.06f), new Color(0.3f, 0.31f, 0.2f), false, new Color(0.06f, 0.06f, 0.065f), new Color(0.85f, 0.7f, 0.6f), new Color(0.25f, 0.16f, 0.08f));
+                default: return Person(new Color(0.12f, 0.3f, 0.6f), Color.white, true, new Color(0.93f, 0.93f, 0.91f), Color.white, new Color(0.07f, 0.05f, 0.035f));
+            }
+        }
+
+        static Outfit WorkerOutfit(string shop, int index)
+        {
+            if (shop == "depot") return Person(new Color(0.95f, 0.78f, 0.1f), new Color(0.2f, 0.22f, 0.26f), false, new Color(0.06f, 0.06f, 0.065f), new Color(0.58f, 0.42f, 0.34f), new Color(0.03f, 0.03f, 0.03f));
+            return Person(new Color(0.45f, 0.08f, 0.08f), new Color(0.07f, 0.11f, 0.24f), false, new Color(0.06f, 0.06f, 0.065f), new Color(0.92f, 0.8f, 0.72f), new Color(0.35f, 0.22f, 0.1f));
+        }
+
+        static Outfit Person(Color top, Color pants, bool denim, Color shoes, Color skin, Color hair)
+        {
+            return new Outfit { top = top, pants = pants, denim = denim, shoes = shoes, skin = skin, hair = hair, helmet = new Color(0.06f, 0.07f, 0.08f), topAccent = top };
+        }
+
+        RiderAnimator SpawnPerson(Transform parent, string name, Spot spot, Outfit outfit, bool look)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.SetPositionAndRotation(spot.position, Quaternion.Euler(0f, spot.rotation.eulerAngles.y, 0f));
+            if (!RiderAnimator.TryCreate(root.transform, outfit)) return null;
+            var anim = root.GetComponentInChildren<RiderAnimator>();
+            var animator = anim != null ? anim.GetComponent<Animator>() : null;
+            if (animator != null) animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            if (anim != null && look && player != null) anim.lookTarget = player.transform;
+            var col = root.AddComponent<CapsuleCollider>();
+            col.radius = 0.28f;
+            col.height = 1.75f;
+            col.center = new Vector3(0f, 0.88f, 0f);
+            return anim;
+        }
+
+        void SpawnMannequin(Transform parent, Spot spot, int index)
+        {
+            var tops = ClothesCatalog.Tops;
+            var pants = ClothesCatalog.Pants;
+            var top = tops[(index * 3 + 4) % tops.Length];
+            var p = pants[(index * 2 + 3) % pants.Length];
+            var outfit = new Outfit
+            {
+                mannequin = true, top = top.color, pants = p.color, denim = p.denim,
+                shoes = ClothesCatalog.Shoes[(index + 1) % ClothesCatalog.Shoes.Length].color
+            };
+            var person = SpawnPerson(parent, "Mannequin", spot, outfit, false);
+            if (person == null) return;
+            // a mannequin holds one pose: let the idle settle on its first frame, then freeze
+            var animator = person.GetComponent<Animator>();
+            if (animator != null) person.gameObject.AddComponent<FreezePose>().animator = animator;
+        }
+
+        /// <summary>Stops a character's animation after its first frames (shop mannequins).</summary>
+        sealed class FreezePose : MonoBehaviour
+        {
+            public Animator animator;
+            int frames;
+
+            void LateUpdate()
+            {
+                if (animator == null || ++frames < 3) return;
+                animator.speed = 0f;
+                enabled = false;
+            }
+        }
+
+        void SpawnDisplay(Transform parent, Spot spot)
+        {
+            string id = spot.id ?? "";
+            bool repair = id.StartsWith("repair:"), paint = id.StartsWith("paint:");
+            string specId = repair || paint ? id.Substring(id.IndexOf(':') + 1) : id;
+            var spec = ScooterCatalog.Get(specId);
+            if (spec == null) return;
+            var look = ScooterCustomization.Factory(spec.id);
+            if (paint) look.body = 2; // grey primer in the paint booth
+            var s = ScooterFactory.CreateDisplay(spec, spot.position, spot.rotation, look, repair || paint);
+            s.transform.SetParent(parent, true);
+            if (repair)
+            {
+                // the front wheel is off for the repair
+                var v = s.GetComponent<ScooterVisuals>();
+                if (v != null && v.frontSpin != null)
+                    foreach (var r in v.frontSpin.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+            }
+        }
+
+        // ------------------------------------------------------------------ stage and lift
+
+        static void Kill(GameObject go)
+        {
+            if (Application.isPlaying) Destroy(go);
+            else DestroyImmediate(go);
+        }
+
+        /// <summary>Puts a model on the showroom turntable (shown with the given paint).</summary>
+        public void ShowOnStage(string shopId, string specId) => ShowOnStage(Get(shopId), specId, ScooterCustomization.Factory(specId));
+
+        void ShowOnStage(Shop s, string specId, ScooterCustomization? look)
+        {
+            if (s == null || s.stage == null) return;
+            if (s.onStage != null && s.stageId == specId) return;
+            var spec = ScooterCatalog.Get(specId);
+            if (spec == null) return;
+            if (s.onStage != null) Kill(s.onStage.gameObject);
+            var display = ScooterFactory.CreateDisplay(spec, s.stage.position + Vector3.up * 0.06f, s.stage.rotation, look, true);
+            display.transform.SetParent(s.stage, true);
+            s.onStage = display;
+            s.stageId = specId;
+        }
+
+        /// <summary>The Custom Lab lift shows the player's scooter in service, with its paint.</summary>
+        public void ShowPlayersScooter(Shop s)
+        {
+            if (s == null || s.stage == null) return;
+            var profile = PlayerProfile.Ensure();
+            var spec = ScooterCatalog.Get(profile.currentScooter) ?? ScooterCatalog.Starter;
+            if (s.onStage != null) Kill(s.onStage.gameObject);
+            s.onStage = ScooterFactory.CreateDisplay(spec, s.stage.position, s.stage.rotation, null, true);
+            s.onStage.transform.SetParent(s.stage, true);
+            s.stageId = spec.id;
+        }
+
+        /// <summary>Shows another of the player's scooters on the lift.</summary>
+        public void ShowOnLift(string specId)
+        {
+            var s = Get("custom");
+            if (s == null || s.stage == null) return;
+            var spec = ScooterCatalog.Get(specId);
+            if (spec == null) return;
+            if (s.onStage != null) Kill(s.onStage.gameObject);
+            s.onStage = ScooterFactory.CreateDisplay(spec, s.stage.position, s.stage.rotation, null, true);
+            s.onStage.transform.SetParent(s.stage, true);
+            s.stageId = spec.id;
+        }
+
+        /// <summary>Repaints what stands on a stage after a change in the Custom Lab.</summary>
+        public void RefreshStage(string shopId)
+        {
+            var s = Get(shopId);
+            if (s != null && s.onStage != null) ScooterModelBuilder.ApplyLook(s.onStage);
+        }
+
+        /// <summary>Camera position to frame a stage (used by the shop menus).</summary>
+        public bool StageView(string shopId, out Vector3 cameraPos, out Vector3 target)
+        {
+            cameraPos = target = Vector3.zero;
+            var s = Get(shopId);
+            if (s == null || s.stage == null) return false;
+            var L = s.layout;
+            target = s.stage.position + Vector3.up * 0.65f;
+            // from the door side, a little to the right, slightly above
+            Vector3 dir = (L.Front * 0.85f + (L.rotation * Vector3.right) * 0.55f).normalized;
+            cameraPos = target + dir * 3.6f + Vector3.up * 0.75f;
+            return true;
+        }
+
+        // ------------------------------------------------------------------ update
+
+        void Update()
+        {
+            if (player == null) return;
+            Vector3 p = player.CurrentScooter != null ? player.CurrentScooter.transform.position : player.transform.position;
+            checkTimer -= Time.unscaledDeltaTime;
+            if (checkTimer <= 0f)
+            {
+                checkTimer = 0.25f;
+                ShopLayout now = null;
+                foreach (var s in shops)
+                {
+                    bool near = (s.layout.center - p).sqrMagnitude < activeRadius * activeRadius;
+                    if (near != s.active)
+                    {
+                        s.active = near;
+                        s.root.SetActive(near);
+                    }
+                    if (s.layout.Contains(p)) now = s.layout;
+                }
+                if (now != inside)
+                {
+                    inside = now;
+                    if (now != null) Entered?.Invoke(now);
+                }
+            }
+            float dt = Time.deltaTime, udt = Time.unscaledDeltaTime;
+            foreach (var s in shops)
+            {
+                if (!s.active) continue;
+                // doors: open for the player on foot or riding, earlier when riding fast
+                Vector3 d = p - s.layout.door;
+                d.y = 0f;
+                float reach = 3.2f + (player.CurrentScooter != null ? Mathf.Abs(player.CurrentScooter.ForwardSpeed) * 0.75f : 0f);
+                float target = d.sqrMagnitude < reach * reach ? 1f : 0f;
+                if (!Mathf.Approximately(s.doorOpen, target))
+                {
+                    s.doorOpen = Mathf.MoveTowards(s.doorOpen, target, dt * (target > 0.5f ? 2.6f : 1.4f));
+                    float e = s.doorOpen * s.doorOpen * (3f - 2f * s.doorOpen);
+                    if (s.doorLeft != null) s.doorLeft.position = s.doorLeftClosed - s.doorSlide * e;
+                    if (s.doorRight != null) s.doorRight.position = s.doorRightClosed + s.doorSlide * e;
+                }
+                if (s.rotateStage && s.stage != null) s.stage.Rotate(0f, 14f * udt, 0f, Space.World);
+            }
+        }
+    }
+}

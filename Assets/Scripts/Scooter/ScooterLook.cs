@@ -14,6 +14,13 @@ namespace ElectricRide.Scooter
         public int deck;        // index in ScooterLook.DeckTapes, -1 = factory colour
         public bool underglow;  // LED strips under the deck
         public bool warmLight;  // warm white headlight
+        // Custom Lab parts. 0 = factory part, k = catalogue entry k - 1 (an old save without
+        // these fields reads 0, so it keeps the factory look)
+        public int rims;        // ScooterLook.RimFinishes
+        public int grips;       // ScooterLook.GripColors
+        public int calipers;    // ScooterLook.CaliperColors
+        public int springs;     // ScooterLook.SpringColors
+        public int led;         // ScooterLook.LedColors (0 = the accent colour)
 
         public static ScooterCustomization Factory(string id) => new ScooterCustomization { id = id, body = -1, accent = -1, deck = -1, underglow = true };
     }
@@ -23,6 +30,9 @@ namespace ElectricRide.Scooter
     {
         public Color body, accent, deck;
         public bool underglow, warmLight;
+        /// <summary>Custom Lab parts; null = the factory part.</summary>
+        public Paint? rim, grip, caliper, spring;
+        public Color led;
 
         public struct Paint
         {
@@ -66,11 +76,74 @@ namespace ElectricRide.Scooter
             new Paint("Bleu", new Color(0.05f, 0.08f, 0.16f), 90),
         };
 
+        /// <summary>Wheel rims and spokes: metallic finishes (smoothness, metallic in the price list order).</summary>
+        public static readonly Paint[] RimFinishes =
+        {
+            new Paint("Noir brillant", new Color(0.03f, 0.03f, 0.035f), 180),
+            new Paint("Alu brossé", new Color(0.64f, 0.65f, 0.68f), 180),
+            new Paint("Chrome", new Color(0.88f, 0.88f, 0.9f), 260),
+            new Paint("Or", new Color(0.83f, 0.62f, 0.22f), 260),
+            new Paint("Bronze", new Color(0.5f, 0.33f, 0.18f), 220),
+            new Paint("Rouge anodisé", new Color(0.7f, 0.06f, 0.08f), 220),
+            new Paint("Bleu anodisé", new Color(0.1f, 0.28f, 0.75f), 220),
+            new Paint("Vert anodisé", new Color(0.12f, 0.55f, 0.3f), 220),
+            new Paint("Blanc", new Color(0.88f, 0.89f, 0.9f), 200),
+        };
+
+        public static readonly Paint[] GripColors =
+        {
+            new Paint("Noir", new Color(0.03f, 0.03f, 0.032f), 35),
+            new Paint("Rouge", new Color(0.6f, 0.05f, 0.06f), 45),
+            new Paint("Bleu", new Color(0.08f, 0.2f, 0.6f), 45),
+            new Paint("Blanc", new Color(0.86f, 0.86f, 0.84f), 45),
+            new Paint("Cuir marron", new Color(0.36f, 0.2f, 0.1f), 70),
+            new Paint("Menthe", new Color(0.2f, 0.7f, 0.45f), 45),
+            new Paint("Orange", new Color(0.9f, 0.4f, 0.06f), 45),
+            new Paint("Rose", new Color(0.85f, 0.3f, 0.55f), 45),
+        };
+
+        public static readonly Paint[] CaliperColors =
+        {
+            new Paint("Noir", new Color(0.06f, 0.06f, 0.065f), 90),
+            new Paint("Rouge course", new Color(0.78f, 0.06f, 0.06f), 120),
+            new Paint("Or", new Color(0.85f, 0.65f, 0.2f), 140),
+            new Paint("Bleu", new Color(0.1f, 0.3f, 0.85f), 120),
+            new Paint("Jaune", new Color(0.95f, 0.78f, 0.1f), 120),
+            new Paint("Vert", new Color(0.15f, 0.6f, 0.3f), 120),
+        };
+
+        public static readonly Paint[] SpringColors =
+        {
+            new Paint("Rouge", new Color(0.8f, 0.08f, 0.08f), 110),
+            new Paint("Jaune", new Color(0.95f, 0.78f, 0.1f), 110),
+            new Paint("Or", new Color(0.85f, 0.62f, 0.2f), 140),
+            new Paint("Bleu", new Color(0.12f, 0.35f, 0.9f), 110),
+            new Paint("Noir", new Color(0.05f, 0.05f, 0.055f), 90),
+            new Paint("Blanc", new Color(0.9f, 0.9f, 0.9f), 110),
+        };
+
+        /// <summary>Colours of the LED strips under the deck.</summary>
+        public static readonly Paint[] LedColors =
+        {
+            new Paint("Menthe", new Color(0.24f, 0.86f, 0.52f), 60),
+            new Paint("Cyan", new Color(0.1f, 0.8f, 1f), 60),
+            new Paint("Bleu", new Color(0.15f, 0.3f, 1f), 60),
+            new Paint("Violet", new Color(0.55f, 0.2f, 1f), 60),
+            new Paint("Rose", new Color(1f, 0.2f, 0.65f), 60),
+            new Paint("Rouge", new Color(1f, 0.1f, 0.1f), 60),
+            new Paint("Orange", new Color(1f, 0.45f, 0.05f), 60),
+            new Paint("Blanc", new Color(0.95f, 0.95f, 1f), 60),
+        };
+
         public const int UnderglowPrice = 300;
         public const int WarmLightPrice = 120;
 
+        /// <summary>While set, models are built with this look instead of the player's (shop displays).</summary>
+        public static ScooterCustomization? Override;
+
         public static ScooterLook For(ScooterSpec s)
         {
+            if (Override.HasValue) return From(s, Override.Value);
             var c = ScooterCustomization.Factory(s.id);
             var profile = PlayerProfile.Current;
             if (profile != null) c = profile.GetCustomization(s.id);
@@ -85,8 +158,20 @@ namespace ElectricRide.Scooter
                 accent = c.accent >= 0 && c.accent < AccentPaints.Length ? AccentPaints[c.accent].color : s.accentColor,
                 deck = c.deck >= 0 && c.deck < DeckTapes.Length ? DeckTapes[c.deck].color : s.deckColor,
                 underglow = c.underglow,
-                warmLight = c.warmLight
+                warmLight = c.warmLight,
+                rim = Pick(RimFinishes, c.rims),
+                grip = Pick(GripColors, c.grips),
+                caliper = Pick(CaliperColors, c.calipers),
+                spring = Pick(SpringColors, c.springs),
+                led = c.led >= 1 && c.led <= LedColors.Length ? LedColors[c.led - 1].color
+                    : (c.accent >= 0 && c.accent < AccentPaints.Length ? AccentPaints[c.accent].color : s.accentColor)
             };
+        }
+
+        static Paint? Pick(Paint[] list, int oneBased)
+        {
+            if (oneBased < 1 || oneBased > list.Length) return null;
+            return list[oneBased - 1];
         }
     }
 }

@@ -15,27 +15,34 @@ Chaque envoi sur `main` déclenche une compilation dans le cloud (GitHub Actions
 
 | Téléphone | Clavier (AZERTY) | Manette | Action |
 | --- | --- | --- | --- |
-| Joystick | Z Q S D ou flèches | Stick gauche | Marcher ; en trottinette, avant = accélérer, arrière = freiner, côtés = tourner |
+| Joystick | Z Q S D ou flèches | Stick gauche | Marcher ; en trottinette, pousser le joystick vers où l'on veut aller (vu de la caméra) : la trottinette tourne, accélère, freine puis recule toute seule |
 | FREIN | S ou B | Gâchette gauche | Freins avant et arrière |
 | — | Espace | Gâchette droite | Accélérateur |
 | WHEELING | A | X | Lever la roue avant |
-| MONTER / DESCENDRE | E | A | Près d'une trottinette |
+| MONTER / DESCENDRE, ou action du lieu | E | A | Près d'une trottinette ; dans un magasin, parler au comptoir (ACHETER, RÉPARER, PERSONNALISER, ESSAYER, MISSIONS) |
 | Glisser à droite | Clic droit + souris | Stick droit | Regarder autour de soi |
 | SPORT / DRIVE / ECO | — | Y | Mode de conduite |
-| Boutons en haut à droite | G (garage), Tab (téléphone) | — | Paramètres, profil, téléphone, garage |
+| Boutons en haut à droite | Tab (téléphone) | — | Paramètres, profil, téléphone |
 
 ## Contenu actuel
 
 - **14 trottinettes détaillées** en 5 catégories (de 25 à 150 km/h), modélisées dans Blender. Chacune a ses pneus sculptés, ses freins à disque avec étriers, ses suspensions, sa potence et ses feux. Deux niveaux de détail : proche et lointain.
-- **Physique** : suspensions, adhérence, virages sans dérapage avec une inclinaison réaliste, wheeling progressif.
+- **Physique** : suspensions, adhérence, virages sans dérapage avec une inclinaison réaliste, wheeling progressif. Les trottoirs (8 cm) se montent sans chute : la trottinette pivote sur l'autre roue et perd un peu de vitesse, comme une vraie.
+- **Dégâts** : une chute abîme la trottinette (vitesse maximale et freinage réduits, état affiché sur l'écran du guidon). On la répare à l'Atelier.
 - **Accidents** : un choc violent ou une chute éjecte le pilote. Il chute puis se relève, avec de vraies captures de mouvement.
 - **Écran du guidon** en direct : vitesse, batterie, autonomie, mode, heure et mini-carte. Une **mini-carte** s'affiche aussi dans le HUD.
-- **Garage** : choix de la trottinette, peinture du cadre, des accents et du plateau. Équipements : LED sous le plateau, phare blanc chaud.
+- **Magasins où l'on entre à pied**, avec une porte automatique, une personne à l'accueil qui salue et regarde le client, et un intérieur meublé selon le métier :
+  - **Volt Showroom** : plateau tournant, six trottinettes sur podiums, mur de casques, salon. Achat des trottinettes et choix de celle en service.
+  - **L'Atelier** : deux trottinettes en réparation sur pied (roue démontée), établi et outils, pneus, pièces, un mécanicien au travail. Réparation après les chutes.
+  - **Custom Lab** : ta trottinette sur un pont élévateur, cabine de peinture, mur de jantes. Cadre, accents, plateau, jantes, poignées, étriers, ressorts, néons et phare, visibles en direct.
+  - **Urban Wear** : portants, tables de t-shirts pliés, mur de chaussures, casques, mannequins, cabines et miroir. Les vêtements s'essaient sur le personnage avant l'achat.
+  - **Dépôt Livraisons** : rayonnages de colis, tapis roulant, tableau des courses. Les missions s'y prennent au comptoir.
+- **Missions de livraison** générées à partir des adresses de la ville : colis, repas du café, express chronométré, tournées de plusieurs adresses. GPS avec faisceau lumineux, flèche et distance.
 - **Ville** :
   - parc et étang, bois, rue résidentielle, place des boutiques avec enseignes, quartier moderne, stade ;
   - feux tricolores animés, passages piétons, panneaux ;
   - pas de voitures ni de piétons : le jeu sera multijoueur.
-- **Interface** : profil (niveau, XP, argent, statistiques), paramètres (graphismes adaptés à l'appareil, FPS, volumes, caméra), téléphone « Volt Connect » avec les réglages de la trottinette.
+- **Interface** : profil (niveau, XP, argent, statistiques), paramètres (graphismes adaptés à l'appareil, FPS, volumes, caméra, secousses), téléphone avec écran d'accueil et six applications : Trottinette (Volt Connect), Missions, Carte (GPS), Boutiques, Profil, Réglages.
 
 ## Organisation du projet
 
@@ -48,7 +55,8 @@ Assets/
     Player/        personnage (capture de mouvement + IK), contrôleur (marche, conduite, chute)
     CameraSystem/  caméra à la troisième personne
     City/          construction de la ville, mobilier, feux, carte
-    UI/            HUD, mini-carte, menus (profil, paramètres, téléphone, garage), écran de chargement
+    Missions/      courses de livraison générées et suivi des étapes
+    UI/            HUD, GPS, mini-carte, menus (profil, paramètres, téléphone, comptoirs des magasins), écran de chargement
     Audio/         sons synthétisés
     Editor/        préparation du projet, compilations Android et Windows, captures d'écran
   Resources/ElectricRide/   modèles des trottinettes, personnage, polices, images

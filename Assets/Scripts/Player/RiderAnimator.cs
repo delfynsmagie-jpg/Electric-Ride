@@ -26,13 +26,21 @@ namespace ElectricRide.Player
 
         Animator animator;
         GameObject helmet;
+        MeshRenderer helmetShell;
+        Outfit outfit;
+        /// <summary>Someone to look at when on foot (the staff look at the customer).</summary>
+        public Transform lookTarget;
+        float lookWeight;
         float riderLean, ankleHeight = 0.085f, curl;
         bool editInit, evaluating;
 
         readonly List<Transform[]> fingersL = new List<Transform[]>(), fingersR = new List<Transform[]>();
 
         /// <summary>Adds the motion-captured character under 'root'; false when it is not in the build.</summary>
-        public static bool TryCreate(Transform root)
+        public static bool TryCreate(Transform root) => TryCreate(root, ClothesCatalog.For(PlayerProfile.Current));
+
+        /// <summary>Same, dressed with the given clothes (the player, the shop staff, mannequins).</summary>
+        public static bool TryCreate(Transform root, Outfit outfit)
         {
             var prefab = Resources.Load<GameObject>(ModelPath);
             var controller = Resources.Load<RuntimeAnimatorController>(ControllerPath);
@@ -59,8 +67,9 @@ namespace ElectricRide.Player
             animator.runtimeAnimatorController = controller;
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-            ApplyMaterials(model);
             var rider = model.AddComponent<RiderAnimator>();
+            rider.outfit = outfit;
+            ApplyMaterials(model, outfit);
             rider.Setup(animator);
             return true;
         }
@@ -79,20 +88,35 @@ namespace ElectricRide.Player
 
         static Texture2D Tex(string name) => Resources.Load<Texture2D>("ElectricRide/Characters/" + name);
 
-        /// <summary>URP materials for the parts exported from Blender (Body, Shirt, Pants, Shoes, Hair, Eyes).</summary>
-        static void ApplyMaterials(GameObject model)
+        static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
+
+        /// <summary>
+        /// URP materials for the parts exported from Blender (Body, Shirt, Pants, Shoes, Hair,
+        /// Eyes), coloured by the outfit. Materials are shared between identical colours.
+        /// </summary>
+        static void ApplyMaterials(GameObject model, Outfit o)
         {
-            var skin = MaterialLibrary.Lit("rider_skin", Color.white, 0.38f, 0f, Tex("rider_skin"));
-            var shirt = MaterialLibrary.Lit("rider_shirt", new Color(0.09f, 0.1f, 0.11f), 0.18f);
-            var jeans = MaterialLibrary.Lit("rider_jeans", Color.white, 0.12f, 0f, Tex("rider_denim"));
-            var shoe = MaterialLibrary.Lit("rider_shoe", new Color(0.93f, 0.93f, 0.91f), 0.35f);
+            Material skin = o.mannequin
+                ? MaterialLibrary.Lit("mannequin_skin", new Color(0.9f, 0.9f, 0.88f), 0.55f)
+                : o.skin == Color.white || o.skin == default
+                    ? MaterialLibrary.Lit("rider_skin", Color.white, 0.38f, 0f, Tex("rider_skin"))
+                    : MaterialLibrary.Lit("rider_skin_" + Hex(o.skin), o.skin, 0.38f, 0f, Tex("rider_skin"));
+            Color topCol = o.top == default ? new Color(0.09f, 0.1f, 0.11f) : o.top;
+            var shirt = MaterialLibrary.Lit("rider_shirt_" + Hex(topCol), topCol, 0.18f);
+            Material jeans = o.denim || o.pants == default
+                ? MaterialLibrary.Lit("rider_jeans_" + Hex(o.pants == default ? Color.white : o.pants), o.pants == default ? Color.white : o.pants, 0.12f, 0f, Tex("rider_denim"))
+                : MaterialLibrary.Lit("rider_pants_" + Hex(o.pants), o.pants, 0.16f);
+            Color shoeCol = o.shoes == default ? new Color(0.93f, 0.93f, 0.91f) : o.shoes;
+            var shoe = MaterialLibrary.Lit("rider_shoe_" + Hex(shoeCol), shoeCol, 0.35f);
             var sole = MaterialLibrary.Lit("rider_sole", new Color(0.12f, 0.12f, 0.13f), 0.2f);
-            var hair = MaterialLibrary.Lit("rider_hair", new Color(0.07f, 0.05f, 0.035f), 0.28f);
+            Color hairCol = o.hair == default ? new Color(0.07f, 0.05f, 0.035f) : o.hair;
+            var hair = MaterialLibrary.Lit("rider_hair_" + Hex(hairCol), hairCol, 0.28f);
             var eyeL = MaterialLibrary.Lit("rider_eye_l", Color.white, 0.85f, 0f, Tex("rider_eye_l"));
             var eyeR = MaterialLibrary.Lit("rider_eye_r", Color.white, 0.85f, 0f, Tex("rider_eye_r"));
             foreach (var r in model.GetComponentsInChildren<Renderer>(true))
             {
                 string n = r.gameObject.name;
+                if (o.mannequin && (n.StartsWith("Hair") || n.StartsWith("Eyes"))) { r.enabled = false; continue; }
                 Material[] mats;
                 if (n.StartsWith("Body")) mats = new[] { skin };
                 else if (n.StartsWith("Shirt")) mats = new[] { shirt };
@@ -174,6 +198,25 @@ namespace ElectricRide.Player
             AddPart(helmet.transform, "Straps", strap, MaterialLibrary.Lit("helmet_strap", new Color(0.05f, 0.05f, 0.05f), 0.2f));
             helmet.transform.SetParent(head, true);
             helmet.SetActive(false);
+            helmetShell = helmet.transform.Find("Shell") != null ? helmet.transform.Find("Shell").GetComponent<MeshRenderer>() : null;
+            ColorHelmet();
+        }
+
+        void ColorHelmet()
+        {
+            if (helmetShell == null) return;
+            Color c = outfit.helmet == default ? new Color(0.06f, 0.07f, 0.08f) : outfit.helmet;
+            helmetShell.sharedMaterial = outfit.helmetChrome
+                ? MaterialLibrary.Lit("helmet_chrome", c, 0.95f, 1f)
+                : MaterialLibrary.Lit("helmet_shell_" + Hex(c), c, 0.82f, 0.2f);
+        }
+
+        /// <summary>Puts other clothes on (Urban Wear, live while trying them).</summary>
+        public void ApplyOutfit(Outfit o)
+        {
+            outfit = o;
+            ApplyMaterials(gameObject, o);
+            ColorHelmet();
         }
 
         static readonly Color UIAccent = new Color(0.24f, 0.86f, 0.52f);
@@ -283,7 +326,26 @@ namespace ElectricRide.Player
             animator.SetIKHintPositionWeight(AvatarIKHint.LeftKnee, w);
             animator.SetIKHintPositionWeight(AvatarIKHint.RightKnee, w);
             animator.SetLookAtWeight(w * 0.5f, 0.1f, 0.6f, 0f, 0.5f);
-            if (w <= 0.001f) return;
+            if (w <= 0.001f)
+            {
+                // on foot: turn the head (and a little the chest) towards someone close by, in front
+                float wanted = 0f;
+                Vector3 eye = transform.position + Vector3.up * 1.55f;
+                if (lookTarget != null)
+                {
+                    Vector3 d = lookTarget.position + Vector3.up * 1.5f - eye;
+                    Vector3 flat = new Vector3(d.x, 0f, d.z);
+                    if (flat.magnitude < 5.5f && Vector3.Dot(flat.normalized, transform.forward) > -0.1f) wanted = 1f;
+                }
+                float ldt = Application.isPlaying ? Time.unscaledDeltaTime : 0.05f;
+                lookWeight = Mathf.MoveTowards(lookWeight, wanted, ldt * 1.5f);
+                if (lookWeight > 0.001f && lookTarget != null)
+                {
+                    animator.SetLookAtWeight(Smooth(lookWeight) * 0.85f, 0.15f, 0.75f, 0.4f, 0.5f);
+                    animator.SetLookAtPosition(lookTarget.position + Vector3.up * 1.5f);
+                }
+                return;
+            }
 
             var anchor = scooter.riderAnchor != null ? scooter.riderAnchor : scooter.transform;
             Vector3 up = anchor.up, fwd = anchor.forward, right = Vector3.Cross(up, fwd);

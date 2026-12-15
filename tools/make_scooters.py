@@ -139,6 +139,9 @@ MATERIALS = {
     "reflector": ((0.95, 0.4, 0.02), 0.0, 0.2, 0),
     "cable": ((0.02, 0.02, 0.022), 0.0, 0.5, 0),
     "chrome": ((0.9, 0.9, 0.92), 1.0, 0.08, 0),
+    # own slots so the Custom Lab can repaint them: wheel rims and spokes, handlebar grips
+    "rim": ((0.62, 0.63, 0.65), 1.0, 0.32, 0),
+    "grip": ((0.03, 0.03, 0.032), 0.0, 0.7, 0),
 }
 
 
@@ -156,6 +159,8 @@ def make_materials(spec):
             c = spec["accent"] if spec["cat"] >= 3 else (0.05, 0.05, 0.055)
         elif name == "spring":
             c = spec["accent"]
+        elif name == "rim" and spec["cat"] >= 3:
+            c = (0.025, 0.025, 0.028)
         bsdf.inputs["Base Color"].default_value = (c[0], c[1], c[2], 1)
         bsdf.inputs["Metallic"].default_value = met
         bsdf.inputs["Roughness"].default_value = rough
@@ -618,7 +623,7 @@ def build_wheel(B, name, center, hub_motor, front):
                                 (rim_r + 0.006, hw - 0.003), (rim_r + 0.004, hw), (rim_r - 0.012, hw),
                                 (rim_r - 0.014, 0), (rim_r - 0.012, -hw)], 40, center, "X")
     finish(rim, 0.0012, smooth_angle=40)
-    B.add(rim, "alu" if s["cat"] <= 2 else "black")
+    B.add(rim, "rim")
     c = Vector(center)
     if hub_motor:
         # hub motor: finned housing, side covers, bolt circles, axle nuts
@@ -653,7 +658,7 @@ def build_wheel(B, name, center, hub_motor, front):
                               (p0 + p1) / 2, Matrix((Vector((1, 0, 0)), d, t)).transposed()))
         sp = join(spokes, name + "_spokes")
         finish(sp, 0.0015)
-        B.add(sp, "alu" if s["cat"] <= 2 else "black")
+        B.add(sp, "rim")
     else:
         # lightweight front hub with 5 twin spokes
         hub = lathe(name + "_hub", [(0.008, -w * 0.4), (0.026, -w * 0.4), (0.03, -w * 0.3), (0.03, w * 0.3),
@@ -671,7 +676,7 @@ def build_wheel(B, name, center, hub_motor, front):
                                   (p0 + p1) / 2, Matrix((Vector((1, 0, 0)), d, t)).transposed()))
         sp = join(spokes, name + "_spokes")
         finish(sp, 0.0015)
-        B.add(sp, "alu" if s["cat"] <= 2 else "black")
+        B.add(sp, "rim")
     # axle nuts
     nuts = [cylinder(name + "_nut", 0.009, 0.01, c + Vector((sx * (w * 0.5 + 0.006), 0, 0)), "X", 6) for sx in (-1, 1)]
     nut = join(nuts, name + "_nuts")
@@ -1047,7 +1052,7 @@ def build_scooter(s):
             for v in g.data.vertices:
                 v.co.x = -(half - gl) - (v.co.x - (-(half - gl))) - gl + 0 if False else v.co.x
         finish(g, 0, smooth_angle=50)
-        B.add(g, "rubber")
+        B.add(g, "grip")
         # bar end cap
         endc = cylinder("endcap", 0.018, 0.008, (sx * (half + 0.003), g.data.vertices[0].co.y, g.data.vertices[0].co.z), "X", 20)
         finish(endc, 0.002)

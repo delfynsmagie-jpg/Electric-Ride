@@ -261,9 +261,24 @@ namespace ElectricRide.Scooter
                 map["disc"] = MaterialLibrary.Lit("scd_disc", new Color(0.78f, 0.78f, 0.8f), 0.82f, 0.95f);
                 map["chrome"] = MaterialLibrary.Lit("scd_chrome", new Color(0.86f, 0.86f, 0.88f), 0.93f, 1f);
                 map["cable"] = MaterialLibrary.Lit("scd_cable", new Color(0.02f, 0.02f, 0.022f), 0.45f);
-                map["caliper"] = s.category >= 3 ? map["accent"] : MaterialLibrary.Lit("scd_caliper", new Color(0.06f, 0.06f, 0.065f), 0.5f, 0.4f);
-                map["spring"] = MaterialLibrary.Lit("scd_spring_" + accent, look.accent, 0.62f, 0.4f);
-                map["glow"] = MaterialLibrary.Emissive("scd_glow_" + accent, look.accent, look.underglow ? look.accent * 2.2f : Color.black);
+                map["caliper"] = look.caliper.HasValue
+                    ? MaterialLibrary.Lit("scd_caliper_" + Hex(look.caliper.Value.color), look.caliper.Value.color, 0.62f, 0.35f)
+                    : s.category >= 3 ? map["accent"] : MaterialLibrary.Lit("scd_caliper", new Color(0.06f, 0.06f, 0.065f), 0.5f, 0.4f);
+                Color springCol = look.spring.HasValue ? look.spring.Value.color : look.accent;
+                map["spring"] = MaterialLibrary.Lit("scd_spring_" + Hex(springCol), springCol, 0.62f, 0.4f);
+                string led = Hex(look.led);
+                map["glow"] = MaterialLibrary.Emissive("scd_glow_" + led + (look.underglow ? "_on" : "_off"), look.led, look.underglow ? look.led * 2.2f : Color.black);
+                // wheels: factory alu on city models, black on the fast ones
+                if (look.rim.HasValue)
+                {
+                    var rc = look.rim.Value.color;
+                    bool shiny = look.rim.Value.name == "Chrome";
+                    map["rim"] = MaterialLibrary.Lit("scd_rim_" + Hex(rc), rc, shiny ? 0.93f : 0.72f, 0.9f);
+                }
+                else map["rim"] = s.category <= 2 ? map["alu"] : map["black"];
+                map["grip"] = look.grip.HasValue
+                    ? MaterialLibrary.Lit("scd_gripc_" + Hex(look.grip.Value.color), look.grip.Value.color, look.grip.Value.name.StartsWith("Cuir") ? 0.42f : 0.3f)
+                    : map["rubber"];
                 map["reflector"] = MaterialLibrary.Emissive("scd_reflector", new Color(1f, 0.45f, 0.05f), new Color(0.35f, 0.12f, 0f));
                 // per-scooter instances: the lights are switched on and off individually
                 head = keepHead != null ? keepHead : MaterialLibrary.CreateEmissiveInstance("scd_headlight", new Color(0.92f, 0.94f, 0.97f), Color.black);

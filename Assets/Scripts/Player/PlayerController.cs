@@ -370,13 +370,20 @@ namespace ElectricRide.Player
             cc.enabled = true;
         }
 
+        /// <summary>Changes the clothes the character wears (Urban Wear).</summary>
+        public void ApplyOutfit(Outfit outfit)
+        {
+            var rider = GetComponentInChildren<RiderAnimator>(true);
+            if (rider != null) rider.ApplyOutfit(outfit);
+        }
+
         /// <summary>Creates the playable character.</summary>
         public static PlayerController Create(Vector3 position, Quaternion rotation, Outfit outfit)
         {
             var go = new GameObject("Player") { layer = GameLayers.Actors };
             go.transform.SetPositionAndRotation(position, rotation);
             go.AddComponent<CharacterController>();
-            if (!RiderAnimator.TryCreate(go.transform))
+            if (!RiderAnimator.TryCreate(go.transform, outfit))
             {
                 // procedural fallback when the motion-captured character is not in the build
                 HumanoidRig.Build(go.transform, outfit);

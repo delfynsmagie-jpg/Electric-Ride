@@ -31,10 +31,10 @@ namespace ElectricRide.UI
         Image batteryFill, xpFill;
         RectTransform speedPanel, drivingGroup, scooterCard;
         MiniMap miniMap;
-        RectTransform navPanel, toastPanel, navArrow;
+        RectTransform navPanel, toastPanel, navArrow, speechPanel;
         Image navDot;
-        Text navLabel, navInfo, toastText;
-        float toastTimer;
+        Text navLabel, navInfo, toastText, speechWho, speechText;
+        float toastTimer, speechTimer;
         Interactable nearInteractable;
         float hintTimer = 10f;
         float fpsTimer;
@@ -347,10 +347,31 @@ namespace ElectricRide.UI
             UIFactory.AddImage(toastPanel, UIFactory.Rounded, new Color(0.03f, 0.04f, 0.05f, 0.85f), false);
             toastText = UIFactory.Label(toastPanel, "", 30, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             toastPanel.gameObject.SetActive(false);
+            toastText.horizontalOverflow = HorizontalWrapMode.Wrap;
             MissionBoard.Notify += ShowToast;
+
+            // what the shop staff say when the player walks in
+            speechPanel = UIFactory.NewRect("Speech", safe, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 210f), new Vector2(1040f, 116f));
+            UIFactory.AddImage(speechPanel, UIFactory.Rounded, new Color(0.03f, 0.04f, 0.05f, 0.88f), false);
+            var who = UIFactory.NewRect("Who", speechPanel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -10f), new Vector2(980f, 34f));
+            speechWho = UIFactory.Label(who, "", 22, UIFactory.Accent, TextAnchor.MiddleLeft, FontStyle.Bold);
+            var said = UIFactory.NewRect("Text", speechPanel, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(30f, 12f), new Vector2(980f, 64f));
+            speechText = UIFactory.Label(said, "", 25, Color.white, TextAnchor.MiddleLeft, FontStyle.Normal);
+            speechText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            speechPanel.gameObject.SetActive(false);
         }
 
         void OnDestroy() => MissionBoard.Notify -= ShowToast;
+
+        /// <summary>A person speaking (shop staff): name on top, what they say below.</summary>
+        public void ShowSpeech(string who, string text)
+        {
+            if (speechPanel == null) return;
+            speechWho.text = who;
+            speechText.text = "« " + text + " »";
+            speechPanel.gameObject.SetActive(true);
+            speechTimer = 5.5f;
+        }
 
         public void ShowToast(string text)
         {
@@ -366,6 +387,11 @@ namespace ElectricRide.UI
             {
                 toastTimer -= Time.unscaledDeltaTime;
                 if (toastTimer <= 0f) toastPanel.gameObject.SetActive(false);
+            }
+            if (speechTimer > 0f)
+            {
+                speechTimer -= Time.unscaledDeltaTime;
+                if (speechTimer <= 0f) speechPanel.gameObject.SetActive(false);
             }
             var board = MissionBoard.Current;
             var mission = board != null ? board.Active : null;

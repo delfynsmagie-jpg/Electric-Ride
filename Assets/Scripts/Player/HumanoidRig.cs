@@ -8,6 +8,11 @@ namespace ElectricRide.Player
     public struct Outfit
     {
         public Color skin, hair, top, topAccent, pants, shoes, helmet;
+        /// <summary>Trousers drawn with the jeans fabric (tinted by 'pants').</summary>
+        public bool denim;
+        /// <summary>Shop mannequin: white plastic skin, no hair, no eyes.</summary>
+        public bool mannequin;
+        public bool helmetChrome;
 
         public static Outfit Default => new Outfit
         {

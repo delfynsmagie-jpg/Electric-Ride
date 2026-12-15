@@ -16,6 +16,7 @@ namespace ElectricRide.Core
         public const string LitNormalName = "Mat_LitNormal";
         public const string EmissiveName = "Mat_Emissive";
         public const string SkyName = "Mat_Sky";
+        public const string GlassName = "Mat_Glass";
 
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
@@ -26,14 +27,14 @@ namespace ElectricRide.Core
         static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
         static readonly int EmissionMap = Shader.PropertyToID("_EmissionMap");
 
-        static Material lit, litNormal, emissive;
+        static Material lit, litNormal, emissive, glass;
         static readonly Dictionary<string, Material> cache = new Dictionary<string, Material>();
         static readonly HashSet<Material> normalMapped = new HashSet<Material>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
-            lit = litNormal = emissive = null;
+            lit = litNormal = emissive = glass = null;
             cache.Clear();
             normalMapped.Clear();
         }
@@ -91,6 +92,48 @@ namespace ElectricRide.Core
             cache[key] = m;
             normalMapped.Add(m);
             return m;
+        }
+
+        /// <summary>
+        /// Transparent glass (shop windows, doors, aquariums): alpha-blended URP Lit from its
+        /// own template so the transparent variant is in the build.
+        /// </summary>
+        public static Material Glass(string key, Color color, float smoothness = 0.92f)
+        {
+            if (cache.TryGetValue(key, out var m)) return m;
+            if (glass == null)
+            {
+                glass = Resources.Load<Material>(ResourceFolder + GlassName);
+                if (glass == null)
+                {
+                    var shader = Shader.Find("Universal Render Pipeline/Lit");
+                    if (shader == null) shader = Shader.Find("Standard");
+                    glass = new Material(shader) { name = GlassName };
+                    SetupTransparent(glass);
+                }
+            }
+            m = new Material(glass) { name = key };
+            m.SetColor(BaseColor, color);
+            m.SetFloat(Smoothness, smoothness);
+            cache[key] = m;
+            return m;
+        }
+
+        /// <summary>URP Lit settings of an alpha-blended surface (used by the editor bootstrap too).</summary>
+        public static void SetupTransparent(Material m)
+        {
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            m.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetFloat("_Cull", 0f); // both sides: seen from the street and from inside
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
         }
 
         public static Material Emissive(string key, Color baseColor, Color emission, Texture2D texture = null)
