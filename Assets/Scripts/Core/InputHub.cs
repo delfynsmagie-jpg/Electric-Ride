@@ -12,6 +12,8 @@ namespace ElectricRide.Core
         public static Vector2 Move;
         /// <summary>Keyboard/test throttle; on the phone the joystick's forward axis accelerates.</summary>
         public static bool Throttle;
+        /// <summary>True when Move comes from the touch joystick: it then points where to go, relative to the camera.</summary>
+        public static bool MoveCameraRelative;
         public static bool Brake;
         public static bool Wheelie;
 
@@ -40,7 +42,7 @@ namespace ElectricRide.Core
         public static void ResetAll()
         {
             Move = Vector2.zero;
-            Throttle = Brake = Wheelie = false;
+            Throttle = Brake = Wheelie = MoveCameraRelative = false;
             lookDelta = Vector2.zero;
             interactRequests = 0;
         }

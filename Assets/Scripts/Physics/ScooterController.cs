@@ -140,9 +140,32 @@ namespace ElectricRide.Scooter
                 float f = rideMode == RideMode.Eco ? spec.ecoFraction : rideMode == RideMode.Drive ? spec.driveFraction : 1f;
                 float limit = spec.topSpeedKmh * f;
                 if (customLimitKmh > 0f) limit = Mathf.Min(limit, customLimitKmh);
-                return limit;
+                // a damaged scooter (bent fork, worn tyres) is held back
+                return limit * Mathf.Lerp(0.6f, 1f, Mathf.InverseLerp(0.15f, 0.75f, Condition));
             }
         }
+
+        // ------------------------------------------------------------------ wear and damage
+
+        /// <summary>1 = new, 0 = wrecked. Falls lower it; the repair shop restores it.</summary>
+        public float Condition { get; private set; } = 1f;
+        public event Action<float> ConditionChanged;
+
+        public void SetCondition(float c)
+        {
+            float v = Mathf.Clamp01(c);
+            if (Mathf.Approximately(v, Condition)) return;
+            Condition = v;
+            ConditionChanged?.Invoke(v);
+        }
+
+        /// <summary>Damage from an impact (m/s): about 25 % for a 40 km/h hit.</summary>
+        public static float DamageFor(float impactSpeed) => Mathf.Clamp((impactSpeed - 4f) * 0.035f, 0.04f, 0.45f);
+
+        public void ApplyDamage(float impactSpeed) => SetCondition(Condition - DamageFor(impactSpeed));
+
+        /// <summary>Brakes lose bite as the scooter gets damaged.</summary>
+        public float BrakeEfficiency => Mathf.Lerp(0.65f, 1f, Mathf.InverseLerp(0.15f, 0.75f, Condition));
 
         public event Action<bool> PowerChanged;
 
@@ -237,8 +260,8 @@ namespace ElectricRide.Scooter
 
         /// <summary>Raised when the rider is thrown off (impact speed in m/s).</summary>
         public event Action<float> Crashed;
-        [Tooltip("Head-on impact speed (m/s) that throws the rider off (wheels alone need 1.6x more).")]
-        public float crashImpactSpeed = 6f;
+        [Tooltip("Head-on impact speed (m/s) that throws the rider off (6.5 m/s = 23 km/h).")]
+        public float crashImpactSpeed = 6.5f;
         float crashCooldown;
 
         void OnCollisionEnter(Collision c)
@@ -248,9 +271,7 @@ namespace ElectricRide.Scooter
             Vector3 n = contact.normal;
             if (Mathf.Abs(n.y) > 0.6f) return;                         // ground or ramps, not obstacles
             float impact = Mathf.Abs(Vector3.Dot(c.relativeVelocity, n));
-            // the wheel guards touch kerbs: only a much harder hit throws the rider off there
-            float limit = contact.thisCollider is SphereCollider ? crashImpactSpeed * 1.6f : crashImpactSpeed;
-            if (impact > limit) Crash(impact);
+            if (impact > crashImpactSpeed) Crash(impact);
         }
 
         /// <summary>Throws the rider off: the player controller listens and plays the fall.</summary>
@@ -382,7 +403,7 @@ namespace ElectricRide.Scooter
             if (powered && input.reverse && throttle < 0.05f && ForwardSpeed < 0.4f)
                 drive = -Mathf.Clamp01((1.2f + ForwardSpeed) / 0.4f) * 70f;
 
-            float brake = HasRider ? Mathf.Clamp01(input.brake) * spec.brakeForceN : 0f;
+            float brake = HasRider ? Mathf.Clamp01(input.brake) * spec.brakeForceN * BrakeEfficiency : 0f;
             // gentle motor braking when coasting
             if (powered && throttle < 0.02f && brake <= 0f && ForwardSpeed > 1f)
                 brake = spec.brakeForceN * 0.04f * (1f + spec.regenStrength * regenSetting);
@@ -458,22 +479,73 @@ namespace ElectricRide.Scooter
             LateralAcceleration = Mathf.Lerp(LateralAcceleration, vFwd * yawRate, 0.25f);
         }
 
+        // The wheel is probed like a disc: rays fall from points spread around the lower half
+        // of the tyre (in the wheel plane). The lowest centre height that keeps the whole
+        // circle above every hit is where the wheel rests, so a kerb edge is met by the front
+        // of the tyre and the wheel rolls up it smoothly instead of hitting it.
+        static readonly float[] ProbeAngles = { -62f, -40f, -20f, 0f, 20f, 40f, 62f };
+        static float[] probeSin, probeCos;
+        [Tooltip("Highest step (m) the wheels roll onto; anything taller is a wall.")]
+        public float maxStep = 0.17f;
+
         void Suspension(WheelState w, float k, float c, float dt)
         {
             Transform t = transform;
             Vector3 up = t.up;
+            Vector3 fwd = t.forward;
             Vector3 anchor = t.TransformPoint(w.localAnchor);
-            float rayLength = w.restLength + w.radius;
+            if (probeSin == null)
+            {
+                probeSin = new float[ProbeAngles.Length];
+                probeCos = new float[ProbeAngles.Length];
+                for (int i = 0; i < ProbeAngles.Length; i++)
+                {
+                    probeSin[i] = Mathf.Sin(ProbeAngles[i] * Mathf.Deg2Rad);
+                    probeCos[i] = Mathf.Cos(ProbeAngles[i] * Mathf.Deg2Rad);
+                }
+            }
+            float r = w.radius;
+            const float lift = 0.25f;
+            float castLength = lift + w.restLength + r + 0.05f;
+            // s = how far the wheel centre hangs below the anchor (restLength when fully extended)
+            float centreS = float.MaxValue, best = float.MaxValue;
+            RaycastHit bestHit = default;
+            bool any = false;
+            float[] sValues = probeS;
+            for (int i = 0; i < ProbeAngles.Length; i++)
+            {
+                sValues[i] = float.MaxValue;
+                Vector3 origin = anchor + fwd * (r * probeSin[i]) + up * lift;
+                if (!UnityEngine.Physics.Raycast(origin, -up, out var hit, castLength, GameLayers.WorldMask, QueryTriggerInteraction.Ignore))
+                    continue;
+                probeHits[i] = hit;
+                float sValue = hit.distance - lift - r * probeCos[i];
+                sValues[i] = sValue;
+                if (i == ProbeAngles.Length / 2) centreS = sValue;
+            }
+            float reference = centreS < float.MaxValue ? centreS : w.restLength - w.compression;
+            for (int i = 0; i < ProbeAngles.Length; i++)
+            {
+                float sValue = sValues[i];
+                if (sValue == float.MaxValue) continue;
+                // much higher than the ground under the axle: a wall, not a kerb
+                if (sValue < reference - maxStep) continue;
+                if (sValue < best)
+                {
+                    best = sValue;
+                    any = true;
+                    bestHit = probeHits[i];
+                }
+            }
             float previous = w.compression;
-            if (UnityEngine.Physics.Raycast(anchor, -up, out var hit, rayLength + 0.02f, GameLayers.WorldMask, QueryTriggerInteraction.Ignore)
-                && hit.distance <= rayLength)
+            if (any && best <= w.restLength)
             {
                 w.grounded = true;
-                w.contactPoint = hit.point;
-                w.contactNormal = hit.normal;
-                float raw = rayLength - hit.distance;
+                w.contactPoint = bestHit.point;
+                w.contactNormal = bestHit.normal.y > 0.5f ? bestHit.normal : up;
+                float raw = w.restLength - best;
                 float over = Mathf.Max(0f, raw - w.restLength);
-                w.compression = Mathf.Min(raw, w.restLength);
+                w.compression = Mathf.Clamp(raw, 0f, w.restLength);
                 float rate = (w.compression - previous) / dt;
                 float force = k * w.compression + c * rate;
                 // bump stop: stiffer spring plus cancelling the closing speed
@@ -494,6 +566,9 @@ namespace ElectricRide.Scooter
                 w.compression = Mathf.MoveTowards(w.compression, 0f, dt * 0.5f);
             }
         }
+
+        readonly float[] probeS = new float[ProbeAngles.Length];
+        readonly RaycastHit[] probeHits = new RaycastHit[ProbeAngles.Length];
 
         /// <summary>Longitudinal tyre force (drive, brakes, rolling resistance) and wheel spin.</summary>
         void Tyre(WheelState w, float driveForce, float brakeForce, float dt)

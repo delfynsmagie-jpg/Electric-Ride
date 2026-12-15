@@ -1,5 +1,6 @@
 using System;
 using ElectricRide.Core;
+using ElectricRide.Missions;
 using ElectricRide.Player;
 using ElectricRide.Scooter;
 using UnityEngine;
@@ -51,7 +52,6 @@ namespace ElectricRide.UI
             hud.ProfileRequested += m.OpenProfile;
             hud.SettingsRequested += m.OpenSettings;
             hud.PhoneRequested += m.OpenPhone;
-            hud.GarageRequested += m.OpenGarage;
             return m;
         }
 
@@ -215,8 +215,8 @@ namespace ElectricRide.UI
         public void OpenSettings()
         {
             var s = GameSettings.Ensure();
-            var c = Open("PARAMÈTRES", new Vector2(1400f, 900f));
-            float y = -40f, step = 88f;
+            var c = Open("PARAMÈTRES", new Vector2(1400f, 960f));
+            float y = -40f, step = 80f;
             const float ControlX = 560f, ControlW = 600f;
 
             Widgets.RowLabel(c, "Graphismes", y);
@@ -240,6 +240,7 @@ namespace ElectricRide.UI
                 s.Save();
             });
             y -= step;
+            SliderRow(c, "Secousses de la caméra", ref y, step, ControlX, ControlW, s.cameraShake, v => { s.cameraShake = v; s.Save(); });
             Widgets.RowLabel(c, "Afficher les FPS", y);
             new Widgets.Segmented(c, new[] { "Non", "Oui" }, s.showFps ? 1 : 0, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(ControlX, y),
                 300f, 64f, i => { s.showFps = i == 1; s.Save(); });
@@ -247,7 +248,7 @@ namespace ElectricRide.UI
             Widgets.RowLabel(c, "Vibrations", y);
             new Widgets.Segmented(c, new[] { "Non", "Oui" }, s.vibration ? 1 : 0, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(ControlX, y),
                 300f, 64f, i => { s.vibration = i == 1; s.Save(); });
-            var ver = UIFactory.NewRect("Version", c, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-44f, 26f), new Vector2(600f, 36f));
+            var ver = UIFactory.NewRect("Version", c, new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-130f, 52f), new Vector2(600f, 36f));
             UIFactory.Label(ver, "Electric Ride v" + Application.version + " · " + SystemInfo.deviceModel, 20, UIFactory.TextDim, TextAnchor.MiddleRight, FontStyle.Normal);
         }
 
@@ -292,7 +293,7 @@ namespace ElectricRide.UI
                 var dot = UIFactory.NewRect("Dot", chip, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(14f, 50f));
                 UIFactory.AddImage(dot, UIFactory.RoundedSmall, ScooterLook.For(s).accent, false);
                 var lbl = UIFactory.NewRect("Name", chip, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(44f, 0f), new Vector2(360f, 76f));
-                string tag = id == profile.currentScooter ? "  <color=#3ddc85>● en service</color>" : "";
+                string tag = id == profile.currentScooter ? "  <color=#3ddc85>• en service</color>" : "";
                 UIFactory.Label(lbl, s.displayName + tag + "\n<size=18>Catégorie " + s.category + " · " + Mathf.RoundToInt(s.topSpeedKmh) + " km/h</size>",
                     26, Color.white, TextAnchor.MiddleLeft).supportRichText = true;
                 var btn = chip.gameObject.AddComponent<HoldButton>();
@@ -413,13 +414,161 @@ namespace ElectricRide.UI
             b.Pressed += () => set(!on);
         }
 
+        // ------------------------------------------------------------------ missions (depot desk)
+
+        public void OpenMissions()
+        {
+            var board = MissionBoard.Current;
+            var c = Open("MISSIONS", new Vector2(1500f, 900f));
+            var sub = UIFactory.NewRect("Sub", c, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(44f, -14f), new Vector2(1300f, 36f));
+            UIFactory.Label(sub, "Dépôt Livraisons · choisis une course, le GPS te guide à chaque étape", 22, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Italic);
+            if (board == null)
+            {
+                Widgets.RowLabel(c, "Aucune mission disponible pour le moment.", -120f);
+                return;
+            }
+            if (board.Active != null)
+            {
+                var m = board.Active;
+                var card = UIFactory.NewRect("Active", c, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -70f), new Vector2(1400f, 260f));
+                UIFactory.AddImage(card, UIFactory.Rounded, UIFactory.CardLight, false);
+                var t = UIFactory.NewRect("T", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(1300f, 50f));
+                UIFactory.Label(t, "EN COURS · " + m.title, 34, Color.white, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic);
+                var st = UIFactory.NewRect("S", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -92f), new Vector2(1300f, 40f));
+                UIFactory.Label(st, m.StepText + " · " + PlayerProfile.FormatMoney(m.reward), 24, UIFactory.TextDim, TextAnchor.MiddleCenter, FontStyle.Normal);
+                Widgets.Button(card, "ABANDONNER", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(340f, 70f),
+                    new Color(0.6f, 0.14f, 0.14f, 1f), () => { board.Abandon(); OpenMissions(); }, 24);
+                return;
+            }
+            if (board.Offers.Count == 0) board.Refill();
+            int n = board.Offers.Count;
+            float w = 330f, gap = 20f;
+            float x0 = -(n * w + (n - 1) * gap) * 0.5f + w * 0.5f;
+            for (int i = 0; i < n; i++)
+            {
+                var m = board.Offers[i];
+                var card = UIFactory.NewRect("Offer" + i, c, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(x0 + i * (w + gap), -70f), new Vector2(w, 640f));
+                UIFactory.AddImage(card, UIFactory.Rounded, UIFactory.CardLight, false);
+                Color kc = KindColor(m.kind);
+                var band = UIFactory.NewRect("Band", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(w - 36f, 54f));
+                UIFactory.AddImage(band, UIFactory.RoundedSmall, kc, false);
+                UIFactory.Label(band, KindName(m.kind), 22, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+                CenterLine(card, m.title, -112f, 28, Color.white, FontStyle.Bold, 70f);
+                CenterLine(card, "Départ : " + m.from, -190f, 21, UIFactory.TextDim, FontStyle.Normal, 34f);
+                CenterLine(card, m.Deliveries == 1 ? "Arrivée : " + m.stops[m.stops.Count - 1].name : m.Deliveries + " adresses à livrer", -228f, 21, UIFactory.TextDim, FontStyle.Normal, 60f);
+                CenterLine(card, (m.distance / 1000f).ToString("0.0") + " km", -300f, 26, Color.white, FontStyle.Bold, 40f);
+                CenterLine(card, m.timeLimit > 0f ? "Chrono : " + PhoneApp.FormatTime(m.timeLimit) : "Sans chrono", -344f, 22, m.timeLimit > 0f ? new Color(1f, 0.72f, 0.25f) : UIFactory.TextDim, FontStyle.Bold, 34f);
+                CenterLine(card, PlayerProfile.FormatMoney(m.reward), -420f, 46, new Color(1f, 0.82f, 0.25f), FontStyle.BoldAndItalic, 60f);
+                CenterLine(card, "+" + m.xp + " XP", -472f, 22, UIFactory.Accent, FontStyle.Bold, 30f);
+                var mission = m;
+                Widgets.Button(card, "ACCEPTER", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(w - 60f, 76f), kc, () =>
+                {
+                    board.Accept(mission);
+                    Close();
+                }, 26);
+            }
+        }
+
+        static void CenterLine(RectTransform card, string text, float y, int size, Color color, FontStyle style, float height)
+        {
+            var rt = UIFactory.NewRect("Line", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(card.sizeDelta.x - 30f, height));
+            var t = UIFactory.Label(rt, text, size, color, TextAnchor.MiddleCenter, style);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+        }
+
+        public static Color KindColor(Mission.Kind k)
+        {
+            switch (k)
+            {
+                case Mission.Kind.Food: return new Color(0.85f, 0.4f, 0.12f, 1f);
+                case Mission.Kind.Express: return new Color(0.78f, 0.15f, 0.25f, 1f);
+                case Mission.Kind.Multi: return new Color(0.45f, 0.25f, 0.85f, 1f);
+                default: return new Color(0.12f, 0.5f, 0.85f, 1f);
+            }
+        }
+
+        public static string KindName(Mission.Kind k)
+        {
+            switch (k)
+            {
+                case Mission.Kind.Food: return "REPAS";
+                case Mission.Kind.Express: return "EXPRESS";
+                case Mission.Kind.Multi: return "TOURNÉE";
+                default: return "COLIS";
+            }
+        }
+
+        // ------------------------------------------------------------------ repair (atelier counter)
+
+        public void OpenRepair()
+        {
+            var profile = PlayerProfile.Ensure();
+            var c = Open("L'ATELIER · RÉPARATIONS", new Vector2(1400f, 860f));
+            var sub = UIFactory.NewRect("Sub", c, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(44f, -14f), new Vector2(1300f, 36f));
+            UIFactory.Label(sub, "Après une chute, la trottinette perd en vitesse et en freinage : on la remet à neuf ici.", 22, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Italic);
+            float y = -90f;
+            foreach (var id in profile.ownedScooters)
+            {
+                var spec = ScooterCatalog.Get(id);
+                if (spec == null) continue;
+                float cond = profile.GetCondition(id);
+                int cost = PlayerProfile.RepairCost(spec, cond);
+                var row = UIFactory.NewRect("R_" + id, c, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(1300f, 104f));
+                UIFactory.AddImage(row, UIFactory.RoundedSmall, UIFactory.CardLight, false);
+                var dot = UIFactory.NewRect("Dot", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(14f, 70f));
+                UIFactory.AddImage(dot, UIFactory.RoundedSmall, ScooterLook.For(spec).accent, false);
+                var name = UIFactory.NewRect("Name", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(50f, 0f), new Vector2(520f, 90f));
+                UIFactory.Label(name, spec.displayName + "\n<size=19>Catégorie " + spec.category + (id == profile.currentScooter ? " · en service" : "") + "</size>",
+                    28, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold).supportRichText = true;
+                int pct = Mathf.RoundToInt(cond * 100f);
+                Color pc = pct >= 80 ? UIFactory.Accent : pct >= 50 ? new Color(1f, 0.72f, 0.25f) : new Color(1f, 0.4f, 0.35f);
+                var barBg = UIFactory.NewRect("Bar", row, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(60f, 0f), new Vector2(260f, 16f));
+                UIFactory.AddImage(barBg, UIFactory.RoundedSmall, new Color(1f, 1f, 1f, 0.12f), false);
+                var fill = UIFactory.NewRect("Fill", barBg, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(260f * cond, 16f));
+                UIFactory.AddImage(fill, UIFactory.RoundedSmall, pc, false);
+                var pr = UIFactory.NewRect("Pct", row, new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), new Vector2(205f, 0f), new Vector2(110f, 40f));
+                UIFactory.Label(pr, pct + " %", 26, pc, TextAnchor.MiddleLeft, FontStyle.Bold);
+                if (cost <= 0)
+                {
+                    var ok = UIFactory.NewRect("Ok", row, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-30f, 0f), new Vector2(300f, 40f));
+                    UIFactory.Label(ok, "Comme neuve", 24, UIFactory.TextDim, TextAnchor.MiddleRight, FontStyle.Italic);
+                }
+                else
+                {
+                    string scooterId = id;
+                    bool afford = profile.money >= cost;
+                    Widgets.Button(row, "RÉPARER · " + PlayerProfile.FormatMoney(cost), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-20f, 0f),
+                        new Vector2(330f, 70f), afford ? new Color(0.75f, 0.38f, 0.1f, 1f) : new Color(0.3f, 0.3f, 0.32f, 1f), () =>
+                        {
+                            if (!profile.TrySpend(cost)) return;
+                            profile.SetCondition(scooterId, 1f);
+                            profile.Save();
+                            foreach (var sc in UnityEngine.Object.FindObjectsByType<ScooterController>(FindObjectsSortMode.None))
+                                if (sc.spec != null && sc.spec.id == scooterId) sc.SetCondition(1f);
+                            OpenRepair();
+                        }, 22);
+                }
+                y -= 120f;
+            }
+        }
+
         // ------------------------------------------------------------------ phone
 
-        public void OpenPhone()
+        public void OpenPhone() => OpenPhone(null);
+
+        public void OpenPhone(string app)
         {
             var scooter = myScooter != null ? myScooter() : null;
-            var c = Open("TÉLÉPHONE", new Vector2(600f, 1000f), true);
-            PhoneApp.Build(c, scooter, Close);
+            var c = Open("TÉLÉPHONE", new Vector2(PhoneApp.Width, PhoneApp.Height), true);
+            PhoneApp.Build(c, new PhoneApp.Context
+            {
+                scooter = scooter,
+                player = player,
+                close = Close,
+                openProfile = OpenProfile,
+                openSettings = OpenSettings,
+                startApp = app
+            });
         }
     }
 }

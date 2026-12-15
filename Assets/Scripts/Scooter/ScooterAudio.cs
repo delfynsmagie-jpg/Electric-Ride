@@ -4,24 +4,41 @@ using UnityEngine;
 
 namespace ElectricRide.Scooter
 {
-    /// <summary>Electric whine that follows the motor load, tyre roll, brake squeal, power chime.</summary>
+    /// <summary>
+    /// Electric whine that follows the motor load, tyre roll, wind that grows with speed,
+    /// brake squeal, thuds on kerbs and landings, the crash, power chime.
+    /// </summary>
     public sealed class ScooterAudio : MonoBehaviour
     {
         public ScooterController controller;
-        AudioSource motor, roll, squeal, oneShot;
+        AudioSource motor, roll, squeal, wind, oneShot;
+        float prevFrontComp, prevRearComp, airTime, thumpCooldown;
 
         void Start()
         {
             motor = CreateSource(ProceduralAudio.Motor(), true);
             roll = CreateSource(ProceduralAudio.Roll(), true);
             squeal = CreateSource(ProceduralAudio.Squeal(), true);
+            wind = CreateSource(ProceduralAudio.Wind(), true);
             oneShot = CreateSource(null, false);
-            if (controller != null) controller.PowerChanged += OnPower;
+            if (controller != null)
+            {
+                controller.PowerChanged += OnPower;
+                controller.Crashed += OnCrash;
+            }
         }
 
         void OnDestroy()
         {
-            if (controller != null) controller.PowerChanged -= OnPower;
+            if (controller == null) return;
+            controller.PowerChanged -= OnPower;
+            controller.Crashed -= OnCrash;
+        }
+
+        void OnCrash(float impact)
+        {
+            if (oneShot == null) return;
+            oneShot.PlayOneShot(ProceduralAudio.Crash(), Mathf.Clamp01(0.55f + impact * 0.04f) * GameSettings.Ensure().engineVolume);
         }
 
         AudioSource CreateSource(AudioClip clip, bool loop)
@@ -62,6 +79,32 @@ namespace ElectricRide.Scooter
             float rollVol = grounded ? Mathf.Clamp01(controller.SpeedKmh / 30f) * 0.35f : 0f;
             roll.volume = Mathf.MoveTowards(roll.volume, rollVol * gain, dt * 2f);
             roll.pitch = 0.7f + speedRatio * 0.6f;
+
+            // wind: quadratic with speed like real air flow, mostly heard above 15 km/h
+            float v = controller.SpeedKmh;
+            float windVol = Mathf.Clamp01((v - 8f) / 50f);
+            wind.volume = Mathf.MoveTowards(wind.volume, windVol * windVol * 0.45f * gain, dt * 1.2f);
+            wind.pitch = 0.85f + Mathf.Clamp01(v / 60f) * 0.45f;
+
+            // thuds: a fast compression of a wheel (kerb edge, pothole) or a landing after a jump
+            thumpCooldown -= dt;
+            float fRate = dt > 0f ? (controller.Front.compression - prevFrontComp) / dt : 0f;
+            float rRate = dt > 0f ? (controller.Rear.compression - prevRearComp) / dt : 0f;
+            prevFrontComp = controller.Front.compression;
+            prevRearComp = controller.Rear.compression;
+            float hit = Mathf.Max(fRate, rRate);
+            if (!grounded) airTime += dt;
+            else
+            {
+                if (airTime > 0.25f) hit = Mathf.Max(hit, 0.6f + airTime * 2f);
+                airTime = 0f;
+            }
+            if (hit > 0.55f && thumpCooldown <= 0f)
+            {
+                oneShot.pitch = 0.9f + Random.value * 0.2f;
+                oneShot.PlayOneShot(ProceduralAudio.Thump(), Mathf.Clamp01(hit * 0.35f) * gain);
+                thumpCooldown = 0.12f;
+            }
 
             bool hardBrake = controller.IsBraking && controller.input.brake > 0.6f && controller.SpeedKmh > 8f;
             squeal.volume = Mathf.MoveTowards(squeal.volume, hardBrake ? 0.18f * gain : 0f, dt * 3f);

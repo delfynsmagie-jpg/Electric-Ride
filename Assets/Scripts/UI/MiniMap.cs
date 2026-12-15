@@ -13,7 +13,7 @@ namespace ElectricRide.UI
     {
         public PlayerController player;
         public float metersAcross = 140f;
-        RectTransform content, north, frame;
+        RectTransform content, north, frame, gps;
         RawImage image;
         float size;
         bool landmarksPlaced;
@@ -48,6 +48,12 @@ namespace ElectricRide.UI
             m.north = UIFactory.NewRect("North", rt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(34f, 34f));
             UIFactory.AddImage(m.north, UIFactory.Circle, new Color(0.9f, 0.25f, 0.3f), false);
             UIFactory.Label(m.north, "N", 20, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            // GPS destination: on the map, or pinned to the rim when it is further away
+            m.gps = UIFactory.NewRect("Gps", rt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(30f, 30f));
+            UIFactory.AddImage(m.gps, UIFactory.Circle, Color.white, false);
+            var gpsIn = UIFactory.NewRect("In", m.gps, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(20f, 20f));
+            UIFactory.AddImage(gpsIn, UIFactory.Circle, new Color(0.2f, 0.75f, 1f), false);
+            m.gps.gameObject.SetActive(false);
             rt.gameObject.SetActive(false);
             return m;
         }
@@ -70,6 +76,18 @@ namespace ElectricRide.UI
             content.localRotation = rot;
             content.anchoredPosition = rot * new Vector2((0.5f - uv.x) * s, (0.5f - uv.y) * s);
             north.anchoredPosition = rot * new Vector2(0f, size * 0.5f + 2f);
+            bool gpsOn = Core.Waypoint.Active;
+            if (gps.gameObject.activeSelf != gpsOn) gps.gameObject.SetActive(gpsOn);
+            if (gpsOn)
+            {
+                Vector2 wuv = map.WorldToUV(Core.Waypoint.Position);
+                Vector2 p = rot * new Vector2((wuv.x - uv.x) * s, (wuv.y - uv.y) * s);
+                float rim = size * 0.5f - 14f;
+                if (p.magnitude > rim) p = p.normalized * rim;
+                gps.anchoredPosition = p;
+                var img = gps.GetChild(0).GetComponent<Image>();
+                if (img != null) img.color = Core.Waypoint.Color;
+            }
         }
 
         void PlaceLandmarks(CityMap map)
@@ -85,20 +103,7 @@ namespace ElectricRide.UI
             }
         }
 
-        static Color ColorFor(string id)
-        {
-            switch (id)
-            {
-                case "showroom": return new Color(0.24f, 0.86f, 0.52f);
-                case "atelier": return new Color(1f, 0.54f, 0.12f);
-                case "clothes": return new Color(1f, 0.31f, 0.55f);
-                case "pets": return new Color(0.62f, 0.45f, 1f);
-                case "cafe": return new Color(0.85f, 0.6f, 0.35f);
-                case "recharge": return new Color(0.2f, 0.75f, 1f);
-                case "depot": return new Color(1f, 0.82f, 0.25f);
-                default: return new Color(1f, 1f, 1f, 0.7f);
-            }
-        }
+        static Color ColorFor(string id) => Places.ColorOf(id);
 
         sealed class KeepUpright : MonoBehaviour
         {

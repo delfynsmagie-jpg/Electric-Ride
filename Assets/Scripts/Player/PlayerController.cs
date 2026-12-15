@@ -154,7 +154,10 @@ namespace ElectricRide.Player
         {
             var s = CurrentScooter;
             if (s == null) { ForceOnFoot(); return; }
-            s.input = RidingInput(InputHub.Move, InputHub.Throttle, InputHub.Brake, InputHub.Wheelie, s.ForwardSpeed);
+            if (InputHub.MoveCameraRelative && cameraTransform != null)
+                s.input = SteerTowards(InputHub.Move, cameraTransform.eulerAngles.y, s.transform.eulerAngles.y, s.ForwardSpeed, InputHub.Brake, InputHub.Wheelie);
+            else
+                s.input = RidingInput(InputHub.Move, InputHub.Throttle, InputHub.Brake, InputHub.Wheelie, s.ForwardSpeed);
             RecordRide(s);
             if (InputHub.ConsumeInteract()) BeginDismount();
         }
@@ -178,6 +181,34 @@ namespace ElectricRide.Player
                 reverse = pull > 0.4f && forwardSpeed < 0.8f && !throttleKey,
                 wheelie = wheelie
             };
+        }
+
+        /// <summary>
+        /// Touch joystick: push it towards where you want to go (relative to the camera). The
+        /// scooter turns towards that direction, the push strength is the throttle, pointing
+        /// behind brakes and then reverses slowly. Holding it sideways keeps turning.
+        /// </summary>
+        public static ScooterInput SteerTowards(Vector2 stick, float cameraYaw, float scooterYaw, float forwardSpeed, bool brakeButton, bool wheelie)
+        {
+            var input = new ScooterInput { wheelie = wheelie, brake = brakeButton ? 1f : 0f };
+            float mag = Mathf.Clamp01(stick.magnitude);
+            if (mag < 0.18f) return input;                             // dead zone: coast
+            float stickAngle = Mathf.Atan2(stick.x, stick.y) * Mathf.Rad2Deg;
+            // nearly straight up = keep going where the scooter points (no weaving while the camera catches up)
+            float desired = Mathf.Abs(stickAngle) < 12f ? scooterYaw : cameraYaw + stickAngle;
+            float error = Mathf.DeltaAngle(scooterYaw, desired);       // positive = turn right
+            float absErr = Mathf.Abs(error);
+            if (absErr > 125f)
+            {
+                // pointing behind: brake, then roll back slowly once stopped
+                if (forwardSpeed > 0.8f) input.brake = Mathf.Max(input.brake, Mathf.Clamp01((mag - 0.2f) / 0.5f));
+                else if (!brakeButton) input.reverse = true;
+                return input;
+            }
+            input.steer = Mathf.Clamp(error / 40f, -1f, 1f);
+            float ease = Mathf.Lerp(1f, 0.4f, Mathf.InverseLerp(50f, 115f, absErr));   // ease off in a U-turn
+            input.throttle = brakeButton ? 0f : Mathf.Clamp01((mag - 0.18f) / 0.55f) * ease;
+            return input;
         }
 
         float lastTrip = -1f, saveTimer;
@@ -259,6 +290,11 @@ namespace ElectricRide.Player
             if (s == null || State != PlayerState.Riding) return;
             s.Crashed -= OnScooterCrash;
             crashedScooter = s;
+            // the fall damages the scooter; it stays damaged until it is repaired at the workshop
+            s.ApplyDamage(impact);
+            var profile = PlayerProfile.Ensure();
+            profile.SetCondition(s.spec.id, s.Condition);
+            profile.Save();
             Vector3 v = s.Body != null ? s.Body.linearVelocity : Vector3.zero;
             s.SetRider(false);
             transform.SetParent(null, true);

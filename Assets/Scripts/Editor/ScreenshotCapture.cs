@@ -186,8 +186,14 @@ namespace ElectricRide.EditorTools
             RenderUI(cam, dir, "18_ecran_chargement", loading.GetComponent<Canvas>(), loading.SnapProgress);
             UnityEngine.Object.DestroyImmediate(loading.gameObject);
 
-            // HUD while riding
+            // HUD while riding, with a delivery job on the GPS
             var hud = ElectricRide.UI.GameHUD.Create(player, "0.2");
+            var board = ElectricRide.Missions.MissionBoard.Create(city, player, 7);
+            var menus = ElectricRide.UI.MenuManager.Create(hud, player, () => scooter);
+            menus.OpenMissions();
+            RenderUI(cam, dir, "27_missions", menus.GetComponent<Canvas>(), null);
+            menus.Close();
+            board.Accept(board.Offers.Count > 1 ? board.Offers[1] : board.Offers[0]);
             player.GetType().GetProperty("State").GetSetMethod(true)?.Invoke(player, new object[] { PlayerState.Riding });
             player.GetType().GetProperty("CurrentScooter").GetSetMethod(true)?.Invoke(player, new object[] { scooter });
             hud.SendMessage("Update", SendMessageOptions.DontRequireReceiver);
@@ -196,17 +202,32 @@ namespace ElectricRide.EditorTools
             cam.transform.SetPositionAndRotation(scooter.transform.position + new Vector3(0f, 2.2f, -4.4f) , Quaternion.LookRotation(new Vector3(0f, -0.15f, 1f)));
             RenderUI(cam, dir, "19_hud", hud.GetComponent<Canvas>(), null);
 
-            var menus = ElectricRide.UI.MenuManager.Create(hud, player, () => scooter);
             menus.OpenProfile();
             RenderUI(cam, dir, "20_profil", menus.GetComponent<Canvas>(), null);
             menus.OpenSettings();
             RenderUI(cam, dir, "21_parametres", menus.GetComponent<Canvas>(), null);
             menus.OpenPhone();
             RenderUI(cam, dir, "22_telephone", menus.GetComponent<Canvas>(), null);
+            scooter.SetCondition(0.72f);
+            menus.OpenPhone("scooter");
+            RenderUI(cam, dir, "22b_appli_trottinette", menus.GetComponent<Canvas>(), null);
+            menus.OpenPhone("map");
+            RenderUI(cam, dir, "22c_appli_carte", menus.GetComponent<Canvas>(), null);
+            menus.OpenPhone("shops");
+            RenderUI(cam, dir, "22d_appli_boutiques", menus.GetComponent<Canvas>(), null);
+            menus.OpenPhone("missions");
+            RenderUI(cam, dir, "22e_appli_missions", menus.GetComponent<Canvas>(), null);
+            profile.SetCondition(scooter.spec.id, 0.72f);
+            menus.OpenRepair();
+            RenderUI(cam, dir, "28_atelier_reparations", menus.GetComponent<Canvas>(), null);
+            scooter.SetCondition(1f);
+            profile.SetCondition(scooter.spec.id, 1f);
             if (!profile.ownedScooters.Contains("storm_gt")) profile.ownedScooters.Add("storm_gt");
             menus.OpenGarage();
             RenderUI(cam, dir, "26_garage", menus.GetComponent<Canvas>(), null);
             menus.Close();
+            board.Abandon();
+            UnityEngine.Object.DestroyImmediate(board.gameObject);
             Time.timeScale = 1f;
             AudioListener.pause = false;
         }

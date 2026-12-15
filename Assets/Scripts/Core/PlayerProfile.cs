@@ -12,6 +12,13 @@ namespace ElectricRide.Core
     /// server and this local copy will only be a cache.
     /// </summary>
     [Serializable]
+    public struct ScooterWear
+    {
+        public string id;
+        public float condition;
+    }
+
+    [Serializable]
     public sealed class PlayerProfile
     {
         const string PrefKey = "er_profile_v1";
@@ -30,6 +37,7 @@ namespace ElectricRide.Core
         public string currentScooter = "volt_s1";
         public List<ScooterTuning> tunings = new List<ScooterTuning>();
         public List<ScooterCustomization> customizations = new List<ScooterCustomization>();
+        public List<ScooterWear> wear = new List<ScooterWear>();
         public long createdUnix;
 
         public static PlayerProfile Current { get; private set; }
@@ -62,6 +70,7 @@ namespace ElectricRide.Core
             if (ownedScooters == null) ownedScooters = new List<string>();
             if (tunings == null) tunings = new List<ScooterTuning>();
             if (customizations == null) customizations = new List<ScooterCustomization>();
+            if (wear == null) wear = new List<ScooterWear>();
             if (!ownedScooters.Contains("volt_s1")) ownedScooters.Insert(0, "volt_s1");
             if (string.IsNullOrEmpty(currentScooter) || !ownedScooters.Contains(currentScooter)) currentScooter = "volt_s1";
             level = Mathf.Max(1, LevelForXp(xp));
@@ -100,6 +109,27 @@ namespace ElectricRide.Core
             for (int i = 0; i < customizations.Count; i++)
                 if (customizations[i].id == c.id) { customizations[i] = c; return; }
             customizations.Add(c);
+        }
+
+        /// <summary>State of a scooter, 1 = new (saved so damage stays until it is repaired).</summary>
+        public float GetCondition(string id)
+        {
+            foreach (var w in wear) if (w.id == id) return Mathf.Clamp01(w.condition);
+            return 1f;
+        }
+
+        public void SetCondition(string id, float condition)
+        {
+            for (int i = 0; i < wear.Count; i++)
+                if (wear[i].id == id) { wear[i] = new ScooterWear { id = id, condition = Mathf.Clamp01(condition) }; return; }
+            wear.Add(new ScooterWear { id = id, condition = Mathf.Clamp01(condition) });
+        }
+
+        /// <summary>Price of putting a scooter back to new at the repair shop.</summary>
+        public static int RepairCost(ScooterSpec spec, float condition)
+        {
+            if (spec == null || condition >= 0.999f) return 0;
+            return Mathf.Max(20, Mathf.RoundToInt((1f - condition) * (90f + spec.price * 0.04f) / 5f) * 5);
         }
 
         /// <summary>Pays for a garage item; false when the player cannot afford it.</summary>

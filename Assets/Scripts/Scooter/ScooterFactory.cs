@@ -36,11 +36,13 @@ namespace ElectricRide.Scooter
 
             float r = spec.wheelRadius;
             float wb = spec.wheelbase;
-            // deck (kept above curb height so the scooter can hop small kerbs)
+            // deck: only its top plate collides, kept above kerb height so the wheels can roll
+            // onto pavements (the wheels are probed like discs by the controller)
             var deck = root.AddComponent<BoxCollider>();
-            float deckBottom = Mathf.Max(0.07f, spec.deckHeight - spec.deckThickness);
-            deck.center = new Vector3(0f, (spec.deckHeight + deckBottom) * 0.5f, 0f);
-            deck.size = new Vector3(spec.deckWidth, spec.deckHeight - deckBottom, spec.deckLength + 0.05f);
+            float deckBottom = Mathf.Max(spec.deckHeight - 0.03f, 0.1f);
+            float deckTop = Mathf.Max(spec.deckHeight, deckBottom + 0.02f);
+            deck.center = new Vector3(0f, (deckTop + deckBottom) * 0.5f, 0f);
+            deck.size = new Vector3(spec.deckWidth, deckTop - deckBottom, spec.deckLength + 0.05f);
             deck.sharedMaterial = frictionless;
             // stem
             var stem = root.AddComponent<CapsuleCollider>();
@@ -50,12 +52,13 @@ namespace ElectricRide.Scooter
             stem.center = new Vector3(0f, (spec.handlebarHeight + 2f * r) * 0.5f, stemZ);
             stem.height = spec.handlebarHeight - 2f * r + 0.12f;
             stem.sharedMaterial = frictionless;
-            // wheel guards (never touch flat ground, stop the wheels from entering walls)
-            foreach (float z in new[] { wb * 0.5f, -wb * 0.5f })
+            // small bumpers ahead of the front tyre and behind the rear one: they stop the
+            // wheels from entering walls but stay above kerbs
+            foreach (float sz in new[] { 1f, -1f })
             {
                 var sphere = root.AddComponent<SphereCollider>();
-                sphere.radius = r * 0.8f;
-                sphere.center = new Vector3(0f, r * 1.3f, z);
+                sphere.radius = 0.05f;
+                sphere.center = new Vector3(0f, Mathf.Max(r + 0.02f, 0.16f), sz * (wb * 0.5f + r - 0.03f));
                 sphere.sharedMaterial = frictionless;
             }
             // rider body, enabled while riding

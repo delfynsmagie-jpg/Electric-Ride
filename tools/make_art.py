@@ -689,6 +689,14 @@ def ui_icon(fname, kind, size=128):
         c.fill()
         c.rectangle(0.19, 0.37, 0.34, 0.26)
         c.fill()
+    elif kind == "arrow":
+        # navigation arrow pointing up (rotated by the HUD towards the GPS destination)
+        c.move_to(0.5, 0.1)
+        c.line_to(0.84, 0.84)
+        c.line_to(0.5, 0.66)
+        c.line_to(0.16, 0.84)
+        c.close_path()
+        c.fill()
     elif kind == "garage":
         # open-end wrench across a scooter wheel silhouette
         c.set_line_width(0.07)
@@ -787,11 +795,122 @@ def road_sign(fname, kind, size=256):
     s.write_to_png(os.path.join(OUT, fname))
 
 
+APP_COLORS = {
+    "scooter": ((0.16, 0.86, 0.55), (0.05, 0.55, 0.42)),
+    "missions": ((1.0, 0.72, 0.2), (0.93, 0.42, 0.1)),
+    "map": ((0.3, 0.72, 1.0), (0.12, 0.38, 0.9)),
+    "profile": ((0.72, 0.5, 1.0), (0.45, 0.25, 0.85)),
+    "shops": ((1.0, 0.42, 0.6), (0.85, 0.18, 0.38)),
+    "settings": ((0.62, 0.66, 0.72), (0.32, 0.35, 0.42)),
+}
+
+
+def app_icon(fname, kind, size=192):
+    """Phone app icon: rounded square with a vertical gradient, soft top light and a white glyph."""
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    c = cairo.Context(s)
+    c.scale(size, size)
+    top, bottom = APP_COLORS[kind]
+    g = cairo.LinearGradient(0, 0, 0, 1)
+    g.add_color_stop_rgb(0, *top)
+    g.add_color_stop_rgb(1, *bottom)
+    rounded(c, 0.02, 0.02, 0.96, 0.96, 0.24)
+    c.set_source(g)
+    c.fill_preserve()
+    c.save()
+    c.clip()
+    hl = cairo.LinearGradient(0, 0, 0, 0.55)
+    hl.add_color_stop_rgba(0, 1, 1, 1, 0.28)
+    hl.add_color_stop_rgba(1, 1, 1, 1, 0.0)
+    c.rectangle(0, 0, 1, 0.55)
+    c.set_source(hl)
+    c.fill()
+    c.restore()
+    c.set_source_rgb(1, 1, 1)
+    c.set_line_cap(cairo.LINE_CAP_ROUND)
+    c.set_line_join(cairo.LINE_JOIN_ROUND)
+    c.save()
+    c.translate(0.2, 0.2)
+    c.scale(0.6, 0.6)
+    if kind == "scooter":
+        icon_scooter(c)
+    elif kind == "missions":
+        icon_box(c)
+    elif kind == "map":
+        c.set_line_width(0.07)
+        c.move_to(0.08, 0.22); c.line_to(0.36, 0.12); c.line_to(0.64, 0.22); c.line_to(0.92, 0.12)
+        c.line_to(0.92, 0.78); c.line_to(0.64, 0.88); c.line_to(0.36, 0.78); c.line_to(0.08, 0.88); c.close_path()
+        c.stroke()
+        c.move_to(0.36, 0.14); c.line_to(0.36, 0.78); c.move_to(0.64, 0.22); c.line_to(0.64, 0.86)
+        c.stroke()
+        c.arc(0.64, 0.42, 0.13, math.pi, 2 * math.pi)
+        c.line_to(0.64, 0.68)
+        c.close_path()
+        c.fill()
+        c.set_source_rgb(*bottom)
+        c.arc(0.64, 0.42, 0.05, 0, 2 * math.pi)
+        c.fill()
+    elif kind == "profile":
+        c.arc(0.5, 0.33, 0.19, 0, 2 * math.pi)
+        c.fill()
+        c.move_to(0.12, 0.9)
+        c.curve_to(0.14, 0.58, 0.86, 0.58, 0.88, 0.9)
+        c.close_path()
+        c.fill()
+    elif kind == "shops":
+        c.set_line_width(0.07)
+        rounded(c, 0.14, 0.32, 0.72, 0.6, 0.06)
+        c.fill()
+        c.move_to(0.32, 0.36); c.curve_to(0.32, 0.04, 0.68, 0.04, 0.68, 0.36)
+        c.stroke()
+        c.set_source_rgb(*bottom)
+        c.arc(0.36, 0.48, 0.035, 0, 2 * math.pi); c.fill()
+        c.arc(0.64, 0.48, 0.035, 0, 2 * math.pi); c.fill()
+    elif kind == "settings":
+        c.translate(0.5, 0.5)
+        for i in range(8):
+            c.save()
+            c.rotate(i * math.pi / 4)
+            rounded(c, -0.07, -0.44, 0.14, 0.2, 0.03)
+            c.fill()
+            c.restore()
+        c.arc(0, 0, 0.29, 0, 2 * math.pi)
+        c.fill()
+        c.set_source_rgb(*bottom)
+        c.arc(0, 0, 0.12, 0, 2 * math.pi)
+        c.fill()
+    c.restore()
+    s.write_to_png(os.path.join(OUT, fname))
+
+
+def phone_wallpaper(fname, w=540, h=960):
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    c = cairo.Context(s)
+    g = cairo.LinearGradient(0, 0, 0, h)
+    g.add_color_stop_rgb(0, 0.04, 0.07, 0.16)
+    g.add_color_stop_rgb(0.55, 0.05, 0.16, 0.24)
+    g.add_color_stop_rgb(1, 0.03, 0.22, 0.2)
+    c.rectangle(0, 0, w, h)
+    c.set_source(g)
+    c.fill()
+    for (x, y, r, col) in ((0.2, 0.25, 0.55, (0.2, 0.5, 1.0)), (0.9, 0.7, 0.6, (0.15, 0.9, 0.6)), (0.5, 1.05, 0.5, (0.1, 0.6, 0.9))):
+        rg = cairo.RadialGradient(x * w, y * h, 0, x * w, y * h, r * w)
+        rg.add_color_stop_rgba(0, col[0], col[1], col[2], 0.35)
+        rg.add_color_stop_rgba(1, col[0], col[1], col[2], 0.0)
+        c.rectangle(0, 0, w, h)
+        c.set_source(rg)
+        c.fill()
+    s.write_to_png(os.path.join(OUT, fname))
+
+
 if __name__ == "__main__":
     for k in ("profile", "settings", "phone", "close", "coin", "battery", "garage"):
         ui_icon("ui_" + k + ".png", k)
     for k in ("limit30", "cycle", "stop", "yield", "parking"):
         road_sign("road_" + k + ".png", k)
+    for k in APP_COLORS:
+        app_icon("app_" + k + ".png", k)
+    phone_wallpaper("phone_wallpaper.png")
     sign("sign_showroom.png", "VOLT SHOWROOM", "Trottinettes électriques", "#3ddc85", "scooter")
     sign("sign_atelier.png", "L'ATELIER", "Réparation · Personnalisation", "#ff8a1f", "wrench")
     sign("sign_clothes.png", "URBAN WEAR", "Vêtements · Équipement", "#ff4f8b", "shirt")

@@ -13,12 +13,14 @@ namespace ElectricRide.CameraSystem
     public sealed class ThirdPersonCamera : MonoBehaviour
     {
         public PlayerController player;
-        public float footDistance = 3.6f, rideDistance = 4.3f;
-        public float footPivotHeight = 1.55f, ridePivotHeight = 1.75f;
-        public float defaultPitch = 13f;
+        public float footDistance = 3.6f, rideDistance = 3.7f;
+        public float footPivotHeight = 1.55f, ridePivotHeight = 1.6f;
+        public float defaultPitch = 11f;
         public float lookSensitivity = 0.18f;
         public float realignDelay = 1.2f;
-        public float baseFov = 60f, fastFov = 74f;
+        public float baseFov = 60f, fastFov = 78f;
+        [Tooltip("Small shake at speed and over bumps (metres at 30 m/s).")]
+        public float shake = 0.03f;
 
         Camera cam;
         float yaw, pitch;
@@ -42,6 +44,12 @@ namespace ElectricRide.CameraSystem
             float speed = riding ? player.CurrentScooter.SpeedKmh / 3.6f : player.HorizontalSpeed;
 
             Vector3 pivot = target.position + Vector3.up * (riding ? ridePivotHeight : footPivotHeight);
+            if (riding && player.CurrentScooter.Body != null)
+            {
+                // look a little ahead of the scooter so the road in front stays in view
+                Vector3 v = Vector3.ProjectOnPlane(player.CurrentScooter.Body.linearVelocity, Vector3.up);
+                pivot += Vector3.ClampMagnitude(v * 0.06f, 1.2f);
+            }
             if (!initialized)
             {
                 yaw = Mathf.Atan2(target.forward.x, target.forward.z) * Mathf.Rad2Deg;
@@ -63,12 +71,12 @@ namespace ElectricRide.CameraSystem
             {
                 Vector3 f = target.forward;
                 float targetYaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg; // heading only, ignores lean and wheelie
-                float rate = riding ? Mathf.Lerp(1.2f, 5f, Mathf.Clamp01(speed / 8f)) : 2f;
+                float rate = riding ? Mathf.Lerp(2.5f, 7f, Mathf.Clamp01(speed / 8f)) : 2f;
                 if (speed > 0.5f) yaw = Mathf.LerpAngle(yaw, targetYaw, 1f - Mathf.Exp(-dt * rate));
                 pitch = Mathf.Lerp(pitch, defaultPitch, 1f - Mathf.Exp(-dt * 1.5f));
             }
 
-            float wanted = riding ? rideDistance + Mathf.Clamp01(speed / 25f) * 1.2f : footDistance;
+            float wanted = riding ? rideDistance + Mathf.Clamp01(speed / 25f) * 1.4f : footDistance;
             Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
             Vector3 back = rot * Vector3.back;
             float allowed = ObstacleDistance(smoothedPivot, back, wanted);
@@ -77,6 +85,13 @@ namespace ElectricRide.CameraSystem
             distance = Mathf.Lerp(distance, allowed, 1f - Mathf.Exp(-dt * zoomRate));
 
             transform.position = smoothedPivot + back * distance;
+            if (riding)
+            {
+                // road feel: a light tremble growing with speed
+                float amp = shake * Mathf.Clamp01(speed / 30f) * GameSettings.Ensure().cameraShake;
+                float tt = Time.time * 13f;
+                transform.position += new Vector3(Mathf.PerlinNoise(tt, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, tt) - 0.5f, 0f) * amp;
+            }
             transform.rotation = Quaternion.LookRotation((smoothedPivot + rot * Vector3.forward * 2f) - transform.position, Vector3.up);
             float fov = Mathf.Lerp(baseFov, fastFov, Mathf.Clamp01((speed - 5f) / 25f));
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, fov, 1f - Mathf.Exp(-dt * 3f));

@@ -10,10 +10,10 @@ namespace ElectricRide.Audio
     public static class ProceduralAudio
     {
         const int Rate = 44100;
-        static AudioClip motor, roll, squeal, chime, ambience, birds;
+        static AudioClip motor, roll, squeal, chime, ambience, birds, wind, thump, crash;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => motor = roll = squeal = chime = ambience = birds = null;
+        static void ResetStatics() => motor = roll = squeal = chime = ambience = birds = wind = thump = crash = null;
 
         /// <summary>Birdsong loop for the park and the woods: chirps and short trills at random.</summary>
         public static AudioClip Birdsong()
@@ -107,6 +107,74 @@ namespace ElectricRide.Audio
             roll = AudioClip.Create("Roll", n, 1, Rate, false);
             roll.SetData(data, 0);
             return roll;
+        }
+
+        /// <summary>Air rushing past the rider's ears: two-pole filtered noise with slow gusts, 2 s seamless loop.</summary>
+        public static AudioClip Wind()
+        {
+            if (wind != null) return wind;
+            int n = Rate * 2;
+            var data = new float[n];
+            float a = 0f, b = 0f, hp = 0f, prev = 0f;
+            for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < n; i++)
+            {
+                float white = Hash(i * 3 + 101);
+                a += (white - a) * 0.11f;
+                b += (a - b) * 0.18f;
+                // remove the rumble so it hisses like air, not like a road
+                hp = 0.995f * (hp + b - prev);
+                prev = b;
+                // gusts: whole cycles over the 2 s loop
+                float gust = 0.75f + 0.25f * Mathf.Sin(2f * Mathf.PI * i / n) * Mathf.Sin(2f * Mathf.PI * 3f * i / n + 0.7f);
+                if (pass == 1) data[i] = hp * 5.5f * gust;
+            }
+            wind = AudioClip.Create("Wind", n, 1, Rate, false);
+            wind.SetData(data, 0);
+            return wind;
+        }
+
+        /// <summary>Short low thud: a wheel hitting a kerb edge or landing.</summary>
+        public static AudioClip Thump()
+        {
+            if (thump != null) return thump;
+            int n = (int)(Rate * 0.28f);
+            var data = new float[n];
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float env = Mathf.Exp(-t * 22f);
+                float f = 70f + 60f * Mathf.Exp(-t * 40f);
+                lp += (Hash(i + 900) - lp) * 0.25f;
+                data[i] = env * (0.75f * Mathf.Sin(2f * Mathf.PI * f * t) + 0.35f * lp) + 0.25f * Mathf.Exp(-t * 90f) * Hash(i + 4000);
+            }
+            thump = AudioClip.Create("Thump", n, 1, Rate, false);
+            thump.SetData(data, 0);
+            return thump;
+        }
+
+        /// <summary>Fall: body thud, scraping plastic and a metal clang from the stem.</summary>
+        public static AudioClip Crash()
+        {
+            if (crash != null) return crash;
+            int n = (int)(Rate * 1.1f);
+            var data = new float[n];
+            float lp = 0f, scrape = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                lp += (Hash(i + 7000) - lp) * 0.2f;
+                scrape += (Hash(i * 7 + 13) - scrape) * 0.55f;
+                float thud = Mathf.Exp(-t * 14f) * (0.8f * Mathf.Sin(2f * Mathf.PI * (55f + 40f * Mathf.Exp(-t * 30f)) * t) + 0.5f * lp);
+                float clang = Mathf.Exp(-t * 7f) * (0.22f * Mathf.Sin(2f * Mathf.PI * 1180f * t) + 0.14f * Mathf.Sin(2f * Mathf.PI * 1730f * t + 0.4f)
+                                                   + 0.08f * Mathf.Sin(2f * Mathf.PI * 2950f * t));
+                float sc = t > 0.06f ? Mathf.Exp(-(t - 0.06f) * 4.5f) * 0.3f * scrape * (0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * 9f * t)) : 0f;
+                data[i] = Mathf.Clamp(thud + clang + sc, -1f, 1f) * 0.9f;
+            }
+            crash = AudioClip.Create("Crash", n, 1, Rate, false);
+            crash.SetData(data, 0);
+            return crash;
         }
 
         public static AudioClip Squeal()

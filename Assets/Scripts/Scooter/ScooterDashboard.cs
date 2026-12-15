@@ -187,7 +187,17 @@ namespace ElectricRide.Scooter
             range.text = Mathf.RoundToInt(km).ToString();
             clock.text = System.DateTime.Now.ToString("HH:mm");
             bool lit = c.lightsMode == LightsMode.On || (c.lightsMode == LightsMode.Auto && Core.EnvironmentState.IsDark);
-            lights.text = lit ? "FEUX" : "";
+            int state = Mathf.RoundToInt(c.Condition * 100f);
+            if (state < 80)
+            {
+                lights.text = "ÉTAT " + state + " %";
+                lights.color = state < 50 ? new Color(1f, 0.35f, 0.3f) : new Color(1f, 0.7f, 0.2f);
+            }
+            else
+            {
+                lights.text = lit ? "FEUX" : "";
+                lights.color = new Color(0.35f, 1f, 0.55f);
+            }
             int mode = (int)c.rideMode;
             for (int i = 0; i < modeChips.Length; i++)
             {

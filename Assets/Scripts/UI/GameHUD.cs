@@ -1,4 +1,5 @@
 using ElectricRide.Core;
+using ElectricRide.Missions;
 using ElectricRide.Player;
 using ElectricRide.Scooter;
 using UnityEngine;
@@ -21,7 +22,7 @@ namespace ElectricRide.UI
     public sealed class GameHUD : MonoBehaviour
     {
         public PlayerController player;
-        public System.Action ProfileRequested, SettingsRequested, PhoneRequested, GarageRequested;
+        public System.Action ProfileRequested, SettingsRequested, PhoneRequested;
 
         VirtualJoystick joystick;
         HoldButton brake, wheelie, interact, modeButton;
@@ -30,6 +31,11 @@ namespace ElectricRide.UI
         Image batteryFill, xpFill;
         RectTransform speedPanel, drivingGroup, scooterCard;
         MiniMap miniMap;
+        RectTransform navPanel, toastPanel, navArrow;
+        Image navDot;
+        Text navLabel, navInfo, toastText;
+        float toastTimer;
+        Interactable nearInteractable;
         float hintTimer = 10f;
         float fpsTimer;
         int fpsFrames;
@@ -111,13 +117,14 @@ namespace ElectricRide.UI
             // contextual interaction (mount / dismount)
             interact = UIFactory.PillButton(safe, "Interact", "MONTER", br, new Vector2(-250f, 420f), new Vector2(330f, 92f), 32);
             interactLabel = interact.GetComponentInChildren<Text>();
-            interact.Pressed += InputHub.RequestInteract;
+            interact.Pressed += Interact;
 
             BuildWallet(safe);
             BuildScooterCard(safe);
             BuildTopRight(safe);
             BuildSpeedometer(safe);
             miniMap = MiniMap.Create(safe, player);
+            BuildNavigation(safe);
 
             var fpsRt = UIFactory.NewRect("Fps", safe, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(520f, 36f));
             fpsText = UIFactory.Label(fpsRt, "", 22, new Color(1f, 1f, 1f, 0.7f), TextAnchor.MiddleCenter, FontStyle.Normal);
@@ -168,8 +175,8 @@ namespace ElectricRide.UI
 
         void BuildTopRight(RectTransform safe)
         {
-            string[] icons = { "settings", "profile", "phone", "garage" };
-            string[] names = { "Settings", "Profile", "Phone", "Garage" };
+            string[] icons = { "settings", "profile", "phone" };
+            string[] names = { "Settings", "Profile", "Phone" };
             for (int i = 0; i < icons.Length; i++)
             {
                 var rt = UIFactory.NewRect(names[i], safe, new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-70f - i * 112f, -70f), new Vector2(96f, 96f));
@@ -187,8 +194,7 @@ namespace ElectricRide.UI
                 {
                     if (index == 0) SettingsRequested?.Invoke();
                     else if (index == 1) ProfileRequested?.Invoke();
-                    else if (index == 2) PhoneRequested?.Invoke();
-                    else GarageRequested?.Invoke();
+                    else PhoneRequested?.Invoke();
                 };
             }
         }
@@ -219,11 +225,13 @@ namespace ElectricRide.UI
             ReadInputs();
             RefreshVisibility();
             RefreshTexts();
+            RefreshNavigation();
         }
 
         void ReadInputs()
         {
             Vector2 move = joystick != null ? joystick.Value : Vector2.zero;
+            bool fromTouch = move.sqrMagnitude > 0.0001f;
             bool thr = false;
             bool brk = brake != null && brake.IsHeld && brake.gameObject.activeInHierarchy;
             bool whl = wheelie != null && wheelie.IsHeld && wheelie.gameObject.activeInHierarchy;
@@ -241,9 +249,8 @@ namespace ElectricRide.UI
                 thr = kb.spaceKey.isPressed;
                 brk |= kb.bKey.isPressed;
                 whl |= kb.qKey.isPressed;
-                if (kb.eKey.wasPressedThisFrame) InputHub.RequestInteract();
+                if (kb.eKey.wasPressedThisFrame) Interact();
                 if (kb.mKey.wasPressedThisFrame) CycleMode();
-                if (kb.gKey.wasPressedThisFrame) GarageRequested?.Invoke();
                 if (kb.tabKey.wasPressedThisFrame) PhoneRequested?.Invoke();
             }
             // PC: hold the right mouse button to look around
@@ -262,13 +269,14 @@ namespace ElectricRide.UI
                 }
                 brk |= lt > 0.3f;
                 whl |= pad.buttonWest.isPressed;
-                if (pad.buttonSouth.wasPressedThisFrame) InputHub.RequestInteract();
+                if (pad.buttonSouth.wasPressedThisFrame) Interact();
                 if (pad.buttonNorth.wasPressedThisFrame) CycleMode();
                 Vector2 rs = pad.rightStick.ReadValue();
                 if (rs.sqrMagnitude > 0.02f) InputHub.AddLook(rs * 900f * Time.unscaledDeltaTime);
             }
 #endif
             InputHub.Move = move;
+            InputHub.MoveCameraRelative = fromTouch;
             InputHub.Throttle = thr;
             InputHub.Brake = brk;
             InputHub.Wheelie = whl;
@@ -283,14 +291,15 @@ namespace ElectricRide.UI
             SetActive(speedPanel, riding);
             SetActive(modeButton, riding);
             bool canMount = onFoot && player.NearbyScooter != null;
-            SetActive(interact, canMount || riding);
+            nearInteractable = onFoot ? Interactable.Nearest(player.transform.position, out _) : null;
+            SetActive(interact, canMount || riding || nearInteractable != null);
             SetActive(scooterCard, player.CurrentScooter != null || player.NearbyScooter != null);
-            if (interactLabel != null) interactLabel.text = riding ? "DESCENDRE" : "MONTER";
+            if (interactLabel != null) interactLabel.text = riding ? "DESCENDRE" : nearInteractable != null ? nearInteractable.label : "MONTER";
             if (hintText != null)
             {
                 hintTimer -= Time.deltaTime;
 #if UNITY_STANDALONE
-                if (riding) hintText.text = "Z/W accélérer · S freiner · Q/D tourner · A wheeling · E descendre · G garage";
+                if (riding) hintText.text = "Z accélérer · S freiner · Q/D tourner · A wheeling · E descendre";
                 else if (hintTimer > 9.5f) hintText.text = "Approche-toi de la trottinette et appuie sur E · clic droit pour regarder";
 #else
                 if (riding) hintText.text = "Joystick : avant = accélérer · arrière = freiner · côtés = tourner";
@@ -298,6 +307,88 @@ namespace ElectricRide.UI
                 bool show = hintTimer > 0f || (onFoot && player.NearbyScooter == null && Time.timeSinceLevelLoad < 40f);
                 hintText.enabled = show;
             }
+        }
+
+        /// <summary>Action button, E key, pad A: a shop counter or a seller first, then the scooter.</summary>
+        void Interact()
+        {
+            if (player != null && player.State == PlayerState.OnFoot)
+            {
+                var near = Interactable.Nearest(player.transform.position, out _);
+                if (near != null)
+                {
+                    near.onInteract?.Invoke();
+                    return;
+                }
+            }
+            InputHub.RequestInteract();
+        }
+
+        void BuildNavigation(RectTransform safe)
+        {
+            // GPS pill (top centre): destination, distance, mission step and timer, arrow towards it
+            navPanel = UIFactory.NewRect("Navigation", safe, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -64f), new Vector2(620f, 96f));
+            UIFactory.AddImage(navPanel, UIFactory.Rounded, UIFactory.Panel, false);
+            var dot = UIFactory.NewRect("Dot", navPanel, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(52f, 0f), new Vector2(64f, 64f));
+            navDot = UIFactory.AddImage(dot, UIFactory.Circle, Color.white, false);
+            navArrow = UIFactory.NewRect("Arrow", dot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(40f, 40f));
+            var arrowImg = navArrow.gameObject.AddComponent<RawImage>();
+            arrowImg.texture = Icon("arrow");
+            arrowImg.color = new Color(0.03f, 0.04f, 0.05f, 0.9f);
+            arrowImg.raycastTarget = false;
+            var lbl = UIFactory.NewRect("Label", navPanel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(36f, 18f), new Vector2(500f, 40f));
+            navLabel = UIFactory.Label(lbl, "", 26, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var info = UIFactory.NewRect("Info", navPanel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(36f, -22f), new Vector2(500f, 32f));
+            navInfo = UIFactory.Label(info, "", 21, UIFactory.TextDim, TextAnchor.MiddleCenter, FontStyle.Normal);
+            navPanel.gameObject.SetActive(false);
+
+            // toast (mission accepted, delivered, rewards)
+            toastPanel = UIFactory.NewRect("Toast", safe, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 250f), new Vector2(900f, 84f));
+            UIFactory.AddImage(toastPanel, UIFactory.Rounded, new Color(0.03f, 0.04f, 0.05f, 0.85f), false);
+            toastText = UIFactory.Label(toastPanel, "", 30, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            toastPanel.gameObject.SetActive(false);
+            MissionBoard.Notify += ShowToast;
+        }
+
+        void OnDestroy() => MissionBoard.Notify -= ShowToast;
+
+        public void ShowToast(string text)
+        {
+            if (toastPanel == null) return;
+            toastText.text = text;
+            toastPanel.gameObject.SetActive(true);
+            toastTimer = 3.2f;
+        }
+
+        void RefreshNavigation()
+        {
+            if (toastTimer > 0f)
+            {
+                toastTimer -= Time.unscaledDeltaTime;
+                if (toastTimer <= 0f) toastPanel.gameObject.SetActive(false);
+            }
+            var board = MissionBoard.Current;
+            var mission = board != null ? board.Active : null;
+            bool on = Waypoint.Active && player != null;
+            SetActive(navPanel, on);
+            if (!on) return;
+            Vector3 d = Waypoint.Position - player.transform.position;
+            d.y = 0f;
+            float dist = d.magnitude;
+            navDot.color = Waypoint.Color;
+            navLabel.text = Waypoint.Label;
+            string distText = dist >= 1000f ? (dist / 1000f).ToString("0.0") + " km" : Mathf.RoundToInt(dist / 5f) * 5 + " m";
+            if (mission != null && mission.timeLimit > 0f)
+                navInfo.text = distText + " · <color=#ffb84d>" + PhoneApp.FormatTime(mission.TimeLeft) + "</color> · " + PlayerProfile.FormatMoney(mission.reward);
+            else if (mission != null)
+                navInfo.text = distText + " · étape " + (mission.step + 1) + "/" + mission.stops.Count + " · " + PlayerProfile.FormatMoney(mission.reward);
+            else navInfo.text = distText;
+            navInfo.supportRichText = true;
+            // arrow: direction of the destination relative to where the camera looks
+            var cam = Camera.main;
+            float camYaw = cam != null ? cam.transform.eulerAngles.y : player.transform.eulerAngles.y;
+            float target = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            navArrow.localRotation = Quaternion.Euler(0f, 0f, -Mathf.DeltaAngle(camYaw, target));
         }
 
         static void SetActive(Component c, bool on)

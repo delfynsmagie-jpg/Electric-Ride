@@ -18,7 +18,7 @@ namespace ElectricRide.City
     /// </summary>
     public static class CityBuilder
     {
-        public const float CurbHeight = 0.12f;
+        public const float CurbHeight = 0.08f;   // low kerbs: scooters roll onto every pavement
         public const float AvenueHalfRoad = 7f;
         public const float BikeLaneWidth = 2f;
         public const float AvenueSidewalkOuter = 14f;
@@ -46,6 +46,8 @@ namespace ElectricRide.City
             public Quaternion playerRotation;
             public Bounds bounds;
             public List<Landmark> landmarks;
+            /// <summary>Front doors that can receive deliveries ("12 rue des Lilas").</summary>
+            public List<Landmark> addresses;
         }
 
         static CityMaterials m;
@@ -53,7 +55,8 @@ namespace ElectricRide.City
         static PropFactory props;
         static Transform colliders;
         static System.Random rng;
-        static List<Landmark> landmarks;
+        static List<Landmark> landmarks, addresses;
+        static Dictionary<string, int> streetNumbers;
 
         static float R(float a, float c) => a + (float)rng.NextDouble() * (c - a);
         static int RI(int a, int c) => rng.Next(a, c);
@@ -74,6 +77,8 @@ namespace ElectricRide.City
             m = CityMaterials.Create();
             b = new MeshBatcher(80f);
             landmarks = new List<Landmark>();
+            addresses = new List<Landmark>();
+            streetNumbers = new Dictionary<string, int>();
             var root = new GameObject("City");
             root.AddComponent<TrafficLightCycle>();
             root.isStatic = true;
@@ -117,9 +122,10 @@ namespace ElectricRide.City
                 playerSpawn = new Vector3(12.9f, CurbHeight + 0.05f, -34f),
                 playerRotation = Quaternion.identity,
                 bounds = new Bounds(Vector3.zero, new Vector3(HalfWidth * 2f + 60f, 220f, HalfLength * 2f + 80f)),
-                landmarks = landmarks
+                landmarks = landmarks,
+                addresses = addresses
             };
-            m = null; b = null; props = null; colliders = null; landmarks = null;
+            m = null; b = null; props = null; colliders = null; landmarks = null; addresses = null; streetNumbers = null;
             done?.Invoke(res);
         }
 
@@ -374,6 +380,17 @@ namespace ElectricRide.City
             go.transform.SetParent(colliders, false);
             go.transform.SetPositionAndRotation(center, rot);
             go.AddComponent<BoxCollider>().size = size;
+        }
+
+        /// <summary>Delivery address in front of a door, numbered along its street (odd and even sides alike).</summary>
+        static void Address(Vector3 door, Vector3 front, string street)
+        {
+            streetNumbers.TryGetValue(street, out int n);
+            n += rng.Next(1, 3);
+            streetNumbers[street] = n;
+            Vector3 p = door + front.normalized * 2.2f;
+            p.y = CurbHeight;
+            addresses.Add(new Landmark { id = "addr_" + addresses.Count, name = n + " " + street, position = p, front = front });
         }
 
         static void Mark(string id, string name, Vector3 position, Vector3 front)
@@ -717,9 +734,12 @@ namespace ElectricRide.City
                 float w = R(9.5f, 11.5f), d = R(8.5f, 9.5f);
                 int floors = rng.NextDouble() < 0.6 ? 2 : 1;
                 props.House(new Vector3(x, CurbHeight, laneZ + 5f + 6f + d * 0.5f), Vector3.back, w, d, floors, true);
+                Address(new Vector3(x, CurbHeight, laneZ + 5f + 6f), Vector3.back, "rue des Lilas");
                 w = R(9.5f, 11.5f); d = R(8.5f, 9.5f);
                 floors = rng.NextDouble() < 0.6 ? 2 : 1;
-                props.House(new Vector3(x + R(-1f, 1f), CurbHeight, laneZ - 5f - 6f - d * 0.5f), Vector3.forward, w, d, floors, true);
+                float hx = x + R(-1f, 1f);
+                props.House(new Vector3(hx, CurbHeight, laneZ - 5f - 6f - d * 0.5f), Vector3.forward, w, d, floors, true);
+                Address(new Vector3(hx, CurbHeight, laneZ - 5f - 6f), Vector3.forward, "rue des Lilas");
                 props.StreetLamp(new Vector3(x + 8.5f, CurbHeight, laneZ + 4.6f), Vector3.back);
             }
             // back gardens: trees towards the cross street and the forest edge
@@ -842,7 +862,10 @@ namespace ElectricRide.City
             props.Hedge(new Vector3(pitch.x + hw + 5f, CurbHeight, pitch.z + 4f), new Vector3(pitch.x + hw + 5f, CurbHeight, pitch.z + hl + 4f));
             // houses on the avenue side, facing it
             for (float z = z1 - 12f; z > z0 + 8f; z -= 18f)
+            {
                 props.House(new Vector3(x1 - 2f - 6f - 4.5f, CurbHeight, z), Vector3.right, R(9.5f, 11f), 9f, rng.NextDouble() < 0.5 ? 2 : 1, true);
+                Address(new Vector3(x1 - 2f - 6f, CurbHeight, z), Vector3.right, "allée du Stade");
+            }
             Scatter(x0 + 4f, z0 + 4f, x0 + 30f, z1 - 4f, 30, 0.5f, 0f, null);
             Scatter(x0 + 30f, z1 - 18f, x1 - 30f, z1 - 4f, 14, 0.2f, 0f, null);
             Scatter(x0 + 30f, z0 + 4f, x1 - 30f, z0 + 14f, 14, 0.4f, 0f, null);
@@ -894,6 +917,11 @@ namespace ElectricRide.City
                     b.Get(m.darkMetal, p).AddBox(p + o + Vector3.up * 0.6f, new Vector3(0.1f, 1.2f, 0.1f), 1f);
             }
             AddCollider(c + Vector3.up * (totalH * 0.5f), new Vector3(w, totalH, d));
+            {
+                Vector3 fn = lot.front.normalized;
+                Vector3 door = c + new Vector3(fn.x * w * 0.5f, 0f, fn.z * d * 0.5f);
+                Address(door, fn, Mathf.Abs(fn.x) > 0.5f ? (fn.x > 0f ? "boulevard Est" : "boulevard Ouest") : (fn.z > 0f ? "rue du Nord" : "rue du Sud"));
+            }
 
             if (!shops) return;
             // shopfronts on the front face

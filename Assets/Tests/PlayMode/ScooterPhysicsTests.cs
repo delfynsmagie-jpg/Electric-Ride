@@ -214,6 +214,44 @@ namespace ElectricRide.Tests
             Assert.Less(s.SpeedKmh, 3f);
         }
 
+        /// <summary>
+        /// Kerbs are 8 cm high and the game lets you ride on the pavements: the wheels climb
+        /// them at city speed, straight on or at an angle, without throwing the rider off.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Kerb_IsClimbed_AtCitySpeed_WithoutAFall([Values(0f, 35f)] float approachDeg)
+        {
+            yield return null;
+            var s = Spawn("volt_s1");
+            s.transform.rotation = Quaternion.Euler(0f, approachDeg, 0f);
+            var kerb = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            kerb.name = "Kerb";
+            const float H = 0.08f;
+            kerb.transform.position = new Vector3(0f, H * 0.5f, StartZ + 25f + 100f);
+            kerb.transform.localScale = new Vector3(80f, H, 200f);
+            spawned.Add(kerb);
+            UnityEngine.Physics.SyncTransforms();
+            bool crashed = false;
+            s.Crashed += _ => crashed = true;
+            float minUp = 1f, speedAtKerb = 0f;
+            bool reached = false;
+            // hold about 15 km/h, the speed of someone riding onto the pavement
+            Run(s, 14f, t => new ScooterInput { throttle = s.SpeedKmh < 15f ? 0.8f : 0.15f }, t =>
+            {
+                minUp = Mathf.Min(minUp, s.transform.up.y);
+                if (!reached && s.transform.position.z > StartZ + 24.5f) { reached = true; speedAtKerb = s.SpeedKmh; }
+            });
+            float travelled = s.transform.position.z - StartZ;
+            Debug.Log($"[Test] kerb at {approachDeg:0} deg: {speedAtKerb:0.0} km/h at the edge, z {travelled:0.0} m, root y {s.transform.position.y:0.000}, min up {minUp:0.00}, crash {crashed}");
+            Assert.IsTrue(reached, "never reached the kerb");
+            Assert.Greater(speedAtKerb, 10f);
+            Assert.IsFalse(crashed, "the rider fell on an 8 cm kerb");
+            Assert.Greater(travelled, 32f, "stuck at the kerb");
+            Assert.Greater(s.Front.contactPoint.y, H - 0.02f, "front wheel on the pavement");
+            Assert.Greater(s.Rear.contactPoint.y, H - 0.02f, "rear wheel on the pavement");
+            Assert.Greater(minUp, 0.85f, "stays upright");
+        }
+
         [UnityTest]
         public IEnumerator PerformanceModels_ReachTheirTopSpeed([Values("pulse_10", "storm_gt", "titan_x", "overdrive_zero")] string id)
         {

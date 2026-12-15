@@ -18,6 +18,8 @@ namespace ElectricRide.Core
         public float engineVolume = 0.8f;
         public float ambienceVolume = 0.6f;
         public float cameraSensitivity = 1f;
+        /// <summary>Camera vibration on rough ground and at speed (0 = off).</summary>
+        public float cameraShake = 1f;
         public bool showFps;
         public bool showMinimapHints = true;
         public bool vibration = true;
@@ -44,6 +46,7 @@ namespace ElectricRide.Core
             s.engineVolume = Mathf.Clamp01(s.engineVolume);
             s.ambienceVolume = Mathf.Clamp01(s.ambienceVolume);
             s.cameraSensitivity = Mathf.Clamp(s.cameraSensitivity, 0.3f, 2.5f);
+            s.cameraShake = Mathf.Clamp01(s.cameraShake);
             Current = s;
             return s;
         }

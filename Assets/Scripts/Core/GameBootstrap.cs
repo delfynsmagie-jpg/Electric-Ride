@@ -70,6 +70,7 @@ namespace ElectricRide.Core
             var spec = ScooterCatalog.Get(profile.currentScooter) ?? ScooterCatalog.Starter;
             StarterScooter = ScooterFactory.Create(spec, city.scooterSpawn, city.scooterRotation);
             StarterScooter.ApplyTuning(profile.GetTuning(spec.id));
+            StarterScooter.SetCondition(profile.GetCondition(spec.id));
             Player = PlayerController.Create(city.playerSpawn, city.playerRotation, Outfit.Default);
 
             Step(0.93f, "Caméra et commandes");
@@ -82,13 +83,18 @@ namespace ElectricRide.Core
 
             var hud = GameHUD.Create(Player, Application.version);
             MenuManager.ScooterSelected += SwapScooter;
-            MenuManager.Create(hud, Player, () =>
+            var menus = MenuManager.Create(hud, Player, () =>
             {
                 if (Player.CurrentScooter != null) return Player.CurrentScooter;
                 if (StarterScooter == null) return null;
                 // the phone reaches the player's own scooter within 60 m
                 return (StarterScooter.transform.position - Player.transform.position).sqrMagnitude < 3600f ? StarterScooter : null;
             });
+
+            // GPS beacon, delivery jobs and the counters where the player talks to the staff
+            City.WaypointBeacon.Create(Player);
+            Missions.MissionBoard.Create(city, Player, citySeed + 17);
+            CreateCounters(menus);
 
             ambience = new GameObject("CityAmbience").AddComponent<AudioSource>();
             ambience.clip = ProceduralAudio.CityAmbience();
@@ -126,6 +132,25 @@ namespace ElectricRide.Core
             if (loading != null) loading.Finish();
         }
 
+        /// <summary>
+        /// Service points in front of the shops (the interiors come with the shop update): the
+        /// depot desk gives the delivery jobs, the Atelier repairs, the showroom sells.
+        /// </summary>
+        void CreateCounters(MenuManager menus)
+        {
+            if (city.landmarks == null) return;
+            var parent = new GameObject("Counters").transform;
+            foreach (var l in city.landmarks)
+            {
+                switch (l.id)
+                {
+                    case "depot": Interactable.Create(parent, l.position, "MISSIONS", 3.2f, menus.OpenMissions); break;
+                    case "atelier": Interactable.Create(parent, l.position, "RÉPARER", 3.2f, menus.OpenRepair); break;
+                    case "showroom": Interactable.Create(parent, l.position, "BOUTIQUE", 3.2f, menus.OpenGarage); break;
+                }
+            }
+        }
+
         /// <summary>The garage put another scooter in service: it replaces the parked one.</summary>
         void SwapScooter(string id)
         {
@@ -137,6 +162,7 @@ namespace ElectricRide.Core
             if (StarterScooter != null) Destroy(StarterScooter.gameObject);
             StarterScooter = ScooterFactory.Create(spec, pos + Vector3.up * 0.05f, rot);
             StarterScooter.ApplyTuning(PlayerProfile.Ensure().GetTuning(spec.id));
+            StarterScooter.SetCondition(PlayerProfile.Ensure().GetCondition(spec.id));
         }
 
         void Step(float progress, string label)
