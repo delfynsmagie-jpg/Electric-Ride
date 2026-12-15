@@ -570,7 +570,9 @@ def bone_dir_world(obj, name, rest_space=True):
     return (m @ Vector((0, max(b.length, 1e-3), 0)) - head).normalized()
 
 
-def retarget(bvh_file, action_name, start, end, step, in_place=True):
+def retarget(bvh_file, action_name, start, end, step, in_place=True, heading="average"):
+    """heading: "average" turns the whole clip so the actor faces the character's forward on
+    average; "lock" removes every turn of the hips (a dive without the actor's twist)."""
     src = import_bvh(os.path.join(CMU, bvh_file))
     sw = src.matrix_world
     # reference pose of the source: its rest pose with every limb swung onto our T-pose directions
@@ -601,14 +603,31 @@ def retarget(bvh_file, action_name, start, end, step, in_place=True):
     for f in frames:
         scene.frame_set(f)
         hips_track.append((sw @ src.pose.bones["Hips"].matrix).translation.copy())
+    # heading of the actor (left hip minus right hip, 0 = the character's rest facing)
+    yaws = []
+    for f in frames:
+        scene.frame_set(f)
+        side = (sw @ src.pose.bones["LeftUpLeg"].matrix).translation - (sw @ src.pose.bones["RightUpLeg"].matrix).translation
+        yaws.append(math.atan2(side.y, side.x))
+    if heading == "average":
+        mean = math.atan2(sum(math.sin(y) for y in yaws), sum(math.cos(y) for y in yaws))
+        yaws = [mean] * len(yaws)
+    else:
+        # unwrap so the correction never jumps by a full turn
+        for k in range(1, len(yaws)):
+            while yaws[k] - yaws[k - 1] > math.pi:
+                yaws[k] -= 2 * math.pi
+            while yaws[k] - yaws[k - 1] < -math.pi:
+                yaws[k] += 2 * math.pi
     # remove the travel: straight line from first to last frame (keeps bob and sway)
     first, last = hips_track[0], hips_track[-1]
     for k, f in enumerate(frames):
         scene.frame_set(f)
+        face = Quaternion((0, 0, 1), -yaws[k])
         world = {}
         for tname in ORDER:
             if tname in MAP:
-                sq = (sw @ src.pose.bones[MAP[tname]].matrix).to_quaternion()
+                sq = face @ (sw @ src.pose.bones[MAP[tname]].matrix).to_quaternion()
                 delta = sq @ ref[tname].inverted()
                 world[tname] = delta @ rest[tname].to_quaternion()
         # convert world rotations into pose-bone basis, parents first
@@ -626,7 +645,7 @@ def retarget(bvh_file, action_name, start, end, step, in_place=True):
                     h = hips_track[k]
                     t = k / max(1, len(frames) - 1)
                     travel = first.lerp(last, t) if in_place else first
-                    off = (h - travel) * scale
+                    off = face @ ((h - travel) * scale)
                     desired.translation = rest["pelvis"].translation + Vector((off.x, off.y, (h.z - s_stand) * scale))
                 basis = (parent_world @ local_rest).inverted() @ desired
             else:
@@ -659,7 +678,7 @@ scene = bpy.context.scene
 scene.render.fps = 30
 actions = []
 for f, name, a, b in CLIPS:
-    actions.append(retarget(f, name, a, b, 4, in_place=True))
+    actions.append(retarget(f, name, a, b, 4, in_place=True, heading="lock" if name == "Fall" else "average"))
 
 # ------------------------------------------------------------------ export
 
