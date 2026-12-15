@@ -101,7 +101,7 @@ jobs:
 
       - name: Build APK
         env:
-          ER_VERSION: 0.1.${{ github.run_number }}
+          ER_VERSION: 0.2.${{ github.run_number }}
           ER_VERSION_CODE: ${{ github.run_number }}
           ER_BUILD_DIR: Builds/Android
         run: bash ci/unity.sh build -executeMethod ElectricRide.EditorTools.AndroidBuilder.Build -quit
@@ -109,7 +109,7 @@ jobs:
       - name: Build AAB (Play Store)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.aab }}
         env:
-          ER_VERSION: 0.1.${{ github.run_number }}
+          ER_VERSION: 0.2.${{ github.run_number }}
           ER_VERSION_CODE: ${{ github.run_number }}
           ER_BUILD_DIR: Builds/Android
           ER_AAB: '1'
@@ -159,7 +159,7 @@ jobs:
       - name: Release notes
         run: |
           {
-            echo "Version de test 0.1.${{ github.run_number }} générée automatiquement."
+            echo "Version de test 0.2.${{ github.run_number }} générée automatiquement."
             echo
             echo "Installe le fichier .apk sur ton téléphone Android (autorise les sources inconnues)."
             echo
@@ -171,8 +171,8 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.${{ github.run_number }}
-          name: Electric Ride 0.1.${{ github.run_number }}
+          tag_name: v0.2.${{ github.run_number }}
+          name: Electric Ride 0.2.${{ github.run_number }}
           body_path: release-notes.md
           prerelease: true
           files: Builds/Android/*

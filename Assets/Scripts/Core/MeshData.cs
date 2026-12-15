@@ -263,6 +263,63 @@ namespace ElectricRide.Core
             }
         }
 
+        /// <summary>
+        /// Flat strip following a polyline on the ground (paths, trails), facing up, with
+        /// mitred joints. U runs across the strip, V along it (in metres / uvScale).
+        /// </summary>
+        public void AddRibbon(IList<Vector3> points, float width, float uvScale = 2f)
+        {
+            if (points == null || points.Count < 2) return;
+            float half = width * 0.5f, v = 0f;
+            int start = Vertices.Count;
+            for (int i = 0; i < points.Count; i++)
+            {
+                Vector3 prev = points[Mathf.Max(0, i - 1)], next = points[Mathf.Min(points.Count - 1, i + 1)];
+                Vector3 dir = next - prev;
+                dir.y = 0f;
+                if (dir.sqrMagnitude < 1e-8f) dir = Vector3.forward;
+                dir.Normalize();
+                Vector3 side = new Vector3(dir.z, 0f, -dir.x);
+                // mitre: keep the strip width constant at bends
+                float mitre = 1f;
+                if (i > 0 && i < points.Count - 1)
+                {
+                    Vector3 d0 = points[i] - points[i - 1]; d0.y = 0f;
+                    Vector3 d1 = points[i + 1] - points[i]; d1.y = 0f;
+                    if (d0.sqrMagnitude > 1e-8f && d1.sqrMagnitude > 1e-8f)
+                    {
+                        float cos = Vector3.Dot(d0.normalized, d1.normalized);
+                        mitre = 1f / Mathf.Max(0.5f, Mathf.Sqrt((1f + cos) * 0.5f));
+                    }
+                }
+                if (i > 0) v += Vector3.Distance(points[i], points[i - 1]) / uvScale;
+                AddVertex(points[i] - side * half * mitre, Vector3.up, new Vector2(0f, v));
+                AddVertex(points[i] + side * half * mitre, Vector3.up, new Vector2(width / uvScale, v));
+            }
+            for (int i = 0; i < points.Count - 1; i++)
+            {
+                int l0 = start + i * 2, r0 = l0 + 1, l1 = l0 + 2, r1 = l0 + 3;
+                Triangles.Add(l0); Triangles.Add(l1); Triangles.Add(r1);
+                Triangles.Add(l0); Triangles.Add(r1); Triangles.Add(r0);
+            }
+        }
+
+        /// <summary>Flat filled ellipse facing up (ponds, lawns, sand pits).</summary>
+        public void AddDisc(Vector3 center, float radiusX, float radiusZ, int segments, float uvScale = 2f)
+        {
+            int c = AddVertex(center, Vector3.up, new Vector2(center.x, center.z) / uvScale);
+            for (int i = 0; i <= segments; i++)
+            {
+                float a = i / (float)segments * Mathf.PI * 2f;
+                var p = center + new Vector3(Mathf.Cos(a) * radiusX, 0f, Mathf.Sin(a) * radiusZ);
+                AddVertex(p, Vector3.up, new Vector2(p.x, p.z) / uvScale);
+            }
+            for (int i = 0; i < segments; i++)
+            {
+                Triangles.Add(c); Triangles.Add(c + 2 + i); Triangles.Add(c + 1 + i);
+            }
+        }
+
         /// <summary>Appends another mesh transformed by a matrix (no non-uniform scale).</summary>
         public void Append(MeshData other, Matrix4x4 m)
         {

@@ -12,24 +12,27 @@ using UnityEngine.InputSystem.UI;
 namespace ElectricRide.UI
 {
     /// <summary>
-    /// Landscape touch HUD: floating joystick on the left, driving buttons on the right,
-    /// camera drag area, speedometer with battery and ride mode, contextual interaction
-    /// button, respawn and FPS counter. Every visible button has a working action.
+    /// Landscape touch HUD. Left: floating joystick (push forward to accelerate, pull back
+    /// to brake, sideways to steer). Right: FREIN and WHEELING. Top left: wallet and level,
+    /// then the scooter card (name, category, battery). Top right: phone, profile and
+    /// settings. Bottom centre: speedometer and ride mode. Every visible button works.
     /// Keyboard controls are merged in for testing in the editor.
     /// </summary>
     public sealed class GameHUD : MonoBehaviour
     {
         public PlayerController player;
-        public System.Action RespawnRequested;
+        public System.Action ProfileRequested, SettingsRequested, PhoneRequested;
 
         VirtualJoystick joystick;
-        HoldButton throttle, brake, wheelie, drift, interact, modeButton, respawn;
-        Text interactLabel, speedText, unitText, batteryText, modeText, infoText, fpsText, hintText;
-        Image batteryFill;
-        RectTransform speedPanel, drivingGroup;
-        float hintTimer = 9f;
+        HoldButton brake, wheelie, interact, modeButton;
+        Text interactLabel, speedText, modeText, fpsText, hintText;
+        Text moneyText, levelText, scooterName, scooterInfo, scooterBattery;
+        Image batteryFill, xpFill;
+        RectTransform speedPanel, drivingGroup, scooterCard;
+        float hintTimer = 10f;
         float fpsTimer;
         int fpsFrames;
+        int shownMoney = int.MinValue, shownXp = int.MinValue;
 
         public static GameHUD Create(PlayerController player, string version)
         {
@@ -49,7 +52,7 @@ namespace ElectricRide.UI
             return hud;
         }
 
-        static void EnsureEventSystem()
+        public static void EnsureEventSystem()
         {
             if (Object.FindAnyObjectByType<EventSystem>() != null) return;
             var es = new GameObject("EventSystem");
@@ -61,6 +64,8 @@ namespace ElectricRide.UI
             es.AddComponent<StandaloneInputModule>();
 #endif
         }
+
+        static Texture2D Icon(string name) => Resources.Load<Texture2D>("ElectricRide/Art/ui_" + name);
 
         void Build(string version)
         {
@@ -75,10 +80,10 @@ namespace ElectricRide.UI
             UIFactory.AddImage(look, null, new Color(0f, 0f, 0f, 0f));
             look.gameObject.AddComponent<TouchLookArea>();
 
-            // joystick zone: left 42%, lower 75%
+            // joystick zone: left 42%, lower 72%
             var zone = UIFactory.NewRect("JoystickZone", safe, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
             zone.anchorMin = Vector2.zero;
-            zone.anchorMax = new Vector2(0.42f, 0.75f);
+            zone.anchorMax = new Vector2(0.42f, 0.72f);
             zone.offsetMin = zone.offsetMax = Vector2.zero;
             UIFactory.AddImage(zone, null, new Color(0f, 0f, 0f, 0f));
             var baseRt = UIFactory.NewRect("Base", zone, Vector2.zero, new Vector2(0.5f, 0.5f), new Vector2(260f, 250f), new Vector2(300f, 300f));
@@ -86,53 +91,113 @@ namespace ElectricRide.UI
             var baseRing = UIFactory.Stretch("Ring", baseRt);
             UIFactory.AddImage(baseRing, UIFactory.Ring, new Color(1f, 1f, 1f, 0.5f), false);
             var knob = UIFactory.NewRect("Knob", baseRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(130f, 130f));
-            UIFactory.AddImage(knob, UIFactory.Circle, new Color(1f, 1f, 1f, 0.8f), false);
+            UIFactory.AddImage(knob, UIFactory.Circle, new Color(1f, 1f, 1f, 0.85f), false);
             joystick = zone.gameObject.AddComponent<VirtualJoystick>();
             joystick.baseRect = baseRt;
             joystick.knob = knob;
             joystick.radius = 120f;
 
-            // driving buttons (bottom right)
+            // driving buttons (bottom right): brake and wheelie only, throttle is on the joystick
             drivingGroup = UIFactory.Stretch("Driving", safe);
             var br = new Vector2(1f, 0f);
-            throttle = UIFactory.RoundButton(drivingGroup, "Throttle", "ACCÉLÉRER", br, new Vector2(-175f, 215f), 230f, UIFactory.Accent, 28);
-            brake = UIFactory.RoundButton(drivingGroup, "Brake", "FREIN", br, new Vector2(-430f, 140f), 190f, new Color(1f, 0.3f, 0.25f), 30);
-            wheelie = UIFactory.RoundButton(drivingGroup, "Wheelie", "WHEELING", br, new Vector2(-120f, 460f), 140f, new Color(1f, 0.78f, 0.2f), 20);
-            drift = UIFactory.RoundButton(drivingGroup, "Drift", "DÉRAPAGE", br, new Vector2(-305f, 400f), 140f, new Color(0.35f, 0.7f, 1f), 20);
+            brake = UIFactory.RoundButton(drivingGroup, "Brake", "FREIN", br, new Vector2(-200f, 190f), 240f, new Color(1f, 0.3f, 0.25f), 34);
+            wheelie = UIFactory.RoundButton(drivingGroup, "Wheelie", "WHEELING", br, new Vector2(-430f, 120f), 160f, new Color(1f, 0.78f, 0.2f), 22);
 
             // contextual interaction (mount / dismount)
-            interact = UIFactory.PillButton(safe, "Interact", "MONTER", br, new Vector2(-330f, 610f), new Vector2(360f, 96f), 32);
+            interact = UIFactory.PillButton(safe, "Interact", "MONTER", br, new Vector2(-250f, 420f), new Vector2(330f, 92f), 32);
             interactLabel = interact.GetComponentInChildren<Text>();
             interact.Pressed += InputHub.RequestInteract;
 
-            // speedometer (bottom centre)
-            speedPanel = UIFactory.NewRect("Speedometer", safe, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(380f, 170f));
+            BuildWallet(safe);
+            BuildScooterCard(safe);
+            BuildTopRight(safe);
+            BuildSpeedometer(safe);
+
+            var fpsRt = UIFactory.NewRect("Fps", safe, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(520f, 36f));
+            fpsText = UIFactory.Label(fpsRt, "", 22, new Color(1f, 1f, 1f, 0.7f), TextAnchor.MiddleCenter, FontStyle.Normal);
+            var hintRt = UIFactory.NewRect("Hint", safe, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 250f), new Vector2(1200f, 60f));
+            hintText = UIFactory.Label(hintRt, "Approche-toi de la trottinette et appuie sur MONTER", 34, Color.white);
+        }
+
+        void BuildWallet(RectTransform safe)
+        {
+            var card = UIFactory.NewRect("Wallet", safe, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -24f), new Vector2(360f, 110f));
+            UIFactory.AddImage(card, UIFactory.Rounded, UIFactory.Panel, false);
+            var coin = UIFactory.NewRect("Coin", card, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 14f), new Vector2(56f, 56f));
+            var coinImg = coin.gameObject.AddComponent<RawImage>();
+            coinImg.texture = Icon("coin");
+            coinImg.color = new Color(1f, 0.82f, 0.25f);
+            coinImg.raycastTarget = false;
+            var moneyRt = UIFactory.NewRect("Money", card, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(88f, 14f), new Vector2(260f, 56f));
+            moneyText = UIFactory.Label(moneyRt, "", 40, Color.white, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
+            var lvlRt = UIFactory.NewRect("Level", card, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(18f, 12f), new Vector2(110f, 28f));
+            levelText = UIFactory.Label(lvlRt, "", 20, UIFactory.Accent, TextAnchor.MiddleLeft);
+            var xpBg = UIFactory.NewRect("XpBg", card, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(118f, 22f), new Vector2(220f, 10f));
+            UIFactory.AddImage(xpBg, UIFactory.RoundedSmall, new Color(1f, 1f, 1f, 0.15f), false);
+            var xp = UIFactory.NewRect("XpFill", xpBg, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(0f, 10f));
+            xpFill = UIFactory.AddImage(xp, UIFactory.RoundedSmall, UIFactory.Accent, false);
+        }
+
+        void BuildScooterCard(RectTransform safe)
+        {
+            scooterCard = UIFactory.NewRect("ScooterCard", safe, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -146f), new Vector2(360f, 128f));
+            UIFactory.AddImage(scooterCard, UIFactory.Rounded, UIFactory.Panel, false);
+            var accent = UIFactory.NewRect("Accent", scooterCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(6f, 96f));
+            UIFactory.AddImage(accent, UIFactory.RoundedSmall, UIFactory.Accent, false);
+            var nameRt = UIFactory.NewRect("Name", scooterCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -12f), new Vector2(320f, 40f));
+            scooterName = UIFactory.Label(nameRt, "", 30, Color.white, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
+            var infoRt = UIFactory.NewRect("Info", scooterCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -52f), new Vector2(320f, 30f));
+            scooterInfo = UIFactory.Label(infoRt, "", 20, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Normal);
+            var batIcon = UIFactory.NewRect("BatteryIcon", scooterCard, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(26f, 14f), new Vector2(36f, 36f));
+            var bi = batIcon.gameObject.AddComponent<RawImage>();
+            bi.texture = Icon("battery");
+            bi.raycastTarget = false;
+            var batBg = UIFactory.NewRect("BatteryBg", scooterCard, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(70f, 27f), new Vector2(190f, 12f));
+            UIFactory.AddImage(batBg, UIFactory.RoundedSmall, new Color(1f, 1f, 1f, 0.15f), false);
+            var bf = UIFactory.NewRect("BatteryFill", batBg, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(190f, 12f));
+            batteryFill = UIFactory.AddImage(bf, UIFactory.RoundedSmall, UIFactory.Accent, false);
+            var batTxt = UIFactory.NewRect("BatteryText", scooterCard, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(272f, 15f), new Vector2(80f, 36f));
+            scooterBattery = UIFactory.Label(batTxt, "", 22, Color.white, TextAnchor.MiddleLeft);
+        }
+
+        void BuildTopRight(RectTransform safe)
+        {
+            string[] icons = { "settings", "profile", "phone" };
+            string[] names = { "Settings", "Profile", "Phone" };
+            for (int i = 0; i < icons.Length; i++)
+            {
+                var rt = UIFactory.NewRect(names[i], safe, new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-70f - i * 112f, -70f), new Vector2(96f, 96f));
+                var bg = UIFactory.AddImage(rt, UIFactory.Circle, UIFactory.Panel);
+                var iconRt = UIFactory.NewRect("Icon", rt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(50f, 50f));
+                var img = iconRt.gameObject.AddComponent<RawImage>();
+                img.texture = Icon(icons[i]);
+                img.raycastTarget = false;
+                var btn = rt.gameObject.AddComponent<HoldButton>();
+                btn.visual = bg;
+                btn.idle = UIFactory.Panel;
+                btn.held = new Color(UIFactory.Accent.r, UIFactory.Accent.g, UIFactory.Accent.b, 0.85f);
+                int index = i;
+                btn.Pressed += () =>
+                {
+                    if (index == 0) SettingsRequested?.Invoke();
+                    else if (index == 1) ProfileRequested?.Invoke();
+                    else PhoneRequested?.Invoke();
+                };
+            }
+        }
+
+        void BuildSpeedometer(RectTransform safe)
+        {
+            speedPanel = UIFactory.NewRect("Speedometer", safe, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(300f, 150f));
             UIFactory.AddImage(speedPanel, UIFactory.Rounded, UIFactory.Panel, false);
-            var speedRt = UIFactory.NewRect("Speed", speedPanel, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-30f, -10f), new Vector2(200f, 100f));
-            speedText = UIFactory.Label(speedRt, "0", 84, Color.white);
-            var unitRt = UIFactory.NewRect("Unit", speedPanel, new Vector2(0.5f, 1f), new Vector2(0f, 1f), new Vector2(72f, -48f), new Vector2(100f, 40f));
-            unitText = UIFactory.Label(unitRt, "km/h", 26, new Color(1f, 1f, 1f, 0.75f), TextAnchor.MiddleLeft);
-            var batBg = UIFactory.NewRect("BatteryBg", speedPanel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-40f, 26f), new Vector2(220f, 16f));
-            UIFactory.AddImage(batBg, UIFactory.Rounded, new Color(1f, 1f, 1f, 0.18f), false);
-            var batFill = UIFactory.NewRect("BatteryFill", batBg, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(220f, 16f));
-            batteryFill = UIFactory.AddImage(batFill, UIFactory.Rounded, UIFactory.Accent, false);
-            var batTxtRt = UIFactory.NewRect("BatteryText", speedPanel, new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(80f, 14f), new Vector2(90f, 40f));
-            batteryText = UIFactory.Label(batTxtRt, "100%", 24, Color.white, TextAnchor.MiddleLeft);
+            var speedRt = UIFactory.NewRect("Speed", speedPanel, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(260f, 100f));
+            speedText = UIFactory.Label(speedRt, "0", 86, Color.white, TextAnchor.MiddleCenter, FontStyle.BoldAndItalic);
+            var unitRt = UIFactory.NewRect("Unit", speedPanel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(200f, 34f));
+            UIFactory.Label(unitRt, "km/h", 24, UIFactory.TextDim, TextAnchor.MiddleCenter, FontStyle.Italic);
             // ride mode chip (tap to cycle)
-            modeButton = UIFactory.PillButton(safe, "Mode", "SPORT", new Vector2(0.5f, 0f), new Vector2(260f, 70f), new Vector2(150f, 64f), 24);
+            modeButton = UIFactory.PillButton(safe, "Mode", "SPORT", new Vector2(0.5f, 0f), new Vector2(240f, 62f), new Vector2(150f, 60f), 24);
             modeText = modeButton.GetComponentInChildren<Text>();
             modeButton.Pressed += CycleMode;
-
-            // top bar
-            var infoRt = UIFactory.NewRect("Info", safe, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(900f, 50f));
-            infoText = UIFactory.Label(infoRt, "", 30, Color.white);
-            var fpsRt = UIFactory.NewRect("Fps", safe, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -20f), new Vector2(520f, 40f));
-            fpsText = UIFactory.Label(fpsRt, "", 22, new Color(1f, 1f, 1f, 0.7f), TextAnchor.UpperLeft, FontStyle.Normal);
-            fpsText.text = "Electric Ride " + version;
-            respawn = UIFactory.PillButton(safe, "Respawn", "REPLACER", new Vector2(1f, 1f), new Vector2(-120f, -50f), new Vector2(200f, 64f), 22);
-            respawn.Pressed += () => RespawnRequested?.Invoke();
-            var hintRt = UIFactory.NewRect("Hint", safe, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 230f), new Vector2(1100f, 60f));
-            hintText = UIFactory.Label(hintRt, "Approche-toi de la trottinette et appuie sur MONTER", 34, Color.white);
         }
 
         void CycleMode()
@@ -152,10 +217,9 @@ namespace ElectricRide.UI
         void ReadInputs()
         {
             Vector2 move = joystick != null ? joystick.Value : Vector2.zero;
-            bool thr = throttle != null && throttle.IsHeld && throttle.gameObject.activeInHierarchy;
+            bool thr = false;
             bool brk = brake != null && brake.IsHeld && brake.gameObject.activeInHierarchy;
             bool whl = wheelie != null && wheelie.IsHeld && wheelie.gameObject.activeInHierarchy;
-            bool dft = drift != null && drift.IsHeld && drift.gameObject.activeInHierarchy;
 #if ENABLE_INPUT_SYSTEM
             var kb = Keyboard.current;
             if (kb != null)
@@ -166,10 +230,9 @@ namespace ElectricRide.UI
                 if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) k.x += 1f;
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) k.x -= 1f;
                 if (k != Vector2.zero && move.sqrMagnitude < 0.01f) move = Vector2.ClampMagnitude(k, 1f) * (kb.leftShiftKey.isPressed ? 1f : 0.7f);
-                thr |= kb.spaceKey.isPressed;
+                thr = kb.spaceKey.isPressed;
                 brk |= kb.bKey.isPressed;
                 whl |= kb.qKey.isPressed;
-                dft |= kb.leftCtrlKey.isPressed;
                 if (kb.eKey.wasPressedThisFrame) InputHub.RequestInteract();
                 if (kb.mKey.wasPressedThisFrame) CycleMode();
             }
@@ -178,7 +241,6 @@ namespace ElectricRide.UI
             InputHub.Throttle = thr;
             InputHub.Brake = brk;
             InputHub.Wheelie = whl;
-            InputHub.Drift = dft;
         }
 
         void RefreshVisibility()
@@ -191,11 +253,12 @@ namespace ElectricRide.UI
             SetActive(modeButton, riding);
             bool canMount = onFoot && player.NearbyScooter != null;
             SetActive(interact, canMount || riding);
+            SetActive(scooterCard, player.CurrentScooter != null || player.NearbyScooter != null);
             if (interactLabel != null) interactLabel.text = riding ? "DESCENDRE" : "MONTER";
             if (hintText != null)
             {
                 hintTimer -= Time.deltaTime;
-                if (riding) hintText.text = "Joystick : tourner   ·   ACCÉLÉRER / FREIN à droite";
+                if (riding) hintText.text = "Joystick : avant = accélérer · arrière = freiner · côtés = tourner";
                 bool show = hintTimer > 0f || (onFoot && player.NearbyScooter == null && Time.timeSinceLevelLoad < 40f);
                 hintText.enabled = show;
             }
@@ -208,33 +271,49 @@ namespace ElectricRide.UI
 
         void RefreshTexts()
         {
+            var settings = GameSettings.Ensure();
             fpsFrames++;
             fpsTimer += Time.unscaledDeltaTime;
             if (fpsTimer >= 0.5f)
             {
-                fpsText.text = $"Electric Ride {Application.version} · {Mathf.RoundToInt(fpsFrames / fpsTimer)} FPS";
+                fpsText.text = settings.showFps ? $"{Mathf.RoundToInt(fpsFrames / fpsTimer)} FPS · v{Application.version}" : "";
                 fpsFrames = 0;
                 fpsTimer = 0f;
             }
-            var s = player != null ? player.CurrentScooter : null;
-            if (s != null && player.State == PlayerState.Riding)
+
+            var profile = PlayerProfile.Ensure();
+            if (profile.money != shownMoney)
             {
-                speedText.text = Mathf.RoundToInt(s.SpeedKmh).ToString();
+                shownMoney = profile.money;
+                moneyText.text = PlayerProfile.FormatMoney(profile.money);
+            }
+            if (profile.xp != shownXp)
+            {
+                shownXp = profile.xp;
+                profile.LevelProgress(out int inLevel, out int needed);
+                levelText.text = "NIV. " + profile.level;
+                ((RectTransform)xpFill.transform).sizeDelta = new Vector2(220f * Mathf.Clamp01(inLevel / (float)Mathf.Max(1, needed)), 10f);
+            }
+
+            var s = player != null ? (player.CurrentScooter != null ? player.CurrentScooter : player.NearbyScooter) : null;
+            if (s != null && s.spec != null)
+            {
+                scooterName.text = s.spec.displayName;
+                bool riding = player.State == PlayerState.Riding && player.CurrentScooter == s;
+                scooterInfo.text = riding
+                    ? $"Catégorie {s.spec.category} · max {Mathf.RoundToInt(s.CurrentLimitKmh)} km/h · {s.TripMeters / 1000f:0.00} km"
+                    : $"Catégorie {s.spec.category} · {Mathf.RoundToInt(s.spec.topSpeedKmh)} km/h max";
                 float bat = s.BatteryPercent;
-                batteryText.text = Mathf.RoundToInt(bat) + "%";
-                var size = ((RectTransform)batteryFill.transform).sizeDelta;
-                size.x = 220f * Mathf.Clamp01(bat / 100f);
-                ((RectTransform)batteryFill.transform).sizeDelta = size;
+                scooterBattery.text = Mathf.RoundToInt(bat) + "%";
+                ((RectTransform)batteryFill.transform).sizeDelta = new Vector2(190f * Mathf.Clamp01(bat / 100f), 12f);
                 batteryFill.color = bat > 20f ? UIFactory.Accent : new Color(1f, 0.35f, 0.25f);
-                string mode = s.rideMode == RideMode.Eco ? "ECO" : s.rideMode == RideMode.Drive ? "DRIVE" : "SPORT";
-                modeText.text = mode;
-                infoText.text = $"{s.spec.displayName}  ·  max {Mathf.RoundToInt(s.CurrentLimitKmh)} km/h  ·  {s.TripMeters / 1000f:0.00} km";
             }
-            else if (player != null && player.NearbyScooter != null)
+            var cur = player != null ? player.CurrentScooter : null;
+            if (cur != null && player.State == PlayerState.Riding)
             {
-                infoText.text = player.NearbyScooter.spec.displayName + " · " + Mathf.RoundToInt(player.NearbyScooter.spec.topSpeedKmh) + " km/h";
+                speedText.text = Mathf.RoundToInt(cur.SpeedKmh).ToString();
+                modeText.text = cur.rideMode == RideMode.Eco ? "ECO" : cur.rideMode == RideMode.Drive ? "DRIVE" : "SPORT";
             }
-            else infoText.text = "";
         }
     }
 }

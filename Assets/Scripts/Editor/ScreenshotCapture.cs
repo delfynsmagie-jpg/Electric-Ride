@@ -47,6 +47,8 @@ namespace ElectricRide.EditorTools
             var city = CityBuilder.Build(1234);
             var cam = EnvironmentSetup.CreateCamera();
             cam.fieldOfView = 60f;
+            var shops = city.landmarks;
+            Func<string, Vector3> L = id => shops.Find(l => l.id == id).position;
 
             // 1. spawn: player standing next to the parked starter scooter
             var parked = ScooterFactory.Create(ScooterCatalog.Starter, city.scooterSpawn, city.scooterRotation, true, false);
@@ -79,15 +81,132 @@ namespace ElectricRide.EditorTools
             }
             Shot(cam, dir, "04_collection", new Vector3(-1.5f, 1.4f, -146f), new Vector3(-8f, 0.5f, -146f), 55f);
 
-            // 5. plaza with fountain and terrace
-            Shot(cam, dir, "05_place", new Vector3(18f, 3.2f, -26f), new Vector3(46f, 1.5f, 4f));
+            // 5. the plaza and its shops seen from the avenue
+            Shot(cam, dir, "05_place_boutiques", new Vector3(4f, 3.4f, -20f), new Vector3(40f, 3f, 10f), 66f);
+            // 6. aerial view of the city
+            Shot(cam, dir, "06_vue_aerienne", new Vector3(-30f, 120f, -300f), new Vector3(-10f, 0f, -20f), 60f);
+            // 7. shops close: showroom, clothes and pets
+            Shot(cam, dir, "07_showroom", L("showroom") + new Vector3(-14f, 2.2f, 10f), L("showroom") + new Vector3(4f, 3.5f, -2f), 60f);
+            Shot(cam, dir, "08_vetements_animalerie", new Vector3(6f, 2.4f, 44f), new Vector3(24f, 3.4f, 62f), 62f);
+            Shot(cam, dir, "09_cafe_atelier", new Vector3(50f, 2.2f, 6f), new Vector3(80f, 3.5f, -14f), 64f);
+            // 10. the park and its pond
+            Shot(cam, dir, "10_parc", new Vector3(-50f, 2.6f, -22f), new Vector3(-92f, 1f, 8f), 62f);
+            // 11. woods trail
+            Shot(cam, dir, "11_bois", new Vector3(-36f, 1.8f, 150f), new Vector3(-60f, 1.5f, 154f), 64f);
+            // 12. residential street
+            Shot(cam, dir, "12_rue_des_lilas", new Vector3(18f, 2f, 150f), new Vector3(60f, 2f, 150f), 62f);
+            // 13. sports ground and depot
+            Shot(cam, dir, "13_stade", new Vector3(-58f, 6f, -110f), new Vector3(-100f, 0f, -150f), 62f);
+            Shot(cam, dir, "14_depot", new Vector3(118f, 3f, -120f), new Vector3(130f, 3f, -180f), 62f);
 
-            // 6. the avenue from above
-            Shot(cam, dir, "06_avenue", new Vector3(0f, 42f, -195f), new Vector3(0f, 0f, -20f), 55f);
+            // 15. riding pose in a turn and in a wheelie
+            var lean = ScooterFactory.Create(ScooterCatalog.Get("storm_gt") ?? ScooterCatalog.Starter, new Vector3(-3.5f, 0f, 120f), Quaternion.Euler(0f, 180f, 0f), true, false);
+            var leaner = PlayerController.Create(lean.transform.position, lean.transform.rotation, Outfit.Default);
+            Mount(leaner, lean);
+            lean.transform.rotation = Quaternion.Euler(0f, 180f, 12f);
+            Settle(leaner, lean);
+            Shot(cam, dir, "15_virage", lean.transform.position + new Vector3(2.5f, 1.3f, -4f), lean.transform.position + Vector3.up * 0.9f, 50f);
+            var wh = ScooterFactory.Create(ScooterCatalog.Get("storm_gt") ?? ScooterCatalog.Starter, new Vector3(3.5f, 0f, 100f), Quaternion.identity, true, false);
+            var wr = PlayerController.Create(wh.transform.position, wh.transform.rotation, Outfit.Default);
+            Mount(wr, wh);
+            wh.transform.rotation = Quaternion.Euler(-18f, 0f, 0f);
+            SetWheelie(wh, 1f);
+            Settle(wr, wh);
+            Shot(cam, dir, "16_wheeling", wh.transform.position + new Vector3(4.2f, 1.1f, 1f), wh.transform.position + Vector3.up * 0.9f, 48f);
 
-            // 7. street level towards the towers
-            Shot(cam, dir, "07_tours", new Vector3(6f, 1.7f, -70f), new Vector3(-40f, 25f, -10f), 62f);
+            // key art for the loading screen: rider on the avenue in front of the plaza
+            var art = ScooterFactory.Create(ScooterCatalog.Get("storm_gt") ?? ScooterCatalog.Starter, new Vector3(5f, 0f, -12f), Quaternion.Euler(0f, 12f, 0f), true, false);
+            art.SetPower(true);
+            var artRider = PlayerController.Create(art.transform.position, art.transform.rotation, Outfit.Default);
+            Mount(artRider, art);
+            Settle(artRider, art);
+            RefreshScooter(art, true);
+            string keyArt = "Assets/Resources/ElectricRide/Art/loading_keyart.png";
+            ShotTo(cam, keyArt, 1920, 1080, art.transform.position + new Vector3(-2.6f, 0.6f, 3.6f), art.transform.position + new Vector3(1.2f, 1.6f, -2f), 58f);
+            File.Copy(keyArt, Path.Combine(dir, "17_image_chargement.png"), true);
+            AssetDatabase.ImportAsset(keyArt);
+
+            // the real UI screens rendered through a camera
+            UICaptures(cam, dir, city, art, artRider);
             Debug.Log("[Screenshots] done: " + Path.GetFullPath(dir));
+        }
+
+        static void SetWheelie(ScooterController s, float amount)
+        {
+            var prop = typeof(ScooterController).GetProperty("WheelieAmount");
+            prop?.GetSetMethod(true)?.Invoke(s, new object[] { amount });
+        }
+
+        static void Settle(PlayerController p, ScooterController s)
+        {
+            // the physics is not running: give the animator the lean the scooter shows
+            Vector3 fwd = s.transform.forward;
+            Vector3 refUp = Vector3.ProjectOnPlane(Vector3.up, fwd);
+            float roll = Vector3.SignedAngle(refUp, s.transform.up, fwd);
+            typeof(ScooterController).GetProperty("RollDegrees")?.GetSetMethod(true)?.Invoke(s, new object[] { roll });
+            var anim = p.GetComponent<HumanoidAnimator>();
+            if (anim == null) return;
+            for (int i = 0; i < 4; i++) anim.Evaluate(0.2f);
+        }
+
+        static void UICaptures(Camera cam, string dir, CityBuilder.Result city, ScooterController scooter, PlayerController player)
+        {
+            GameSettings.Load();
+            PlayerProfile.Load();
+            var profile = PlayerProfile.Ensure();
+            profile.playerName = "Leandro";
+            profile.money = 1250;
+            profile.totalMeters = 12400;
+            profile.xp = 260;
+            profile.level = PlayerProfile.LevelForXp(profile.xp);
+            cam.transform.SetPositionAndRotation(new Vector3(4f, 2.2f, -22f), Quaternion.LookRotation(new Vector3(30f, 0f, 30f)));
+
+            // loading screen
+            var loading = ElectricRide.UI.LoadingScreen.Create("0.2");
+            loading.SetProgress(0.64f, "La place et les boutiques");
+            RenderUI(cam, dir, "18_ecran_chargement", loading.GetComponent<Canvas>(), loading.SnapProgress);
+            UnityEngine.Object.DestroyImmediate(loading.gameObject);
+
+            // HUD while riding
+            var hud = ElectricRide.UI.GameHUD.Create(player, "0.2");
+            player.GetType().GetProperty("State").GetSetMethod(true)?.Invoke(player, new object[] { PlayerState.Riding });
+            player.GetType().GetProperty("CurrentScooter").GetSetMethod(true)?.Invoke(player, new object[] { scooter });
+            hud.SendMessage("Update", SendMessageOptions.DontRequireReceiver);
+            cam.transform.SetPositionAndRotation(scooter.transform.position + new Vector3(0f, 2.2f, -4.4f) , Quaternion.LookRotation(new Vector3(0f, -0.15f, 1f)));
+            RenderUI(cam, dir, "19_hud", hud.GetComponent<Canvas>(), null);
+
+            var menus = ElectricRide.UI.MenuManager.Create(hud, player, () => scooter);
+            menus.OpenProfile();
+            RenderUI(cam, dir, "20_profil", menus.GetComponent<Canvas>(), null);
+            menus.OpenSettings();
+            RenderUI(cam, dir, "21_parametres", menus.GetComponent<Canvas>(), null);
+            menus.OpenPhone();
+            RenderUI(cam, dir, "22_telephone", menus.GetComponent<Canvas>(), null);
+            menus.Close();
+            Time.timeScale = 1f;
+            AudioListener.pause = false;
+        }
+
+        static void RenderUI(Camera cam, string dir, string name, Canvas canvas, Action beforeRender)
+        {
+            if (canvas == null) return;
+            var mode = canvas.renderMode;
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = cam;
+            canvas.planeDistance = 1f;
+            var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            cam.targetTexture = rt;
+            beforeRender?.Invoke();
+            Canvas.ForceUpdateCanvases();
+            cam.Render();
+            Canvas.ForceUpdateCanvases();
+            cam.Render();
+            Save(rt, Path.Combine(dir, name + ".png"), Width, Height);
+            cam.targetTexture = null;
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+            canvas.renderMode = mode;
+            Debug.Log("[Screenshots] " + name);
         }
 
         static void RefreshScooter(ScooterController s, bool lights = false)
@@ -127,25 +246,35 @@ namespace ElectricRide.EditorTools
 
         static void Shot(Camera cam, string dir, string name, Vector3 position, Vector3 target, float fov = 60f)
         {
+            ShotTo(cam, Path.Combine(dir, name + ".png"), Width, Height, position, target, fov);
+            Debug.Log("[Screenshots] " + name);
+        }
+
+        static void ShotTo(Camera cam, string file, int w, int h, Vector3 position, Vector3 target, float fov)
+        {
             cam.transform.position = position;
             cam.transform.rotation = Quaternion.LookRotation(target - position, Vector3.up);
             cam.fieldOfView = fov;
-            var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
             cam.targetTexture = rt;
             cam.Render(); // warm-up: the first render can miss shadows, textures and reflections
             cam.Render();
-            var prev = RenderTexture.active;
-            RenderTexture.active = rt;
-            var tex = new Texture2D(Width, Height, TextureFormat.RGB24, false);
-            tex.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
-            tex.Apply();
-            RenderTexture.active = prev;
+            Save(rt, file, w, h);
             cam.targetTexture = null;
-            File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
-            UnityEngine.Object.DestroyImmediate(tex);
             rt.Release();
             UnityEngine.Object.DestroyImmediate(rt);
-            Debug.Log("[Screenshots] " + name);
+        }
+
+        static void Save(RenderTexture rt, string file, int w, int h)
+        {
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            File.WriteAllBytes(file, tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
         }
     }
 }

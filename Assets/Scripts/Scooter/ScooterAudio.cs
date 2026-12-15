@@ -1,4 +1,5 @@
 using ElectricRide.Audio;
+using ElectricRide.Core;
 using UnityEngine;
 
 namespace ElectricRide.Scooter
@@ -51,19 +52,19 @@ namespace ElectricRide.Scooter
             float speedRatio = Mathf.Clamp01(controller.SpeedKmh / Mathf.Max(10f, controller.spec.topSpeedKmh));
             bool on = controller.PoweredOn;
             float load = on ? Mathf.Clamp01(controller.input.throttle) : 0f;
+            float gain = GameSettings.Ensure().engineVolume;
 
             float motorVol = on ? 0.05f + speedRatio * 0.18f + load * 0.22f : 0f;
-            motor.volume = Mathf.MoveTowards(motor.volume, motorVol, dt * 1.5f);
+            motor.volume = Mathf.MoveTowards(motor.volume, motorVol * gain, dt * 1.5f);
             motor.pitch = controller.spec.motorPitch * (0.55f + speedRatio * 1.25f + load * 0.08f);
 
             bool grounded = controller.Front.grounded || controller.Rear.grounded;
             float rollVol = grounded ? Mathf.Clamp01(controller.SpeedKmh / 30f) * 0.35f : 0f;
-            roll.volume = Mathf.MoveTowards(roll.volume, rollVol, dt * 2f);
+            roll.volume = Mathf.MoveTowards(roll.volume, rollVol * gain, dt * 2f);
             roll.pitch = 0.7f + speedRatio * 0.6f;
 
             bool hardBrake = controller.IsBraking && controller.input.brake > 0.6f && controller.SpeedKmh > 8f;
-            float drift = controller.IsDrifting ? 0.3f : 0f;
-            squeal.volume = Mathf.MoveTowards(squeal.volume, hardBrake ? 0.18f : drift, dt * 3f);
+            squeal.volume = Mathf.MoveTowards(squeal.volume, hardBrake ? 0.18f * gain : 0f, dt * 3f);
         }
     }
 }

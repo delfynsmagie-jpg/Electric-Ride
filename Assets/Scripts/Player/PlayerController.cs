@@ -155,18 +155,45 @@ namespace ElectricRide.Player
         {
             var s = CurrentScooter;
             if (s == null) { ForceOnFoot(); return; }
-            Vector2 m = Vector2.ClampMagnitude(InputHub.Move, 1f);
-            var input = new ScooterInput
-            {
-                steer = Mathf.Sign(m.x) * Mathf.Pow(Mathf.Abs(m.x), 1.35f),
-                throttle = InputHub.Throttle ? 1f : Mathf.Clamp01((m.y - 0.25f) / 0.7f),
-                brake = InputHub.Brake ? 1f : (m.y < -0.35f && s.ForwardSpeed > 0.8f ? Mathf.Clamp01((-m.y - 0.35f) / 0.6f) * 0.7f : 0f),
-                reverse = m.y < -0.5f && s.ForwardSpeed < 0.8f && !InputHub.Throttle,
-                wheelie = InputHub.Wheelie,
-                drift = InputHub.Drift
-            };
-            s.input = input;
+            s.input = RidingInput(InputHub.Move, InputHub.Throttle, InputHub.Brake, InputHub.Wheelie, s.ForwardSpeed);
+            RecordRide(s);
             if (InputHub.ConsumeInteract()) BeginDismount();
+        }
+
+        /// <summary>
+        /// One joystick drives the scooter: forward = throttle (full at 45° so you can steer
+        /// and accelerate together), backward = brake (then slow reverse when stopped),
+        /// sideways = steering with a soft centre.
+        /// </summary>
+        public static ScooterInput RidingInput(Vector2 stick, bool throttleKey, bool brakeButton, bool wheelie, float forwardSpeed)
+        {
+            Vector2 m = Vector2.ClampMagnitude(stick, 1f);
+            float steer = Mathf.Clamp(m.x / 0.85f, -1f, 1f);
+            float throttle = throttleKey ? 1f : Mathf.Clamp01((m.y - 0.15f) / 0.55f);
+            float pull = Mathf.Clamp01((-m.y - 0.25f) / 0.6f);
+            return new ScooterInput
+            {
+                steer = Mathf.Sign(steer) * Mathf.Pow(Mathf.Abs(steer), 1.3f),
+                throttle = throttle,
+                brake = brakeButton ? 1f : (forwardSpeed > 0.8f ? pull : 0f),
+                reverse = pull > 0.4f && forwardSpeed < 0.8f && !throttleKey,
+                wheelie = wheelie
+            };
+        }
+
+        float lastTrip = -1f, saveTimer;
+
+        void RecordRide(ScooterController s)
+        {
+            float trip = s.TripMeters;
+            if (lastTrip < 0f || trip < lastTrip) lastTrip = trip;
+            float delta = trip - lastTrip;
+            lastTrip = trip;
+            float dt = Time.deltaTime;
+            var profile = PlayerProfile.Ensure();
+            profile.AddRide(delta, dt, s.SpeedKmh);
+            saveTimer += dt;
+            if (saveTimer > 15f) { saveTimer = 0f; profile.Save(); }
         }
 
         public void BeginDismount()
@@ -223,6 +250,8 @@ namespace ElectricRide.Player
 
         void ForceOnFoot()
         {
+            lastTrip = -1f;
+            if (PlayerProfile.Current != null) PlayerProfile.Current.Save();
             transform.SetParent(null, true);
             Vector3 fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
             if (fwd.sqrMagnitude > 1e-4f) transform.rotation = Quaternion.LookRotation(fwd.normalized, Vector3.up);

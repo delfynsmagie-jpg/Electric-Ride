@@ -14,7 +14,7 @@ namespace ElectricRide.Scooter
     {
         struct Mats
         {
-            public Material body, accent, grip, rubber, tire, alu, disc, dark, reflector, head, tail, display;
+            public Material body, accent, grip, rubber, tire, alu, disc, dark, reflector, head, tail, display, glow, cable;
         }
 
         static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
@@ -35,6 +35,8 @@ namespace ElectricRide.Scooter
             m.head = MaterialLibrary.CreateEmissiveInstance("sc_headlight", new Color(0.9f, 0.92f, 0.95f), Color.black);
             m.tail = MaterialLibrary.CreateEmissiveInstance("sc_taillight", new Color(0.5f, 0.02f, 0.02f), Color.black);
             m.display = MaterialLibrary.CreateEmissiveInstance("sc_display", new Color(0.02f, 0.05f, 0.04f), Color.black);
+            m.glow = MaterialLibrary.Emissive("sc_glow_" + Hex(s.accentColor), s.accentColor, s.accentColor * 1.6f);
+            m.cable = MaterialLibrary.Lit("sc_cable", new Color(0.03f, 0.03f, 0.035f), 0.5f);
             return m;
         }
 
@@ -114,6 +116,20 @@ namespace ElectricRide.Scooter
                 Quaternion.Euler(-(158f - 90f), 0f, 0f), Vector2.one);
             // rear deck support / dropout bridge
             body[m.body].AddBox(new Vector3(0f, deckTop - th * 0.5f, deckRear - 0.015f), new Vector3(s.deckWidth * 0.85f, th, 0.04f), 1f);
+            // LED strip under the deck (glows on the ground with the bloom)
+            float bellyY = deckTop - th - (cat >= 2 ? 0.038f : 0.002f);
+            foreach (float sx in new[] { -1f, 1f })
+                body[m.glow].AddBox(new Vector3(sx * s.deckWidth * 0.36f, bellyY, 0f), new Vector3(0.006f, 0.004f, s.deckLength * 0.7f), 1f);
+            // rubber mudflap at the end of the rear fender
+            float flapA = 170f * Mathf.Deg2Rad;
+            Vector3 flapPos = rearHub + new Vector3(0f, Mathf.Sin(flapA), Mathf.Cos(flapA)) * fenderR + new Vector3(0f, -0.03f, -0.004f);
+            body[m.rubber].AddBox(flapPos, new Vector3(s.tireWidth + 0.02f, 0.06f, 0.004f), 1f);
+            // charging port cover and screws on the deck sides
+            body[m.dark].AddBox(new Vector3(s.deckWidth * 0.5f + 0.003f, deckTop - th * 0.5f, deckRear + 0.12f), new Vector3(0.004f, th * 0.5f, 0.03f), 1f);
+            for (int i = 0; i < 4; i++)
+                foreach (float sx in new[] { -1f, 1f })
+                    body[m.alu].AddCylinder(new Vector3(sx * (s.deckWidth * 0.5f + 0.001f), deckTop - th * 0.25f, deckRear + 0.06f + i * (s.deckLength - 0.12f) / 3f),
+                        0.004f, 0.003f, 6, Quaternion.Euler(0f, 0f, sx * -90f));
 
             body.Emit(vis, "Body");
 
@@ -188,7 +204,37 @@ namespace ElectricRide.Scooter
             }
             // bell
             st[m.alu].AddCylinder(new Vector3(-half + 0.16f, barY + 0.012f, 0f), 0.018f, 0.012f, 10, Quaternion.identity);
+            // brake and throttle cables: from the levers, looping in front of the stem, down to the crown
+            var cableEnd = new Vector3(0f, crown + 0.16f, tube + 0.006f);
+            foreach (float sx in new[] { -1f, 1f, 0.6f })
+            {
+                Vector3 a = new Vector3(sx * (half - 0.13f), barY - 0.006f, 0.02f);
+                Vector3 c1 = a + new Vector3(0f, -0.02f, 0.09f);
+                Vector3 c2 = new Vector3(sx * 0.03f, barY - 0.18f, tube + 0.08f);
+                AddCable(st[m.cable], a, c1, c2, new Vector3(sx * 0.006f, barY - 0.26f, tube + 0.008f), 0.0028f);
+            }
+            st[m.cable].AddTube(new Vector3(0f, barY - 0.26f, tube + 0.008f), cableEnd, 0.005f, 6);
+            for (int i = 0; i < 3; i++)
+                st[m.dark].AddCylinder(new Vector3(0f, Mathf.Lerp(cableEnd.y, barY - 0.26f, (i + 0.5f) / 3f), 0f), tube + 0.008f, 0.012f, 10, Quaternion.identity);
             st.Emit(steer, "Steer");
+
+            // live speed on the display, facing the rider
+            var dispText = new GameObject("DisplaySpeed") { layer = GameLayers.Actors };
+            dispText.transform.SetParent(steer, false);
+            dispText.transform.localPosition = new Vector3(0f, barY + 0.0365f, -0.016f);
+            dispText.transform.localRotation = Quaternion.Euler(60f, 0f, 0f); // readable by the rider, lying on the tilted screen
+            var tm = dispText.AddComponent<TextMesh>();
+            var font = ElectricRide.UI.UIFactory.Bold;
+            tm.font = font;
+            tm.fontSize = 64;
+            tm.characterSize = 0.0042f;
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.alignment = TextAlignment.Center;
+            tm.color = new Color(0.55f, 1f, 0.78f);
+            tm.text = "";
+            var tmr = dispText.GetComponent<MeshRenderer>();
+            if (tmr != null && font != null) tmr.sharedMaterial = font.material;
+            visuals.speedText = tm;
 
             // grips follow the handlebar
             ctrl.gripLeft.SetParent(steer, true);
@@ -356,6 +402,20 @@ namespace ElectricRide.Scooter
             pb[m.disc].AddCylinder(new Vector3(-(w * 0.5f + 0.004f), 0f, 0f), discR, 0.004f, 20, axleRot);
             pb[m.dark].AddCylinder(new Vector3(-(w * 0.5f + 0.003f), 0f, 0f), discR * 0.45f, 0.006f, 12, axleRot);
             pb.Emit(parent, "Wheel");
+        }
+
+        /// <summary>Thin cable along a cubic Bézier curve.</summary>
+        static void AddCable(MeshData d, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float radius)
+        {
+            const int steps = 8;
+            Vector3 prev = p0;
+            for (int i = 1; i <= steps; i++)
+            {
+                float t = i / (float)steps, u = 1f - t;
+                Vector3 p = u * u * u * p0 + 3f * u * u * t * p1 + 3f * u * t * t * p2 + t * t * t * p3;
+                d.AddTube(prev, p, radius, 5, false);
+                prev = p;
+            }
         }
 
         /// <summary>Coil spring along local +Y starting at base.</summary>

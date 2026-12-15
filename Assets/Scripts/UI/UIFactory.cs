@@ -11,11 +11,46 @@ namespace ElectricRide.UI
         public static readonly Color Panel = new Color(0.04f, 0.05f, 0.06f, 0.62f);
         public static readonly Color ButtonIdle = new Color(0f, 0f, 0f, 0.45f);
 
-        static Sprite circle, ring, rounded;
-        static Font font;
+        public static readonly Color TextDim = new Color(1f, 1f, 1f, 0.62f);
+        public static readonly Color Card = new Color(0.07f, 0.08f, 0.1f, 0.92f);
+        public static readonly Color CardLight = new Color(0.13f, 0.15f, 0.18f, 0.95f);
+
+        static Sprite circle, ring, rounded, roundedSmall;
+        static Font font, fontRegular, fontSemi, fontBold, fontBlack, fontDisplay;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { circle = ring = rounded = null; font = null; }
+        static void ResetStatics()
+        {
+            circle = ring = rounded = roundedSmall = null;
+            font = fontRegular = fontSemi = fontBold = fontBlack = fontDisplay = null;
+        }
+
+        static Font LoadFont(ref Font cache, string name)
+        {
+            if (cache == null) cache = Resources.Load<Font>("ElectricRide/Fonts/" + name);
+            return cache != null ? cache : DefaultFont;
+        }
+
+        /// <summary>Montserrat (OFL) in four weights, Anton for titles; Unity's font as fallback.</summary>
+        public static Font Regular => LoadFont(ref fontRegular, "Montserrat-Regular");
+        public static Font SemiBold => LoadFont(ref fontSemi, "Montserrat-SemiBold");
+        public static Font Bold => LoadFont(ref fontBold, "Montserrat-Bold");
+        public static Font ExtraBold => LoadFont(ref fontBlack, "Montserrat-ExtraBold");
+        public static Font Display => LoadFont(ref fontDisplay, "Anton-Regular");
+
+        public static Sprite RoundedSmall
+        {
+            get
+            {
+                if (roundedSmall == null)
+                {
+                    var t = ProceduralTextures.RoundedRect(48, 14);
+                    roundedSmall = Sprite.Create(t, new Rect(0, 0, 48, 48), new Vector2(0.5f, 0.5f), 100f, 0,
+                        SpriteMeshType.FullRect, new Vector4(16, 16, 16, 16));
+                }
+                return roundedSmall;
+            }
+        }
 
         public static Sprite Circle
         {
@@ -95,8 +130,19 @@ namespace ElectricRide.UI
             img.sprite = sprite;
             img.color = color;
             img.raycastTarget = raycast;
-            if (sprite == Rounded) img.type = UnityEngine.UI.Image.Type.Sliced;
+            if (sprite == Rounded || sprite == RoundedSmall) img.type = UnityEngine.UI.Image.Type.Sliced;
             return img;
+        }
+
+        static Font FontFor(FontStyle style)
+        {
+            switch (style)
+            {
+                case FontStyle.Normal: return Regular;
+                case FontStyle.Italic: return SemiBold;
+                case FontStyle.BoldAndItalic: return ExtraBold;
+                default: return Bold;
+            }
         }
 
         public static Text Label(Transform parent, string text, int size, Color color, TextAnchor align = TextAnchor.MiddleCenter,
@@ -104,12 +150,14 @@ namespace ElectricRide.UI
         {
             var rt = Stretch("Label", parent);
             var t = rt.gameObject.AddComponent<Text>();
-            t.font = DefaultFont;
+            var f = FontFor(style);
+            t.font = f;
             t.text = text;
             t.fontSize = size;
             t.color = color;
             t.alignment = align;
-            t.fontStyle = style;
+            // Montserrat ships real weights: only fall back to synthetic bold with Unity's font
+            t.fontStyle = f == DefaultFont ? style : FontStyle.Normal;
             t.raycastTarget = false;
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
             t.verticalOverflow = VerticalWrapMode.Overflow;

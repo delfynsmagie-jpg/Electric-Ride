@@ -26,6 +26,9 @@ namespace ElectricRide.Scooter
 
         public Material headlightMat, tailLightMat, displayMat;
         public Light headlight;
+        public TextMesh speedText;
+        float displayTimer;
+        int shownSpeed = -1;
 
         static readonly Color TailIdle = new Color(1.2f, 0.05f, 0.05f);
         static readonly Color TailBrake = new Color(6f, 0.25f, 0.2f);
@@ -35,6 +38,7 @@ namespace ElectricRide.Scooter
         float parkedTilt;
         bool lastPower;
         bool lastBrake;
+        LightsMode lastLights;
 
         void Start()
         {
@@ -90,20 +94,40 @@ namespace ElectricRide.Scooter
                 kickstand.localRotation = Quaternion.Slerp(kickstand.localRotation,
                     Quaternion.Euler(parked ? 0f : -80f, 0f, parked ? -25f : 0f), 10f * dt);
 
-            if (controller.PoweredOn != lastPower || controller.IsBraking != lastBrake) ApplyLights(false);
+            if (controller.PoweredOn != lastPower || controller.IsBraking != lastBrake || controller.lightsMode != lastLights) ApplyLights(true);
+
+            // the display shows the speed while the scooter is on
+            if (speedText != null)
+            {
+                displayTimer -= dt;
+                if (displayTimer <= 0f || forceLights)
+                {
+                    displayTimer = 0.12f;
+                    int v = controller.PoweredOn ? Mathf.RoundToInt(controller.SpeedKmh) : -1;
+                    if (forceLights && v < 0) v = 0;
+                    if (v != shownSpeed)
+                    {
+                        shownSpeed = v;
+                        speedText.text = v < 0 ? "" : v.ToString();
+                    }
+                }
+            }
         }
 
         void ApplyLights(bool force)
         {
-            bool on = controller != null && controller.PoweredOn;
+            bool powered = controller != null && controller.PoweredOn;
             bool braking = controller != null && controller.IsBraking;
-            if (!force && on == lastPower && braking == lastBrake) return;
-            lastPower = on;
+            var mode = controller != null ? controller.lightsMode : LightsMode.Auto;
+            if (!force && powered == lastPower && braking == lastBrake && mode == lastLights) return;
+            lastPower = powered;
             lastBrake = braking;
+            lastLights = mode;
+            bool on = powered && mode != LightsMode.Off;
             MaterialLibrary.SetEmission(headlightMat, on ? HeadOn : Color.black);
-            MaterialLibrary.SetEmission(displayMat, on ? DisplayOn : Color.black);
+            MaterialLibrary.SetEmission(displayMat, powered ? DisplayOn : Color.black);
             MaterialLibrary.SetEmission(tailLightMat, braking ? TailBrake : on ? TailIdle : new Color(0.15f, 0f, 0f));
-            if (headlight != null) headlight.enabled = on && EnvironmentState.IsDark;
+            if (headlight != null) headlight.enabled = on && (mode == LightsMode.On || EnvironmentState.IsDark);
         }
     }
 }

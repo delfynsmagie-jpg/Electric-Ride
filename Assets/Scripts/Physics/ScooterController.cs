@@ -12,11 +12,32 @@ namespace ElectricRide.Scooter
         public float brake;      // 0..1
         public float steer;      // -1..1
         public bool wheelie;
-        public bool drift;
         public bool reverse;     // slow walking-speed reverse at standstill
     }
 
     public enum RideMode { Eco, Drive, Sport }
+
+    public enum LightsMode { Auto, On, Off }
+
+    /// <summary>Settings chosen in the phone app; persisted per scooter in the profile.</summary>
+    [Serializable]
+    public struct ScooterTuning
+    {
+        public string id;
+        public float speedLimitKmh;   // 0 = model maximum
+        public float acceleration;    // 0.4 .. 1
+        public float power;           // 0.5 .. 1
+        public float regen;           // 0 .. 1
+        public bool singleMotor;      // dual-motor models only
+        public RideMode mode;
+        public LightsMode lights;
+
+        public static ScooterTuning Default(string id) => new ScooterTuning
+        {
+            id = id, speedLimitKmh = 0f, acceleration = 1f, power = 1f, regen = 1f, singleMotor = false,
+            mode = RideMode.Sport, lights = LightsMode.Auto
+        };
+    }
 
     [Serializable]
     public sealed class WheelState
@@ -40,8 +61,11 @@ namespace ElectricRide.Scooter
 
     /// <summary>
     /// Raycast-suspension scooter simulation: one rigid body carried by two simulated
-    /// wheels, a torque/power-limited motor, front and rear brakes, a friction-circle
-    /// tyre model and an assisted balance that leans the scooter into turns.
+    /// wheels, a torque/power-limited motor and front/rear brakes. Steering follows the
+    /// bicycle geometry (yaw rate = v·tan(steer)/wheelbase) with a speed-dependent
+    /// steering lock, and the tyres hold the line within their grip, so the scooter turns
+    /// like a real one instead of sliding. The balance assist leans it moderately into
+    /// turns; the wheelie is a progressive, balanced manual.
     /// Step() can be driven manually by tests for deterministic, faster-than-real-time runs.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
@@ -57,6 +81,12 @@ namespace ElectricRide.Scooter
         public RideMode rideMode = RideMode.Sport;
         [Tooltip("Optional extra limit set from the phone app (km/h, 0 = none).")]
         public float customLimitKmh;
+        [Header("Phone app settings")]
+        [Range(0.4f, 1f)] public float accelerationSetting = 1f;
+        [Range(0.5f, 1f)] public float powerSetting = 1f;
+        [Range(0f, 1f)] public float regenSetting = 1f;
+        public bool singleMotor;
+        public LightsMode lightsMode = LightsMode.Auto;
 
         [Header("Mount points (set by ScooterFactory)")]
         public Transform riderAnchor;
@@ -65,11 +95,18 @@ namespace ElectricRide.Scooter
         public Transform footFront;
         public Transform footRear;
 
-        [Header("Balance assist")]
-        public float rollStiffness = 80f;
-        public float rollDamping = 16f;
-        public float wheelieStiffness = 30f;
+        [Header("Handling")]
+        public float rollStiffness = 60f;
+        public float rollDamping = 14f;
+        [Tooltip("Share of the physical lean angle shown by the scooter (riders lean less on a scooter than on a bike).")]
+        public float leanFactor = 0.55f;
+        public float maxVisualLean = 16f;
+        [Tooltip("How quickly the yaw rate follows the steering geometry (1/s).")]
+        public float yawResponse = 9f;
+        public float wheelieStiffness = 26f;
         public float wheelieDamping = 9f;
+        public float wheelieRiseTime = 0.55f;
+        public float wheelieFallTime = 0.45f;
 
         public Rigidbody Body { get; private set; }
         public WheelState Front { get; private set; }
@@ -85,7 +122,11 @@ namespace ElectricRide.Scooter
         public float RollDegrees { get; private set; }
         public float PitchDegrees { get; private set; }
         public bool IsWheelieActive { get; private set; }
-        public bool IsDrifting { get; private set; }
+        /// <summary>0..1, how far into the wheelie the rider is (drives the rider pose).</summary>
+        public float WheelieAmount { get; private set; }
+        public float LateralAcceleration { get; private set; }
+        /// <summary>Sideways speed of the centre of mass (m/s): ~0 while the tyres hold.</summary>
+        public float SideSlipSpeed { get; private set; }
         public bool IsBraking => input.brake > 0.05f && HasRider;
         public float LongitudinalAcceleration { get; private set; }
         public float ComHeight { get; private set; }
@@ -109,6 +150,7 @@ namespace ElectricRide.Scooter
 
         float springFront, springRear, damperFront, damperRear;
         float prevForwardSpeed;
+        float wheelieTime;
         readonly Collider[] riderColliders = new Collider[1];
 
         void OnEnable() { if (!registry.Contains(this)) registry.Add(this); }
@@ -223,6 +265,7 @@ namespace ElectricRide.Scooter
             Rear.compression = Rear.restLength * SagFraction;
             Front.angularSpeed = Rear.angularSpeed = 0f;
             IsWheelieActive = false;
+            WheelieAmount = 0f;
         }
 
         public void Teleport(Vector3 position, Quaternion rotation)
@@ -241,6 +284,34 @@ namespace ElectricRide.Scooter
 
         public void RefillBattery() => BatteryWh = spec != null ? spec.batteryWh : 0f;
 
+        public ScooterTuning GetTuning() => new ScooterTuning
+        {
+            id = spec != null ? spec.id : "", speedLimitKmh = customLimitKmh, acceleration = accelerationSetting, power = powerSetting,
+            regen = regenSetting, singleMotor = singleMotor, mode = rideMode, lights = lightsMode
+        };
+
+        public void ApplyTuning(ScooterTuning t)
+        {
+            customLimitKmh = t.speedLimitKmh > 0f && spec != null ? Mathf.Clamp(t.speedLimitKmh, 6f, spec.topSpeedKmh) : 0f;
+            accelerationSetting = Mathf.Clamp(t.acceleration <= 0f ? 1f : t.acceleration, 0.4f, 1f);
+            powerSetting = Mathf.Clamp(t.power <= 0f ? 1f : t.power, 0.5f, 1f);
+            regenSetting = Mathf.Clamp01(t.regen);
+            singleMotor = t.singleMotor && spec != null && spec.drive == DriveLayout.Dual;
+            rideMode = t.mode;
+            lightsMode = t.lights;
+        }
+
+        /// <summary>Remaining range at the current average consumption (km), for the phone app.</summary>
+        public float EstimatedRangeKm
+        {
+            get
+            {
+                if (spec == null) return 0f;
+                float whPerKm = Mathf.Lerp(9f, 22f, Mathf.InverseLerp(500f, 9000f, spec.peakPowerW)) * Mathf.Lerp(0.8f, 1f, powerSetting);
+                return BatteryWh / Mathf.Max(1f, whPerKm);
+            }
+        }
+
         // ------------------------------------------------------------------ simulation
 
         void FixedUpdate()
@@ -253,17 +324,18 @@ namespace ElectricRide.Scooter
             if (spec == null || Body == null || Body.isKinematic || dt <= 0f) return;
 
             Transform t = transform;
-            Vector3 up = t.up, fwd = t.forward;
+            Vector3 fwd = t.forward;
             ForwardSpeed = Vector3.Dot(Body.linearVelocity, fwd);
             LongitudinalAcceleration = Mathf.Lerp(LongitudinalAcceleration, (ForwardSpeed - prevForwardSpeed) / dt, 0.2f);
             prevForwardSpeed = ForwardSpeed;
             float speedAbs = Mathf.Abs(ForwardSpeed);
 
-            // --- steering
+            // --- steering: progressive, with a lock that shrinks with speed
             float maxSteer = MotorModel.MaxSteer(spec, speedAbs);
             float steerTarget = Mathf.Clamp(input.steer, -1f, 1f) * maxSteer;
-            if (IsWheelieActive) steerTarget *= 0.35f;
-            SteerAngle = Mathf.MoveTowards(SteerAngle, steerTarget, 160f * dt);
+            steerTarget *= Mathf.Lerp(1f, 0.35f, WheelieAmount);
+            float steerRate = Mathf.Lerp(120f, 35f, Mathf.Clamp01(speedAbs / 12f));
+            SteerAngle = Mathf.MoveTowards(SteerAngle, steerTarget, steerRate * dt);
 
             // --- suspension
             Suspension(Front, springFront, damperFront, dt);
@@ -273,40 +345,86 @@ namespace ElectricRide.Scooter
             bool powered = PoweredOn && HasRider;
             float throttle = powered ? Mathf.Clamp01(input.throttle) : 0f;
             float battery = BatteryWh > 0f ? 1f : 0f;
-            float drive = MotorModel.DriveForce(spec, throttle, Mathf.Max(0f, ForwardSpeed), CurrentLimitKmh / 3.6f, battery);
+            float motors = singleMotor && spec.drive == DriveLayout.Dual ? 0.5f : 1f;
+            float drive = MotorModel.DriveForce(spec, throttle, Mathf.Max(0f, ForwardSpeed), CurrentLimitKmh / 3.6f, battery,
+                accelerationSetting * motors, powerSetting * motors);
             if (powered && input.reverse && throttle < 0.05f && ForwardSpeed < 0.4f)
                 drive = -Mathf.Clamp01((1.2f + ForwardSpeed) / 0.4f) * 70f;
 
             float brake = HasRider ? Mathf.Clamp01(input.brake) * spec.brakeForceN : 0f;
             // gentle motor braking when coasting
             if (powered && throttle < 0.02f && brake <= 0f && ForwardSpeed > 1f)
-                brake = spec.brakeForceN * 0.04f * (1f + spec.regenStrength);
+                brake = spec.brakeForceN * 0.04f * (1f + spec.regenStrength * regenSetting);
 
-            float frontDrive = spec.drive == DriveLayout.Front ? drive : spec.drive == DriveLayout.Dual ? drive * 0.5f : 0f;
+            float frontDrive = spec.drive == DriveLayout.Front ? drive : spec.drive == DriveLayout.Dual && !singleMotor ? drive * 0.5f : 0f;
             float rearDrive = drive - frontDrive;
-            IsDrifting = HasRider && input.drift && Rear.grounded && speedAbs > 2f;
-
             Tyre(Front, frontDrive, brake * spec.frontBrakeShare, dt);
             Tyre(Rear, rearDrive, brake * (1f - spec.frontBrakeShare), dt);
+
+            Cornering(dt);
 
             // --- aerodynamic drag
             Vector3 v = Body.linearVelocity;
             float vm = v.magnitude;
             if (vm > 0.05f) Body.AddForce(-v / vm * MotorModel.AeroDrag(spec, vm), ForceMode.Force);
 
-            // drift assist: a touch of yaw to help the rear step out
-            if (IsDrifting)
-                Body.AddTorque(up * (Mathf.Clamp(input.steer, -1f, 1f) * 1.6f), ForceMode.Acceleration);
-
             Balance(dt);
-            Wheelie(throttle);
+            Wheelie(throttle, dt);
 
             // --- battery and trip
             float elec = powered ? MotorModel.ElectricalPower(drive, speedAbs) : 0f;
             BatteryWh = Mathf.Max(0f, BatteryWh - elec * dt / 3600f);
             if (brake > 0f && speedAbs > 1f)
-                BatteryWh = Mathf.Min(spec.batteryWh, BatteryWh + spec.regenStrength * brake * speedAbs * 0.25f * dt / 3600f);
+                BatteryWh = Mathf.Min(spec.batteryWh, BatteryWh + spec.regenStrength * regenSetting * brake * speedAbs * 0.25f * dt / 3600f);
             if (Front.grounded || Rear.grounded) TripMeters += speedAbs * dt;
+        }
+
+        Vector3 GroundUp()
+        {
+            if (Front.grounded && Rear.grounded) return (Front.contactNormal + Rear.contactNormal).normalized;
+            if (Rear.grounded) return Rear.contactNormal;
+            if (Front.grounded) return Front.contactNormal;
+            return Vector3.up;
+        }
+
+        /// <summary>
+        /// Bicycle-model steering: the yaw rate follows v·tan(steer)/wheelbase and the
+        /// tyres cancel the sideways speed within their grip, so the scooter carves a clean
+        /// arc. The force acts at the centre of mass: no tipping moment, no slide.
+        /// </summary>
+        void Cornering(float dt)
+        {
+            bool frontOn = Front.grounded, rearOn = Rear.grounded;
+            if (!frontOn && !rearOn)
+            {
+                LateralAcceleration = 0f;
+                return;
+            }
+            Vector3 groundUp = GroundUp();
+            Vector3 heading = Vector3.ProjectOnPlane(transform.forward, groundUp);
+            if (heading.sqrMagnitude < 1e-4f) return;
+            heading.Normalize();
+            Vector3 side = Vector3.Cross(groundUp, heading);
+            Vector3 com = Body.worldCenterOfMass;
+            Vector3 vel = Body.GetPointVelocity(com);
+            float vFwd = Vector3.Dot(vel, heading);
+            SideSlipSpeed = Vector3.Dot(vel, side);
+
+            // yaw: steering geometry (only the rear wheel on the ground = pivot on it, no steering)
+            float wheelbase = Mathf.Max(0.5f, spec.wheelbase);
+            float steer = frontOn ? SteerAngle : 0f;
+            float yawTarget = vFwd * Mathf.Tan(steer * Mathf.Deg2Rad) / wheelbase;
+            float yawRate = Vector3.Dot(Body.angularVelocity, groundUp);
+            float response = frontOn ? yawResponse : yawResponse * 0.3f;
+            Body.AddTorque(groundUp * ((yawTarget - yawRate) * response), ForceMode.Acceleration);
+
+            // lateral grip: cancel the side slip, limited by the tyres
+            float load = Front.load + Rear.load;
+            float maxLat = spec.tireGrip * load;
+            float needed = -SideSlipSpeed * Body.mass / dt * 0.9f;
+            float fLat = Mathf.Clamp(needed, -maxLat, maxLat);
+            Body.AddForceAtPosition(side * fLat, com, ForceMode.Force);
+            LateralAcceleration = Mathf.Lerp(LateralAcceleration, vFwd * yawRate, 0.25f);
         }
 
         void Suspension(WheelState w, float k, float c, float dt)
@@ -346,6 +464,7 @@ namespace ElectricRide.Scooter
             }
         }
 
+        /// <summary>Longitudinal tyre force (drive, brakes, rolling resistance) and wheel spin.</summary>
         void Tyre(WheelState w, float driveForce, float brakeForce, float dt)
         {
             Transform t = transform;
@@ -356,43 +475,28 @@ namespace ElectricRide.Scooter
                 return;
             }
             Vector3 n = w.contactNormal;
-            Vector3 heading = w.isFront ? Quaternion.AngleAxis(SteerAngle, t.up) * t.forward : t.forward;
-            Vector3 wheelFwd = Vector3.ProjectOnPlane(heading, n).normalized;
-            Vector3 wheelRight = Vector3.Cross(n, wheelFwd).normalized;
+            Vector3 wheelFwd = Vector3.ProjectOnPlane(t.forward, n).normalized;
             Vector3 pv = Body.GetPointVelocity(w.contactPoint);
             float vLong = Vector3.Dot(pv, wheelFwd);
-            float vLat = Vector3.Dot(pv, wheelRight);
             float massShare = Body.mass * 0.5f;
             float maxF = spec.tireGrip * w.load;
 
-            // longitudinal: drive minus brakes and rolling resistance (never reversing the wheel)
+            // drive minus brakes and rolling resistance (never reversing the wheel)
             float resist = brakeForce + spec.rollingResistance * w.load;
             float stop = Mathf.Abs(vLong) * massShare / dt;
             float fLong = driveForce - Mathf.Sign(vLong) * Mathf.Min(resist, stop);
             if (Mathf.Abs(vLong) < 0.05f && Mathf.Abs(driveForce) < 1f) fLong = -vLong * massShare / dt;
 
-            // lateral: cancel side slip within grip; drifting reduces rear grip
-            float latGrip = !w.isFront && IsDrifting ? 0.35f : 1f;
-            float fLat = -vLat * massShare / dt * 0.85f;
-            fLat = Mathf.Clamp(fLat, -maxF * latGrip, maxF * latGrip);
-
-            // friction circle
-            float total = Mathf.Sqrt(fLong * fLong + fLat * fLat);
-            float limit = maxF * Mathf.Max(latGrip, 0.6f);
             w.longitudinalSlip = 0f;
-            if (total > limit && total > 1e-3f)
+            if (Mathf.Abs(fLong) > maxF && maxF > 0f)
             {
-                float s = limit / total;
-                if (Mathf.Abs(driveForce) > Mathf.Abs(fLong) * s) w.longitudinalSlip = 1f - s;
+                float s = maxF / Mathf.Abs(fLong);
+                if (Mathf.Abs(driveForce) > maxF) w.longitudinalSlip = 1f - s;
                 fLong *= s;
-                fLat *= s;
             }
 
-            // Longitudinal forces act below the centre of mass (weight transfer, nose dive);
-            // lateral forces act at its height so cornering never tips the scooter over.
-            Vector3 up = t.up;
-            Body.AddForceAtPosition(wheelFwd * fLong, w.contactPoint + up * (ComHeight * 0.55f), ForceMode.Force);
-            Body.AddForceAtPosition(wheelRight * fLat, w.contactPoint + up * ComHeight, ForceMode.Force);
+            // acts below the centre of mass: weight transfer (squat, nose dive)
+            Body.AddForceAtPosition(wheelFwd * fLong, w.contactPoint + t.up * (ComHeight * 0.55f), ForceMode.Force);
 
             float rolling = vLong / Mathf.Max(0.05f, w.radius);
             w.angularSpeed = rolling * (1f + w.longitudinalSlip * 1.5f * Mathf.Sign(driveForce + 1e-4f));
@@ -403,28 +507,27 @@ namespace ElectricRide.Scooter
         {
             Transform t = transform;
             Vector3 fwd = t.forward;
-            Vector3 groundUp = Vector3.up;
-            if (Front.grounded && Rear.grounded) groundUp = (Front.contactNormal + Rear.contactNormal).normalized;
-            else if (Rear.grounded) groundUp = Rear.contactNormal;
-            else if (Front.grounded) groundUp = Front.contactNormal;
+            Vector3 groundUp = GroundUp();
 
             Vector3 refUp = Vector3.ProjectOnPlane(groundUp, fwd);
             if (refUp.sqrMagnitude < 1e-4f) refUp = Vector3.up;
             RollDegrees = Vector3.SignedAngle(refUp, t.up, fwd);
             PitchDegrees = Mathf.Asin(Mathf.Clamp(fwd.y, -1f, 1f)) * Mathf.Rad2Deg;
 
+            // moderate lean into the turn: a share of the physical lean, capped
             float yawRate = Vector3.Dot(Body.angularVelocity, groundUp);
             float v = Mathf.Max(0f, ForwardSpeed);
-            float lean = -Mathf.Atan2(v * yawRate, MotorModel.Gravity) * Mathf.Rad2Deg;
+            float lean = -Mathf.Atan2(v * yawRate, MotorModel.Gravity) * Mathf.Rad2Deg * leanFactor;
             if (!Front.grounded && !Rear.grounded) lean = 0f;
-            lean = Mathf.Clamp(lean, -spec.maxLeanAngle, spec.maxLeanAngle);
+            float cap = Mathf.Min(maxVisualLean, spec.maxLeanAngle * 0.5f);
+            lean = Mathf.Clamp(lean, -cap, cap);
 
             float rollRate = Vector3.Dot(Body.angularVelocity, fwd) * Mathf.Rad2Deg;
             float accel = rollStiffness * (lean - RollDegrees) - rollDamping * rollRate;
             Body.AddTorque(fwd * (accel * Mathf.Deg2Rad), ForceMode.Acceleration);
 
             // keep the nose from flipping when airborne or after a big hit
-            if (!IsWheelieActive && (PitchDegrees > 40f || PitchDegrees < -35f))
+            if (WheelieAmount <= 0f && (PitchDegrees > 40f || PitchDegrees < -35f))
             {
                 float pitchRateUp = -Vector3.Dot(Body.angularVelocity, t.right) * Mathf.Rad2Deg;
                 float a = 20f * (0f - PitchDegrees) - 6f * pitchRateUp;
@@ -432,24 +535,36 @@ namespace ElectricRide.Scooter
             }
         }
 
-        void Wheelie(float throttle)
+        /// <summary>
+        /// Progressive manual: holding the button makes the rider shift back and lift the
+        /// front over ~0.5 s to a balance point; releasing lowers it gently onto the tyre.
+        /// </summary>
+        void Wheelie(float throttle, float dt)
         {
             Transform t = transform;
             bool want = HasRider && input.wheelie && Rear.grounded && ForwardSpeed > 1.5f && PoweredOn;
-            if (!want)
+            WheelieAmount = Mathf.MoveTowards(WheelieAmount, want ? 1f : 0f, dt / (want ? wheelieRiseTime : wheelieFallTime));
+            bool landing = !want && !Front.grounded && Rear.grounded && PitchDegrees > 1.5f;
+            if (WheelieAmount <= 0f && !landing)
             {
                 IsWheelieActive = false;
+                wheelieTime = 0f;
                 return;
             }
+            wheelieTime += dt;
             float pitchRateUp = -Vector3.Dot(Body.angularVelocity, t.right) * Mathf.Rad2Deg;
-            float target = spec.wheelieAngle * Mathf.Lerp(0.6f, 1f, throttle);
-            // The rider shifts his weight over the rear wheel: cancel the pitch moment of the
+            float ease = WheelieAmount * WheelieAmount * (3f - 2f * WheelieAmount);
+            // balance point with a small natural sway
+            float sway = Mathf.Sin(wheelieTime * 4.4f) * 1.2f * ease;
+            float target = spec.wheelieAngle * Mathf.Lerp(0.8f, 1.05f, throttle) * ease + sway;
+            // The rider carries the weight over the rear wheel: cancel the pitch moment of the
             // suspension so the controller only has to place the nose at the target angle.
             float lever = spec.wheelbase * 0.5f;
             float inertia = Mathf.Max(0.1f, Body.inertiaTensor.x);
-            float feedForward = (Rear.load - Front.load) * lever / inertia * Mathf.Rad2Deg;
-            float a = feedForward + wheelieStiffness * (target - PitchDegrees) - wheelieDamping * pitchRateUp;
-            a = Mathf.Clamp(a, -4000f, 4000f);
+            float feedForward = Front.grounded || Rear.grounded ? (Rear.load - Front.load) * lever / inertia * Mathf.Rad2Deg : 0f;
+            float damping = landing ? wheelieDamping * 1.6f : wheelieDamping;
+            float a = feedForward + wheelieStiffness * (target - PitchDegrees) - damping * pitchRateUp;
+            a = Mathf.Clamp(a, -3000f, 3000f);
             Body.AddTorque(-t.right * (a * Mathf.Deg2Rad), ForceMode.Acceleration);
             IsWheelieActive = !Front.grounded && PitchDegrees > 3f;
         }

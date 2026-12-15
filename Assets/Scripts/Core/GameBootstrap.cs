@@ -1,16 +1,18 @@
+using System.Collections;
+using ElectricRide.Audio;
 using ElectricRide.CameraSystem;
 using ElectricRide.City;
 using ElectricRide.Player;
 using ElectricRide.Scooter;
 using ElectricRide.UI;
-using ElectricRide.Audio;
 using UnityEngine;
 
 namespace ElectricRide.Core
 {
     /// <summary>
-    /// Entry point of the City scene. Builds the environment, the district, the first
-    /// scooter (Volt S1, 25 km/h), the player, the camera and the touch HUD.
+    /// Entry point of the City scene. Shows the loading screen, loads the profile and the
+    /// settings, then builds the city step by step, the player's scooter (with the settings
+    /// saved from the phone app), the player, the camera, the HUD and the menus.
     /// </summary>
     public sealed class GameBootstrap : MonoBehaviour
     {
@@ -19,10 +21,12 @@ namespace ElectricRide.Core
         public PlayerController Player { get; private set; }
         public ScooterController StarterScooter { get; private set; }
         public Camera MainCamera { get; private set; }
+        public bool Ready { get; private set; }
 
         CityBuilder.Result city;
         ReflectionProbe probe;
-        int probeFrames;
+        AudioSource ambience;
+        LoadingScreen loading;
 
         void Awake()
         {
@@ -32,24 +36,41 @@ namespace ElectricRide.Core
             Screen.autorotateToLandscapeLeft = true;
             Screen.autorotateToLandscapeRight = true;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
-            GraphicsQuality.ApplySaved();
-            Time.fixedDeltaTime = 0.02f;
+            Time.fixedDeltaTime = 1f / 60f;
+            GameSettings.Load().Apply();
+            PlayerProfile.Load();
+            GameHUD.EnsureEventSystem();
+            loading = LoadingScreen.Create(Application.version);
         }
 
-        void Start()
+        IEnumerator Start()
         {
-            BuildWorld();
+            // one frame so the loading screen is on screen before the heavy work starts
+            yield return null;
+            yield return BuildWorld();
         }
 
-        public void BuildWorld()
+        IEnumerator BuildWorld()
         {
+            Step(0.02f, "Lumière et ciel");
             EnvironmentSetup.CreateLighting();
             EnvironmentSetup.CreatePostProcessing();
-            city = CityBuilder.Build(citySeed);
+            yield return null;
 
-            StarterScooter = ScooterFactory.Create(ScooterCatalog.Starter, city.scooterSpawn, city.scooterRotation);
+            bool done = false;
+            yield return CityBuilder.BuildRoutine(citySeed, (p, label) => Step(0.05f + p * 0.8f, label), r => { city = r; done = true; });
+            if (!done) Debug.LogError("[Boot] city routine did not finish");
+
+            Step(0.88f, "Ta trottinette");
+            yield return null;
+            var profile = PlayerProfile.Ensure();
+            var spec = ScooterCatalog.Get(profile.currentScooter) ?? ScooterCatalog.Starter;
+            StarterScooter = ScooterFactory.Create(spec, city.scooterSpawn, city.scooterRotation);
+            StarterScooter.ApplyTuning(profile.GetTuning(spec.id));
             Player = PlayerController.Create(city.playerSpawn, city.playerRotation, Outfit.Default);
 
+            Step(0.93f, "Caméra et commandes");
+            yield return null;
             MainCamera = EnvironmentSetup.CreateCamera();
             var tpc = MainCamera.gameObject.AddComponent<ThirdPersonCamera>();
             tpc.player = Player;
@@ -57,44 +78,45 @@ namespace ElectricRide.Core
             MainCamera.transform.SetPositionAndRotation(city.playerSpawn + new Vector3(0f, 2.2f, -4f), Quaternion.Euler(12f, 0f, 0f));
 
             var hud = GameHUD.Create(Player, Application.version);
-            hud.RespawnRequested += Respawn;
+            MenuManager.Create(hud, Player, () =>
+            {
+                if (Player.CurrentScooter != null) return Player.CurrentScooter;
+                if (StarterScooter == null) return null;
+                // the phone reaches the player's own scooter within 60 m
+                return (StarterScooter.transform.position - Player.transform.position).sqrMagnitude < 3600f ? StarterScooter : null;
+            });
 
-            var ambience = new GameObject("CityAmbience").AddComponent<AudioSource>();
+            ambience = new GameObject("CityAmbience").AddComponent<AudioSource>();
             ambience.clip = ProceduralAudio.CityAmbience();
             ambience.loop = true;
-            ambience.volume = 0.35f;
             ambience.spatialBlend = 0f;
+            ambience.volume = 0.35f * GameSettings.Ensure().ambienceVolume;
             ambience.Play();
+            GameSettings.Changed += () => { if (ambience != null) ambience.volume = 0.35f * GameSettings.Ensure().ambienceVolume; };
 
+            Step(0.97f, "Reflets");
             probe = EnvironmentSetup.CreateReflectionProbe(city.bounds);
-            probeFrames = 0;
+            yield return null;
+            yield return null;
+            probe.RenderProbe();
+            yield return null;
+            Ready = true;
+            if (loading != null) loading.Finish();
         }
 
-        void Update()
+        void Step(float progress, string label)
         {
-            // render the reflection probe once the first frame (and the city) is drawn
-            if (probe != null && probeFrames >= 0)
-            {
-                probeFrames++;
-                if (probeFrames == 3)
-                {
-                    probe.RenderProbe();
-                    probeFrames = -1;
-                }
-            }
+            if (loading != null) loading.SetProgress(progress, label);
         }
 
-        void Respawn()
+        void OnApplicationPause(bool paused)
         {
-            if (Player == null) return;
-            if (StarterScooter != null)
-            {
-                Player.Respawn(city.playerSpawn, city.playerRotation);
-                StarterScooter.Teleport(city.scooterSpawn, city.scooterRotation);
-                StarterScooter.RefillBattery();
-            }
-            var tpc = MainCamera != null ? MainCamera.GetComponent<ThirdPersonCamera>() : null;
-            if (tpc != null) tpc.SnapBehind();
+            if (paused && PlayerProfile.Current != null) PlayerProfile.Current.Save();
+        }
+
+        void OnApplicationQuit()
+        {
+            if (PlayerProfile.Current != null) PlayerProfile.Current.Save();
         }
     }
 }

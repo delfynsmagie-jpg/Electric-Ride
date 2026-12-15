@@ -10,10 +10,10 @@ namespace ElectricRide.Core
     {
         /// <summary>Left joystick, x = right, y = forward, magnitude 0..1.</summary>
         public static Vector2 Move;
+        /// <summary>Keyboard/test throttle; on the phone the joystick's forward axis accelerates.</summary>
         public static bool Throttle;
         public static bool Brake;
         public static bool Wheelie;
-        public static bool Drift;
 
         /// <summary>Camera look delta in screen pixels accumulated since last read.</summary>
         static Vector2 lookDelta;
@@ -40,7 +40,7 @@ namespace ElectricRide.Core
         public static void ResetAll()
         {
             Move = Vector2.zero;
-            Throttle = Brake = Wheelie = Drift = false;
+            Throttle = Brake = Wheelie = false;
             lookDelta = Vector2.zero;
             interactRequests = 0;
         }

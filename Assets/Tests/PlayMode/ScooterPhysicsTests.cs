@@ -146,7 +146,7 @@ namespace ElectricRide.Tests
             var s = Spawn("volt_s1", -100f);
             Run(s, 6f, t => new ScooterInput { throttle = 1f });
             float yaw0 = s.transform.eulerAngles.y;
-            float turned = 0f, lastYaw = yaw0, maxRoll = 0f, minUp = 1f;
+            float turned = 0f, lastYaw = yaw0, maxRoll = 0f, minUp = 1f, maxSlip = 0f;
             int airborne = 0;
             Run(s, 8f, t => new ScooterInput { throttle = 0.6f, steer = 0.7f }, t =>
             {
@@ -155,14 +155,44 @@ namespace ElectricRide.Tests
                 lastYaw = y;
                 maxRoll = Mathf.Max(maxRoll, Mathf.Abs(s.RollDegrees));
                 minUp = Mathf.Min(minUp, Vector3.Dot(s.transform.up, Vector3.up));
+                if (t > 1f) maxSlip = Mathf.Max(maxSlip, Mathf.Abs(s.SideSlipSpeed));
                 if (!s.Front.grounded && !s.Rear.grounded) airborne++;
             });
-            Debug.Log($"[Test] turned {turned:0} deg, max roll {maxRoll:0.0}, min up {minUp:0.00}");
+            Debug.Log($"[Test] turned {turned:0} deg, max roll {maxRoll:0.0}, side slip {maxSlip:0.00} m/s, min up {minUp:0.00}");
             Assert.Greater(Mathf.Abs(turned), 120f, "the scooter should turn");
             Assert.Greater(maxRoll, 3f, "the scooter should lean into the turn");
-            Assert.Less(maxRoll, s.spec.maxLeanAngle + 8f);
+            Assert.Less(maxRoll, 17f, "a scooter rider leans moderately");
+            Assert.Less(maxSlip, 0.3f, "the tyres should hold the line (no drift)");
             Assert.Greater(minUp, 0.5f);
             Assert.Less(airborne, 10);
+        }
+
+        [UnityTest]
+        public IEnumerator FastCornering_HoldsTheLine_WithinComfortableGrip()
+        {
+            yield return null;
+            var s = Spawn("storm_gt", -100f);
+            Run(s, 8f, t => new ScooterInput { throttle = 1f });
+            Assert.Greater(s.SpeedKmh, 40f);
+            float maxSlip = 0f, maxLat = 0f, maxRoll = 0f, turned = 0f, lastYaw = s.transform.eulerAngles.y;
+            Run(s, 5f, t => new ScooterInput { throttle = 0.7f, steer = 1f }, t =>
+            {
+                float y = s.transform.eulerAngles.y;
+                turned += Mathf.DeltaAngle(lastYaw, y);
+                lastYaw = y;
+                if (t > 1f)
+                {
+                    maxSlip = Mathf.Max(maxSlip, Mathf.Abs(s.SideSlipSpeed));
+                    maxLat = Mathf.Max(maxLat, Mathf.Abs(s.LateralAcceleration));
+                }
+                maxRoll = Mathf.Max(maxRoll, Mathf.Abs(s.RollDegrees));
+            });
+            Debug.Log($"[Test] fast turn: {turned:0} deg, lateral {maxLat:0.00} m/s2, slip {maxSlip:0.00} m/s, roll {maxRoll:0.0}");
+            Assert.Greater(Mathf.Abs(turned), 45f, "still turns at speed");
+            Assert.Less(maxSlip, 0.45f, "no slide at full lock");
+            Assert.Less(maxLat, 5.5f);
+            Assert.Less(maxRoll, 17f);
+            Assert.Greater(s.transform.up.y, 0.9f);
         }
 
         [UnityTest]
@@ -206,18 +236,29 @@ namespace ElectricRide.Tests
             yield return null;
             var s = Spawn("storm_gt");
             Run(s, 3f, t => new ScooterInput { throttle = 0.5f });
-            float maxPitch = 0f;
+            float maxPitch = 0f, maxRate = 0f, last = s.PitchDegrees, minHeld = 90f, maxHeld = 0f;
             bool frontLifted = false;
-            Run(s, 2f, t => new ScooterInput { throttle = 0.6f, wheelie = true }, t =>
+            Run(s, 3f, t => new ScooterInput { throttle = 0.6f, wheelie = true }, t =>
             {
                 maxPitch = Mathf.Max(maxPitch, s.PitchDegrees);
+                maxRate = Mathf.Max(maxRate, Mathf.Abs(s.PitchDegrees - last) / Dt);
+                last = s.PitchDegrees;
+                if (t > 1.5f) { minHeld = Mathf.Min(minHeld, s.PitchDegrees); maxHeld = Mathf.Max(maxHeld, s.PitchDegrees); }
                 if (!s.Front.grounded) frontLifted = true;
             });
-            Run(s, 3f, t => new ScooterInput { throttle = 0.3f });
-            Debug.Log($"[Test] wheelie max pitch {maxPitch:0.0}, final pitch {s.PitchDegrees:0.0}");
+            float landRate = 0f;
+            Run(s, 3f, t => new ScooterInput { throttle = 0.3f }, t =>
+            {
+                landRate = Mathf.Max(landRate, Mathf.Abs(s.PitchDegrees - last) / Dt);
+                last = s.PitchDegrees;
+            });
+            Debug.Log($"[Test] wheelie max pitch {maxPitch:0.0}, held {minHeld:0.0}..{maxHeld:0.0}, rise rate {maxRate:0} deg/s, landing rate {landRate:0} deg/s, final pitch {s.PitchDegrees:0.0}");
             Assert.IsTrue(frontLifted, "front wheel should lift");
             Assert.Greater(maxPitch, 8f);
             Assert.Less(maxPitch, 45f);
+            Assert.Less(maxHeld - minHeld, 7f, "a held wheelie stays at its balance point");
+            Assert.Less(maxRate, 90f, "the front rises progressively");
+            Assert.Less(landRate, 90f, "the front comes down gently");
             Assert.Less(Mathf.Abs(s.PitchDegrees), 4f);
             Assert.IsTrue(s.Front.grounded && s.Rear.grounded);
         }
@@ -315,6 +356,34 @@ namespace ElectricRide.Tests
             Assert.IsFalse(UnityEngine.Physics.CheckCapsule(p + Vector3.up * 0.4f, p + Vector3.up * 1.5f, 0.3f), "player spawn must be free");
             Vector3 sc = result.scooterSpawn;
             Assert.IsFalse(UnityEngine.Physics.CheckBox(sc + new Vector3(0f, 0.7f, 0f), new Vector3(0.3f, 0.5f, 0.6f)), "scooter spawn must be free");
+
+            long vertices = 0;
+            foreach (var mf in result.root.GetComponentsInChildren<MeshFilter>()) vertices += mf.sharedMesh.vertexCount;
+            Debug.Log($"[Test] city vertices: {vertices}");
+            Assert.Less(vertices, 2_500_000, "vertex budget for mid-range phones");
+        }
+
+        [UnityTest]
+        public IEnumerator City_Shops_AreReachableFromTheStreet()
+        {
+            var result = CityBuilder.Build(1234);
+            spawned.Add(result.root);
+            UnityEngine.Physics.SyncTransforms();
+            yield return null;
+            string[] expected = { "showroom", "atelier", "clothes", "pets", "cafe", "recharge", "depot" };
+            foreach (var id in expected)
+            {
+                var lm = result.landmarks.Find(l => l.id == id);
+                Assert.IsNotNull(lm.id, "missing landmark " + id);
+                // stand 4 m in front of the entrance: ground under, nothing in the way
+                Vector3 p = lm.position + lm.front * 4f;
+                Assert.IsTrue(UnityEngine.Physics.Raycast(p + Vector3.up * 3f, Vector3.down, out var hit, 6f), id + ": no ground");
+                Assert.Less(hit.point.y, 0.3f, id + ": blocked by something tall");
+                Vector3 g = hit.point;
+                Assert.IsFalse(UnityEngine.Physics.CheckCapsule(g + Vector3.up * 0.4f, g + Vector3.up * 1.6f, 0.3f), id + ": approach must be free");
+            }
+            Assert.IsNotNull(result.landmarks.Find(l => l.id == "park").id);
+            Assert.IsNotNull(result.landmarks.Find(l => l.id == "woods").id);
         }
     }
 }

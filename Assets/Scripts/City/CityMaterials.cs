@@ -17,6 +17,26 @@ namespace ElectricRide.City
         public Material[] carPaints;
         public Material[] billboards;
         public Material[] signBands;
+        public Material[] flowers;
+        public Material[] houseWalls;
+        public Material pineNeedles, forestFloor, meadow, rock, sand, dirt, roofTiles, roofSlate, hedge, hill,
+            waterDeep, shopGlass, whitePaint, net, tarmacCourt;
+
+        static Texture2D Art(string name) => Resources.Load<Texture2D>("ElectricRide/Art/" + name);
+
+        /// <summary>Illuminated sign of a shop (name and icon drawn in the artwork).</summary>
+        public Material Sign(string id)
+        {
+            var tex = Art("sign_" + id);
+            return MaterialLibrary.Emissive("sign_" + id, Color.white, new Color(0.85f, 0.85f, 0.85f), tex);
+        }
+
+        /// <summary>Lit interior seen through a shop window.</summary>
+        public Material Interior(string id)
+        {
+            var tex = Art("interior_" + id);
+            return MaterialLibrary.Emissive("interior_" + id, Color.white, new Color(0.55f, 0.55f, 0.55f), tex);
+        }
 
         public static CityMaterials Create()
         {
@@ -111,6 +131,38 @@ namespace ElectricRide.City
                 var tex = ProceduralTextures.Billboard(i * 3 + 1);
                 m.billboards[i] = MaterialLibrary.Emissive("billboard_" + i, Color.white, new Color(0.55f, 0.55f, 0.55f), tex);
             }
+            m.flowers = new[]
+            {
+                MaterialLibrary.Lit("flowers_pink", Color.white, 0.2f, 0f, ProceduralTextures.Foliage(new Color(0.75f, 0.2f, 0.45f), new Color(1f, 0.6f, 0.8f), 21)),
+                MaterialLibrary.Lit("flowers_yellow", Color.white, 0.2f, 0f, ProceduralTextures.Foliage(new Color(0.85f, 0.6f, 0.05f), new Color(1f, 0.92f, 0.35f), 22)),
+                MaterialLibrary.Lit("flowers_white", Color.white, 0.2f, 0f, ProceduralTextures.Foliage(new Color(0.75f, 0.78f, 0.72f), new Color(1f, 1f, 0.96f), 23)),
+                MaterialLibrary.Lit("flowers_purple", Color.white, 0.2f, 0f, ProceduralTextures.Foliage(new Color(0.35f, 0.2f, 0.6f), new Color(0.65f, 0.5f, 0.95f), 24)),
+                MaterialLibrary.Lit("flowers_red", Color.white, 0.2f, 0f, ProceduralTextures.Foliage(new Color(0.6f, 0.06f, 0.08f), new Color(0.95f, 0.25f, 0.2f), 25))
+            };
+            m.pineNeedles = MaterialLibrary.Lit("pine_needles", Color.white, 0.1f, 0f, ProceduralTextures.Foliage(new Color(0.05f, 0.18f, 0.1f), new Color(0.16f, 0.36f, 0.18f), 31));
+            m.forestFloor = MaterialLibrary.Lit("forest_floor", new Color(0.7f, 0.72f, 0.62f), 0.08f, 0f, ProceduralTextures.Grass());
+            m.meadow = MaterialLibrary.Lit("meadow", new Color(0.92f, 1f, 0.85f), 0.1f, 0f, ProceduralTextures.Grass());
+            m.rock = MaterialLibrary.Lit("rock", Color.white, 0.15f, 0f, ProceduralTextures.Noisy(new Color(0.4f, 0.4f, 0.38f), new Color(0.62f, 0.6f, 0.56f), 41, 8, 128, "Rock"));
+            m.sand = MaterialLibrary.Lit("sand", Color.white, 0.1f, 0f, ProceduralTextures.Noisy(new Color(0.78f, 0.68f, 0.5f), new Color(0.88f, 0.8f, 0.64f), 42, 24, 128, "Sand"));
+            m.dirt = MaterialLibrary.Lit("dirt_path", Color.white, 0.08f, 0f, ProceduralTextures.Noisy(new Color(0.45f, 0.35f, 0.24f), new Color(0.6f, 0.5f, 0.36f), 43, 20, 128, "Dirt"));
+            m.roofTiles = MaterialLibrary.Lit("roof_tiles", Color.white, 0.25f, 0f, ProceduralTextures.Pavers(new Color(0.62f, 0.28f, 0.18f), 8, 51, 128, 0.12f));
+            m.roofSlate = MaterialLibrary.Lit("roof_slate", Color.white, 0.35f, 0f, ProceduralTextures.Pavers(new Color(0.28f, 0.3f, 0.34f), 8, 52, 128, 0.1f));
+            m.hedge = MaterialLibrary.Lit("hedge", Color.white, 0.12f, 0f, ProceduralTextures.Foliage(new Color(0.08f, 0.24f, 0.09f), new Color(0.22f, 0.45f, 0.16f), 61));
+            m.hill = MaterialLibrary.Lit("hill", new Color(0.55f, 0.66f, 0.45f), 0.05f, 0f, ProceduralTextures.Foliage(new Color(0.12f, 0.24f, 0.1f), new Color(0.3f, 0.45f, 0.2f), 62));
+            m.waterDeep = MaterialLibrary.Lit("water_pond", new Color(0.1f, 0.28f, 0.33f), 0.97f, 0.1f);
+            m.shopGlass = MaterialLibrary.Lit("shop_glass", new Color(0.55f, 0.65f, 0.72f, 1f), 0.98f, 0.4f);
+            m.whitePaint = MaterialLibrary.Lit("white_paint", new Color(0.94f, 0.94f, 0.92f), 0.3f);
+            m.net = MaterialLibrary.Lit("goal_net", new Color(0.85f, 0.85f, 0.85f), 0.1f);
+            m.tarmacCourt = MaterialLibrary.Lit("court", new Color(0.18f, 0.36f, 0.55f), 0.25f);
+            m.houseWalls = new[]
+            {
+                MaterialLibrary.Lit("house_cream", new Color(0.93f, 0.88f, 0.78f), 0.2f),
+                MaterialLibrary.Lit("house_white", new Color(0.95f, 0.95f, 0.93f), 0.2f),
+                MaterialLibrary.Lit("house_sage", new Color(0.72f, 0.8f, 0.7f), 0.2f),
+                MaterialLibrary.Lit("house_sand", new Color(0.88f, 0.76f, 0.6f), 0.2f),
+                MaterialLibrary.Lit("house_rose", new Color(0.9f, 0.72f, 0.68f), 0.2f),
+                MaterialLibrary.Lit("house_blue", new Color(0.72f, 0.8f, 0.88f), 0.2f)
+            };
             m.signBands = new[]
             {
                 MaterialLibrary.Lit("band_teal", new Color(0.05f, 0.45f, 0.45f), 0.4f),

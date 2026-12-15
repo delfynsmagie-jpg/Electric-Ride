@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using ElectricRide.Core;
 using UnityEngine;
@@ -6,10 +8,13 @@ using UnityEngine.Rendering;
 namespace ElectricRide.City
 {
     /// <summary>
-    /// First explorable district of Voltera Bay (working name): a 420 m tree-lined avenue
-    /// with protected bike lanes, two cross streets, signalised crossings, a plaza with a
-    /// fountain and cafe terrace, glass towers, shopping streets and a distant skyline.
-    /// Everything is generated from code, merged per material and chunk for mobile.
+    /// Voltera Bay, a green city built around a 420 m avenue with protected bike lanes and
+    /// two cross streets. Six districts: the Central Park with its pond (west), the plaza
+    /// with the named shops (east), a residential street of houses with gardens, the North
+    /// Woods with a trail, a small modern quarter with the delivery depot, and a sports
+    /// ground. Forest and hills close the horizon. No pedestrians: the people will be the
+    /// other players once the game is online.
+    /// Everything is generated from code and merged per material and chunk for mobile.
     /// </summary>
     public static class CityBuilder
     {
@@ -25,6 +30,13 @@ namespace ElectricRide.City
 
         const float GroundFloor = 4.4f, FloorHeight = 3.2f, Bay = 3.0f;
 
+        /// <summary>A named place of the city (shops, park...), used by the screenshots and future missions.</summary>
+        public struct Landmark
+        {
+            public string id, name;
+            public Vector3 position, front;
+        }
+
         public struct Result
         {
             public GameObject root;
@@ -33,6 +45,7 @@ namespace ElectricRide.City
             public Vector3 playerSpawn;
             public Quaternion playerRotation;
             public Bounds bounds;
+            public List<Landmark> landmarks;
         }
 
         static CityMaterials m;
@@ -40,33 +53,60 @@ namespace ElectricRide.City
         static PropFactory props;
         static Transform colliders;
         static System.Random rng;
+        static List<Landmark> landmarks;
 
         static float R(float a, float c) => a + (float)rng.NextDouble() * (c - a);
         static int RI(int a, int c) => rng.Next(a, c);
 
+        /// <summary>Builds the whole city in one go (tests, screenshots).</summary>
         public static Result Build(int seed = 1234)
+        {
+            Result result = default;
+            var it = BuildRoutine(seed, null, r => result = r);
+            while (it.MoveNext()) { }
+            return result;
+        }
+
+        /// <summary>Builds the city step by step so a loading screen can show the progress.</summary>
+        public static IEnumerator BuildRoutine(int seed, Action<float, string> progress, Action<Result> done)
         {
             rng = new System.Random(seed);
             m = CityMaterials.Create();
             b = new MeshBatcher(80f);
+            landmarks = new List<Landmark>();
             var root = new GameObject("City");
             root.isStatic = true;
             colliders = new GameObject("Colliders").transform;
             colliders.SetParent(root.transform, false);
             props = new PropFactory(b, m, colliders, seed + 7);
 
-            BuildGround();
-            BuildRoads();
-            BuildMarkings();
-            BuildSidewalkProps();
-            BuildBlocks();
-            BuildPlaza(new Vector3(42f, CurbHeight, 0f));
-            BuildTowers();
-            BuildEdges();
-            BuildSkyline();
-
+            string[] labels =
+            {
+                "Routes et trottoirs", "Mobilier urbain", "Le grand parc", "La place et les boutiques", "Le quartier résidentiel",
+                "Le bois du Nord", "Le quartier moderne", "Le terrain de sport", "Forêt et collines"
+            };
+            Action[] steps =
+            {
+                () => { BuildGround(); BuildRoads(); BuildMarkings(); },
+                () => BuildSidewalkProps(),
+                () => BuildCentralPark(),
+                () => BuildPlazaAndShops(),
+                () => BuildResidential(),
+                () => BuildWoods(),
+                () => BuildModernQuarter(),
+                () => BuildSports(),
+                () => { BuildEdges(); BuildHorizon(); }
+            };
+            for (int i = 0; i < steps.Length; i++)
+            {
+                progress?.Invoke(i / (float)(steps.Length + 1), labels[i]);
+                yield return null;
+                steps[i]();
+            }
+            progress?.Invoke(steps.Length / (float)(steps.Length + 1), "Optimisation pour le téléphone");
+            yield return null;
             int renderers = b.Build(root.transform, "City");
-            Debug.Log($"[City] built {renderers} merged renderers");
+            Debug.Log($"[City] built {renderers} merged renderers, {colliders.childCount} colliders");
 
             var res = new Result
             {
@@ -75,10 +115,11 @@ namespace ElectricRide.City
                 scooterRotation = Quaternion.identity,
                 playerSpawn = new Vector3(12.9f, CurbHeight + 0.05f, -34f),
                 playerRotation = Quaternion.identity,
-                bounds = new Bounds(Vector3.zero, new Vector3(HalfWidth * 2f + 60f, 220f, HalfLength * 2f + 80f))
+                bounds = new Bounds(Vector3.zero, new Vector3(HalfWidth * 2f + 60f, 220f, HalfLength * 2f + 80f)),
+                landmarks = landmarks
             };
-            m = null; b = null; props = null; colliders = null;
-            return res;
+            m = null; b = null; props = null; colliders = null; landmarks = null;
+            done?.Invoke(res);
         }
 
         static void AddCollider(Vector3 center, Vector3 size)
@@ -96,7 +137,7 @@ namespace ElectricRide.City
             // physics floor for the whole play area (top at y = 0)
             AddCollider(new Vector3(0f, -0.5f, 0f), new Vector3(HalfWidth * 2f + 80f, 1f, HalfLength * 2f + 120f));
             // far ground under the skyline (visual only)
-            var far = MaterialLibrary.Lit("city_far_ground", new Color(0.34f, 0.36f, 0.33f), 0.1f);
+            var far = MaterialLibrary.Lit("city_far_ground", new Color(0.3f, 0.38f, 0.24f), 0.05f);
             var mesh = new MeshData();
             mesh.AddGroundQuad(-1400f, -1400f, 1400f, 1400f, -0.03f, 40f);
             var go = new GameObject("FarGround");
@@ -313,123 +354,505 @@ namespace ElectricRide.City
                 }
         }
 
+        // ================================================================== helpers
+
+        static void AddBoxCollider(Vector3 center, Vector3 size, Quaternion rot)
+        {
+            var go = new GameObject("Col") { isStatic = true };
+            go.transform.SetParent(colliders, false);
+            go.transform.SetPositionAndRotation(center, rot);
+            go.AddComponent<BoxCollider>().size = size;
+        }
+
+        static void Mark(string id, string name, Vector3 position, Vector3 front)
+        {
+            landmarks.Add(new Landmark { id = id, name = name, position = position, front = front });
+        }
+
+        /// <summary>Paved or dirt path on top of a slab, following a polyline.</summary>
+        static void Path(Material mat, float width, params Vector2[] pts)
+        {
+            if (pts.Length < 2) return;
+            // split into chunk-sized pieces so culling stays effective
+            var list = new List<Vector3>();
+            foreach (var p in pts) list.Add(new Vector3(p.x, CurbHeight + 0.012f, p.y));
+            var dense = new List<Vector3> { list[0] };
+            for (int i = 1; i < list.Count; i++)
+            {
+                float d = Vector3.Distance(list[i - 1], list[i]);
+                int n = Mathf.Max(1, Mathf.CeilToInt(d / 10f));
+                for (int k = 1; k <= n; k++) dense.Add(Vector3.Lerp(list[i - 1], list[i], k / (float)n));
+            }
+            int piece = 0;
+            while (piece < dense.Count - 1)
+            {
+                int last = Mathf.Min(dense.Count - 1, piece + 6);
+                var seg = dense.GetRange(piece, last - piece + 1);
+                b.Get(mat, seg[seg.Count / 2], false).AddRibbon(seg, width, 2.5f);
+                piece = last;
+            }
+            pathSegments.Add(dense);
+        }
+
+        static readonly List<List<Vector3>> pathSegments = new List<List<Vector3>>();
+
+        static float DistanceToPaths(Vector3 p)
+        {
+            float best = float.MaxValue;
+            foreach (var seg in pathSegments)
+                for (int i = 0; i < seg.Count - 1; i++)
+                {
+                    Vector3 a = seg[i], c = seg[i + 1];
+                    a.y = c.y = p.y;
+                    Vector3 ac = c - a;
+                    float t = ac.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector3.Dot(p - a, ac) / ac.sqrMagnitude) : 0f;
+                    best = Mathf.Min(best, Vector3.Distance(p, a + ac * t));
+                }
+            return best;
+        }
+
+        static Vector2[] Ellipse(Vector2 c, float rx, float rz, int n, float startDeg = 0f)
+        {
+            var pts = new Vector2[n + 1];
+            for (int i = 0; i <= n; i++)
+            {
+                float a = (startDeg + i * 360f / n) * Mathf.Deg2Rad;
+                pts[i] = c + new Vector2(Mathf.Cos(a) * rx, Mathf.Sin(a) * rz);
+            }
+            return pts;
+        }
+
+        static Vector2 OnEllipse(Vector2 c, float rx, float rz, Vector2 toward)
+        {
+            Vector2 d = toward - c;
+            float a = Mathf.Atan2(d.y / rz, d.x / rx);
+            return c + new Vector2(Mathf.Cos(a) * rx, Mathf.Sin(a) * rz);
+        }
+
+        /// <summary>Scatters trees in a rectangle, avoiding paths and the given exclusion test.</summary>
+        static void Scatter(float x0, float z0, float x1, float z1, int count, float pineShare, float pathClear,
+            Func<Vector3, bool> excluded, bool shadows = true, float minSpacing = 4f)
+        {
+            var placed = new List<Vector3>();
+            int attempts = count * 8;
+            while (placed.Count < count && attempts-- > 0)
+            {
+                var p = new Vector3(R(x0, x1), CurbHeight, R(z0, z1));
+                if (excluded != null && excluded(p)) continue;
+                if (pathClear > 0f && DistanceToPaths(p) < pathClear) continue;
+                bool tooClose = false;
+                foreach (var q in placed) if ((q - p).sqrMagnitude < minSpacing * minSpacing) { tooClose = true; break; }
+                if (tooClose) continue;
+                placed.Add(p);
+                if (rng.NextDouble() < pineShare) props.Pine(p, R(0.85f, 1.25f), true, shadows);
+                else props.ForestTree(p, R(0.85f, 1.25f), true, shadows);
+            }
+        }
+
+        static void Fence(Vector3 a, Vector3 e)
+        {
+            Vector3 d = e - a;
+            float len = d.magnitude;
+            if (len < 0.5f) return;
+            var rot = Quaternion.LookRotation(d / len, Vector3.up);
+            int posts = Mathf.CeilToInt(len / 2.5f);
+            var wood = b.Get(m.wood, (a + e) * 0.5f);
+            for (int i = 0; i <= posts; i++)
+            {
+                Vector3 p = Vector3.Lerp(a, e, i / (float)posts);
+                wood.AddBox(p + Vector3.up * 0.5f, new Vector3(0.12f, 1f, 0.12f), rot, Vector2.one);
+            }
+            foreach (float y in new[] { 0.45f, 0.85f })
+                wood.AddBox((a + e) * 0.5f + Vector3.up * y, new Vector3(0.06f, 0.1f, len), rot, Vector2.one);
+            AddBoxCollider((a + e) * 0.5f + Vector3.up * 0.5f, new Vector3(0.15f, 1f, len), rot);
+        }
+
+        // ================================================================== A. central park (west, middle)
+
+        static readonly Vector2 PondCenter = new Vector2(-92f, 8f);
+        const float PondRx = 24f, PondRz = 17f;
+
+        static bool InPond(Vector3 p, float margin)
+        {
+            float dx = (p.x - PondCenter.x) / (PondRx + margin), dz = (p.z - PondCenter.y) / (PondRz + margin);
+            return dx * dx + dz * dz < 1f;
+        }
+
+        static void BuildCentralPark()
+        {
+            pathSegments.Clear();
+            float x0 = -HalfWidth, x1 = -AvenueSidewalkOuter, z0 = CrossStreets[0] + CrossHalfRoad + CrossSidewalk, z1 = -z0;
+            Slab(x0, z0, x1, z1, m.grass);
+            Mark("park", "Parc Central", new Vector3(-40f, CurbHeight, 0f), Vector3.right);
+
+            // pond: stone rim, water, a jet in the middle
+            var pc = new Vector3(PondCenter.x, CurbHeight, PondCenter.y);
+            float sz = PondRz / PondRx;
+            b.Get(m.concrete, pc).AddLathe(pc, Quaternion.identity, new List<Vector2>
+            {
+                new Vector2(PondRx + 0.6f, 0f), new Vector2(PondRx + 0.6f, 0.42f), new Vector2(PondRx, 0.42f), new Vector2(PondRx, 0.1f)
+            }, 48, 1f, sz);
+            b.Get(m.waterDeep, pc, false).AddDisc(pc + Vector3.up * 0.16f, PondRx, PondRz, 48, 4f);
+            b.Get(m.water, pc, false).AddLathe(pc + Vector3.up * 0.16f, Quaternion.identity,
+                new List<Vector2> { new Vector2(0.35f, 0f), new Vector2(0.08f, 2.6f), new Vector2(0f, 2.9f) }, 10);
+            b.Get(m.water, pc, false).AddLathe(pc + Vector3.up * 0.16f, Quaternion.identity,
+                new List<Vector2> { new Vector2(2.2f, 0.02f), new Vector2(1.2f, 0.25f), new Vector2(0.3f, 0.02f) }, 16);
+            for (int i = 0; i < 32; i++)
+            {
+                float a0 = i / 32f * Mathf.PI * 2f, a1 = (i + 1) / 32f * Mathf.PI * 2f;
+                var p0 = pc + new Vector3(Mathf.Cos(a0) * (PondRx + 0.3f), 0f, Mathf.Sin(a0) * (PondRz + 0.3f));
+                var p1 = pc + new Vector3(Mathf.Cos(a1) * (PondRx + 0.3f), 0f, Mathf.Sin(a1) * (PondRz + 0.3f));
+                var d = p1 - p0;
+                AddBoxCollider((p0 + p1) * 0.5f + Vector3.up * 0.4f, new Vector3(0.7f, 0.8f, d.magnitude + 0.2f), Quaternion.LookRotation(d.normalized));
+            }
+            // a small wooden pier
+            var pierStart = new Vector3(PondCenter.x, CurbHeight, PondCenter.y - PondRz - 0.3f);
+            b.Get(m.wood, pierStart).AddBox(pierStart + new Vector3(0f, 0.38f, 3f), new Vector3(2.4f, 0.12f, 6.5f), 1f);
+            foreach (float x in new[] { -1.1f, 1.1f })
+                foreach (float z in new[] { 1f, 3.2f, 5.6f })
+                    b.Get(m.wood, pierStart).AddCylinder(pierStart + new Vector3(x, 0f, z), 0.1f, 0.4f, 6, Quaternion.identity, false, false);
+
+            // paths: a loop around the pond and five alleys from the entrances
+            float lrx = PondRx + 6f, lrz = PondRz + 6f;
+            Path(m.plaza, 4f, Ellipse(PondCenter, lrx, lrz, 40));
+            var entrances = new[]
+            {
+                new[] { new Vector2(x1 + 0.5f, 4f), new Vector2(-40f, 6f) },
+                new[] { new Vector2(-20f, z1 + 0.5f), new Vector2(-48f, 52f) },
+                new[] { new Vector2(-20f, z0 - 0.5f), new Vector2(-50f, -46f) },
+                new[] { new Vector2(-154f, z1 + 0.5f), new Vector2(-128f, 48f) },
+                new[] { new Vector2(-154f, z0 - 0.5f), new Vector2(-126f, -42f) }
+            };
+            foreach (var e in entrances)
+                Path(m.plaza, 4f, e[0], e[1], OnEllipse(PondCenter, lrx, lrz, e[1]));
+            // spur to the bandstand west of the pond
+            var gazebo = new Vector3(-138f, CurbHeight, 8f);
+            Path(m.plaza, 3f, OnEllipse(PondCenter, lrx, lrz, new Vector2(gazebo.x, gazebo.z)), new Vector2(gazebo.x + 4.2f, gazebo.z));
+            props.Gazebo(gazebo, 3.6f);
+            // playground (south-east)
+            var play = new Vector3(-62f, CurbHeight, -60f);
+            Path(m.plaza, 3f, new Vector2(-38f, -64f), new Vector2(play.x + 8.5f, play.z));
+            b.Get(m.sand, play, false).AddDisc(play + Vector3.up * 0.02f, 8.5f, 7f, 24, 2f);
+            props.Swing(play + new Vector3(-3f, 0f, 2f), 0f);
+            props.Slide(play + new Vector3(3.5f, 0f, -1.5f), 90f);
+            props.Bench(play + new Vector3(0f, 0f, -8.6f), 0f);
+            props.Bench(play + new Vector3(-6f, 0f, -7.5f), 25f);
+            // picnic lawn (north)
+            for (int i = 0; i < 4; i++)
+                props.PicnicTable(new Vector3(-108f + (i % 2) * 7f, CurbHeight, 60f + (i / 2) * 6f), R(-15f, 15f) + 90f);
+
+            // benches and lamps along the pond loop, flower beds outside it
+            for (int i = 0; i < 14; i++)
+            {
+                float a = (i + 0.5f) / 14f * Mathf.PI * 2f;
+                var inner = new Vector3(PondCenter.x + Mathf.Cos(a) * (lrx - 2.8f), CurbHeight, PondCenter.y + Mathf.Sin(a) * (lrz - 2.8f));
+                if (i % 2 == 0)
+                {
+                    float yaw = Mathf.Atan2(PondCenter.x - inner.x, PondCenter.y - inner.z) * Mathf.Rad2Deg + 180f;
+                    props.Bench(inner, yaw);
+                }
+                var outer = new Vector3(PondCenter.x + Mathf.Cos(a) * (lrx + 2.6f), CurbHeight, PondCenter.y + Mathf.Sin(a) * (lrz + 2.6f));
+                if (i % 2 == 1) props.StreetLamp(outer, (new Vector3(PondCenter.x, 0f, PondCenter.y) - outer).normalized);
+                else if (i % 4 == 0 && DistanceToPaths(outer + (outer - new Vector3(PondCenter.x, CurbHeight, PondCenter.y)).normalized * 3f) > 4f)
+                    props.FlowerBed(outer + (outer - new Vector3(PondCenter.x, CurbHeight, PondCenter.y)).normalized * 3.5f, 2.2f);
+            }
+
+            // hedges around the park with gaps at the entrances
+            float hx = x1 - 1.2f;
+            props.Hedge(new Vector3(hx, CurbHeight, z0 + 9f), new Vector3(hx, CurbHeight, 0f));
+            props.Hedge(new Vector3(hx, CurbHeight, 9f), new Vector3(hx, CurbHeight, z1 - 9f));
+            foreach (float zz in new[] { z0 + 1.2f, z1 - 1.2f })
+                props.Hedge(new Vector3(-147f, CurbHeight, zz), new Vector3(-28f, CurbHeight, zz));
+            props.Hedge(new Vector3(x0 + 1.2f, CurbHeight, z0 + 9f), new Vector3(x0 + 1.2f, CurbHeight, z1 - 9f));
+
+            // trees: detailed ones near the avenue, lighter ones deeper in the park
+            var placed = new List<Vector3>();
+            int attempts = 2000;
+            while (placed.Count < 130 && attempts-- > 0)
+            {
+                var p = new Vector3(R(x0 + 4f, x1 - 4f), CurbHeight, R(z0 + 4f, z1 - 4f));
+                if (InPond(p, 10f) || DistanceToPaths(p) < 4.5f) continue;
+                if ((p - gazebo).sqrMagnitude < 100f || (p - play).sqrMagnitude < 160f) continue;
+                if (p.x > -116f && p.x < -96f && p.z > 52f && p.z < 72f) continue; // picnic lawn
+                bool close = false;
+                foreach (var q in placed) if ((q - p).sqrMagnitude < 36f) { close = true; break; }
+                if (close) continue;
+                placed.Add(p);
+                if (p.x > -45f) props.Tree(p, R(1f, 1.3f), false);
+                else if (rng.NextDouble() < 0.2) props.Pine(p, R(0.9f, 1.2f));
+                else props.ForestTree(p, R(1f, 1.35f));
+            }
+            for (int i = 0; i < 6; i++)
+            {
+                var p = new Vector3(R(x0 + 10f, x1 - 10f), CurbHeight, R(z0 + 10f, z1 - 10f));
+                if (!InPond(p, 4f) && DistanceToPaths(p) > 3f) props.Rock(p, R(0.4f, 0.9f));
+            }
+        }
+
+        // ================================================================== B. plaza and shops (east, middle)
+
+        static void BuildPlazaAndShops()
+        {
+            float x0 = AvenueSidewalkOuter, x1 = HalfWidth, z0 = CrossStreets[0] + CrossHalfRoad + CrossSidewalk, z1 = -z0;
+            Slab(x0, z0, x1, z1, m.sidewalk);
+            // light stone paving of the plaza
+            for (float x = x0; x < 74f; x += 20f)
+                for (float z = -40f; z < 40f; z += 20f)
+                    b.Get(m.plaza, new Vector3(x + 10f, 0f, z + 10f), false).AddGroundQuad(x, z, Mathf.Min(74f, x + 20f), Mathf.Min(40f, z + 20f), CurbHeight + 0.004f, 3f);
+
+            var center = new Vector3(44f, CurbHeight, 0f);
+            props.Fountain(center, 4.5f);
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i / 8f * Mathf.PI * 2f + 0.2f;
+                var p = center + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 13f;
+                props.Tree(p, R(1f, 1.2f));
+                var bp = center + new Vector3(Mathf.Cos(a + 0.39f), 0f, Mathf.Sin(a + 0.39f)) * 8.5f;
+                props.Bench(bp, Mathf.Atan2(center.x - bp.x, center.z - bp.z) * Mathf.Rad2Deg + 180f);
+            }
+            for (int i = 0; i < 6; i++)
+            {
+                float a = (i * 60f + 30f) * Mathf.Deg2Rad;
+                var lp = new Vector3(center.x + Mathf.Cos(a) * 19f, CurbHeight, center.z + Mathf.Sin(a) * 19f);
+                props.StreetLamp(lp, (center - lp).normalized);
+            }
+            foreach (var p in new[] { new Vector3(22f, 0f, -14f), new Vector3(22f, 0f, 14f) })
+                props.FlowerBed(p + Vector3.up * CurbHeight, 2.6f);
+
+            // the shops, all facing the avenue or the plaza, each with its name in lights
+            var face = Vector3.left;
+            props.Shop(new Vector3(31f, CurbHeight, -62f), face, 32f, 22f, 7.5f, "showroom", m.whitePaint, MaterialLibrary.Lit("shop_green", new Color(0.12f, 0.62f, 0.36f), 0.4f));
+            Mark("showroom", "Volt Showroom", new Vector3(20f, CurbHeight, -62f), face);
+            props.Shop(new Vector3(28f, CurbHeight, 52f), face, 16f, 16f, 6.2f, "clothes", m.houseWalls[1], MaterialLibrary.Lit("shop_pink", new Color(0.85f, 0.22f, 0.45f), 0.4f));
+            Mark("clothes", "Urban Wear", new Vector3(20f, CurbHeight, 52f), face);
+            props.Shop(new Vector3(28f, CurbHeight, 70f), face, 16f, 16f, 6.2f, "pets", m.houseWalls[2], MaterialLibrary.Lit("shop_blue", new Color(0.12f, 0.5f, 0.82f), 0.4f));
+            Mark("pets", "Pattes & Co", new Vector3(20f, CurbHeight, 70f), face);
+            props.Shop(new Vector3(85f, CurbHeight, 0f), face, 20f, 14f, 6.2f, "cafe", m.houseWalls[0], MaterialLibrary.Lit("shop_brown", new Color(0.36f, 0.22f, 0.13f), 0.4f));
+            Mark("cafe", "Café du Parc", new Vector3(78f, CurbHeight, 0f), face);
+            props.Shop(new Vector3(89f, CurbHeight, -28f), face, 22f, 22f, 7f, "atelier", m.concrete, MaterialLibrary.Lit("shop_orange", new Color(0.9f, 0.45f, 0.1f), 0.4f));
+            Mark("atelier", "L'Atelier", new Vector3(78f, CurbHeight, -28f), face);
+            // cafe terrace on the plaza
+            for (float z = -9f; z <= 9f; z += 4.5f)
+                for (float x = 66f; x <= 72f; x += 3.2f)
+                    props.CafeTable(new Vector3(x, CurbHeight, z), true);
+            ChargingStation(new Vector3(24f, CurbHeight, 30f));
+
+            // greenery between the shops and the car park
+            foreach (var lawn in new[] { new Rect(78f, 14f, 24f, 50f), new Rect(100f, -40f, 6f, 80f), new Rect(44f, 44f, 54f, 34f), new Rect(48f, -78f, 50f, 34f) })
+            {
+                var c = new Vector3(lawn.center.x, CurbHeight, lawn.center.y);
+                b.Get(m.meadow, c, false).AddGroundQuad(lawn.xMin, lawn.yMin, lawn.xMax, lawn.yMax, CurbHeight + 0.01f, 3f);
+                int trees = Mathf.RoundToInt(lawn.width * lawn.height / 160f);
+                for (int i = 0; i < trees; i++)
+                    props.ForestTree(new Vector3(R(lawn.xMin + 3f, lawn.xMax - 3f), CurbHeight, R(lawn.yMin + 3f, lawn.yMax - 3f)), R(0.9f, 1.2f));
+            }
+            // car park behind
+            ParkingLot(new Rect(110f, -72f, 44f, 144f));
+        }
+
+        static void ChargingStation(Vector3 c)
+        {
+            var canopyH = 3.4f;
+            var metal = b.Get(m.darkMetal, c);
+            foreach (float x in new[] { -3.6f, 3.6f })
+                metal.AddBox(c + new Vector3(x, canopyH * 0.5f, 0f), new Vector3(0.2f, canopyH, 0.2f), 1f);
+            b.Get(m.whitePaint, c).AddBox(c + Vector3.up * (canopyH + 0.15f), new Vector3(8.6f, 0.3f, 4f), 1f);
+            var sign = m.Sign("recharge");
+            var face = Vector3.left;
+            var rot = Quaternion.LookRotation(face, Vector3.up);
+            b.Get(sign, c, false).AddBox(c + Vector3.up * (canopyH + 0.75f) + face * 1.9f, new Vector3(3.6f, 0.9f, 0.02f), rot, new Vector2(3.6f, 0.9f), BoxFaces.PosZ);
+            b.Get(m.darkMetal, c).AddBox(c + Vector3.up * (canopyH + 0.75f) + face * 1.95f, new Vector3(3.8f, 1.05f, 0.05f), rot, Vector2.one);
+            for (int i = 0; i < 3; i++)
+                props.ChargingPost(c + new Vector3(0.8f, 0f, -2.5f + i * 2.5f), -90f);
+            AddBoxCollider(c + Vector3.up * (canopyH + 0.15f), new Vector3(8.6f, 0.3f, 4f), Quaternion.identity);
+            Mark("recharge", "Recharge +", c, face);
+        }
+
+        static void ParkingLot(Rect r)
+        {
+            var c = new Vector3(r.center.x, CurbHeight, r.center.y);
+            for (float z = r.yMin; z < r.yMax; z += 40f)
+                b.Get(m.asphalt, new Vector3(r.center.x, 0f, z + 20f), false)
+                    .AddGroundQuad(r.xMin, z, r.xMax, Mathf.Min(r.yMax, z + 40f), CurbHeight + 0.006f, 6f);
+            float[] rows = { r.xMin + 2.5f, r.xMax - 2.5f };
+            for (float z = r.yMin + 1f; z < r.yMax - 3f; z += 2.6f)
+            {
+                foreach (float x in rows)
+                {
+                    float sx = x < r.center.x ? 1f : -1f;
+                    var line = new Vector3(x, CurbHeight, z);
+                    b.Get(m.markingWhite, line, false).AddGroundQuad(Mathf.Min(x, x + sx * 5f), z - 0.06f, Mathf.Max(x, x + sx * 5f), z + 0.06f, CurbHeight + 0.01f, 1f);
+                    if (rng.NextDouble() < 0.45)
+                        props.ParkedCar(new Vector3(x + sx * 2.6f, CurbHeight, z + 1.3f), sx > 0 ? -90f : 90f);
+                }
+            }
+            for (float z = r.yMin + 12f; z < r.yMax - 6f; z += 24f)
+                props.ForestTree(new Vector3(r.center.x, CurbHeight, z), R(0.9f, 1.1f));
+        }
+
+        // ================================================================== C. residential street (east, north)
+
+        static void BuildResidential()
+        {
+            float x0 = AvenueSidewalkOuter, x1 = HalfWidth, z0 = CrossStreets[1] + CrossHalfRoad + CrossSidewalk, z1 = HalfLength;
+            Slab(x0, z0, x1, z1, m.meadow);
+            Mark("residential", "Rue des Lilas", new Vector3(20f, CurbHeight, 150f), Vector3.left);
+            // the lane (asphalt) with pavements, open on the avenue
+            const float laneZ = 150f;
+            for (float x = x0; x < x1 - 4f; x += 40f)
+            {
+                float e = Mathf.Min(x1 - 4f, x + 40f);
+                var c = new Vector3((x + e) * 0.5f, 0f, laneZ);
+                b.Get(m.asphalt, c, false).AddGroundQuad(x, laneZ - 3f, e, laneZ + 3f, CurbHeight + 0.006f, 6f);
+                b.Get(m.sidewalk, c, false).AddGroundQuad(x, laneZ + 3f, e, laneZ + 5f, CurbHeight + 0.008f, 2f);
+                b.Get(m.sidewalk, c, false).AddGroundQuad(x, laneZ - 5f, e, laneZ - 3f, CurbHeight + 0.008f, 2f);
+            }
+            for (float x = x0 + 10f; x < x1 - 8f; x += 7f)
+                b.Get(m.markingWhite, new Vector3(x, 0f, laneZ), false).AddGroundQuad(x, laneZ - 0.06f, x + 3f, laneZ + 0.06f, CurbHeight + 0.012f, 1f);
+            Fence(new Vector3(x1 - 4f, CurbHeight, laneZ - 5f), new Vector3(x1 - 4f, CurbHeight, laneZ + 5f));
+
+            for (float x = 30f; x < x1 - 8f; x += 17f)
+            {
+                float w = R(9.5f, 11.5f), d = R(8.5f, 9.5f);
+                int floors = rng.NextDouble() < 0.6 ? 2 : 1;
+                props.House(new Vector3(x, CurbHeight, laneZ + 5f + 6f + d * 0.5f), Vector3.back, w, d, floors, true);
+                w = R(9.5f, 11.5f); d = R(8.5f, 9.5f);
+                floors = rng.NextDouble() < 0.6 ? 2 : 1;
+                props.House(new Vector3(x + R(-1f, 1f), CurbHeight, laneZ - 5f - 6f - d * 0.5f), Vector3.forward, w, d, floors, true);
+                if (rng.NextDouble() < 0.5) props.ParkedCar(new Vector3(x + 7.5f, CurbHeight, laneZ + (rng.NextDouble() < 0.5 ? 2f : -2f)), 90f);
+                props.StreetLamp(new Vector3(x + 8.5f, CurbHeight, laneZ + 4.6f), Vector3.back);
+            }
+            // back gardens: trees towards the cross street and the forest edge
+            Scatter(x0 + 4f, z0 + 2f, x1 - 4f, laneZ - 28f, 28, 0.2f, 0f, null);
+            Scatter(x0 + 4f, laneZ + 28f, x1 - 4f, z1 - 2f, 34, 0.35f, 0f, null);
+            // two small apartment buildings on the avenue
+            Building(new Lot { x0 = x0 + 1f, x1 = x0 + 17f, z0 = z0 + 2f, z1 = z0 + 22f, front = Vector3.left }, 3, 2, false);
+            Building(new Lot { x0 = x0 + 1f, x1 = x0 + 17f, z0 = z1 - 22f, z1 = z1 - 2f, front = Vector3.left }, 3, 5, false);
+        }
+
+        // ================================================================== D. north woods (west, north)
+
+        static void BuildWoods()
+        {
+            pathSegments.Clear();
+            float x0 = -HalfWidth, x1 = -AvenueSidewalkOuter, z0 = CrossStreets[1] + CrossHalfRoad + CrossSidewalk, z1 = HalfLength;
+            Slab(x0, z0, x1, z1, m.forestFloor);
+            Mark("woods", "Bois du Nord", new Vector3(-20f, CurbHeight, 150f), Vector3.right);
+            var loopC = new Vector2(-88f, 155f);
+            var loop = Ellipse(loopC, 46f, 36f, 28);
+            Path(m.dirt, 3.2f, loop);
+            Path(m.dirt, 3.2f, new Vector2(x1 + 0.5f, 150f), new Vector2(-30f, 151f), OnEllipse(loopC, 46f, 36f, new Vector2(-30f, 151f)));
+            Path(m.dirt, 3.2f, new Vector2(-70f, z0 - 0.5f), new Vector2(-72f, 108f), OnEllipse(loopC, 46f, 36f, new Vector2(-72f, 108f)));
+            // clearing with picnic tables in the middle of the loop
+            var clearing = new Vector3(loopC.x, CurbHeight, loopC.y);
+            b.Get(m.meadow, clearing, false).AddDisc(clearing + Vector3.up * 0.01f, 14f, 11f, 28, 3f);
+            props.PicnicTable(clearing + new Vector3(-3f, 0f, 2f), 20f);
+            props.PicnicTable(clearing + new Vector3(4f, 0f, -2f), -15f);
+            props.Log(clearing + new Vector3(-6f, 0f, -6f), 30f, 3.2f);
+            props.Log(clearing + new Vector3(7f, 0f, 6f), -40f, 2.6f);
+            // fence along the avenue with the trail opening
+            Fence(new Vector3(x1 - 1f, CurbHeight, z0 + 2f), new Vector3(x1 - 1f, CurbHeight, 146f));
+            Fence(new Vector3(x1 - 1f, CurbHeight, 154f), new Vector3(x1 - 1f, CurbHeight, z1 - 2f));
+            Scatter(x0 + 3f, z0 + 3f, x1 - 4f, z1 - 3f, 260, 0.55f, 3.5f,
+                p => ((p.x - clearing.x) / 15f) * ((p.x - clearing.x) / 15f) + ((p.z - clearing.z) / 12f) * ((p.z - clearing.z) / 12f) < 1f,
+                true, 4.2f);
+            for (int i = 0; i < 22; i++)
+            {
+                var p = new Vector3(R(x0 + 6f, x1 - 6f), CurbHeight, R(z0 + 6f, z1 - 6f));
+                if (DistanceToPaths(p) > 3f) props.Rock(p, R(0.4f, 1.2f));
+            }
+            for (int i = 0; i < 8; i++)
+            {
+                var p = new Vector3(R(x0 + 8f, x1 - 8f), CurbHeight, R(z0 + 8f, z1 - 8f));
+                if (DistanceToPaths(p) > 4f) props.Log(p, R(0f, 180f), R(2f, 3.5f));
+            }
+        }
+
+        // ================================================================== E. modern quarter (east, south)
+
+        static void BuildModernQuarter()
+        {
+            float x0 = AvenueSidewalkOuter, x1 = HalfWidth, z0 = -HalfLength, z1 = CrossStreets[0] - CrossHalfRoad - CrossSidewalk;
+            Slab(x0, z0, x1, z1, m.sidewalk);
+            Tower(new Vector3(48f, CurbHeight, -175f), 26f, 24f, 92f, m.towers[0]);
+            Tower(new Vector3(48f, CurbHeight, -128f), 22f, 22f, 64f, m.towers[1]);
+            // office lawns with trees and benches
+            foreach (var lawn in new[] { new Rect(18f, -160f, 14f, 28f), new Rect(66f, -200f, 26f, 90f), new Rect(18f, -208f, 14f, 22f) })
+            {
+                var c = new Vector3(lawn.center.x, CurbHeight, lawn.center.y);
+                b.Get(m.meadow, c, false).AddGroundQuad(lawn.xMin, lawn.yMin, lawn.xMax, lawn.yMax, CurbHeight + 0.01f, 3f);
+                int trees = Mathf.Max(2, Mathf.RoundToInt(lawn.width * lawn.height / 120f));
+                for (int i = 0; i < trees; i++)
+                    props.Tree(new Vector3(R(lawn.xMin + 2.5f, lawn.xMax - 2.5f), CurbHeight, R(lawn.yMin + 2.5f, lawn.yMax - 2.5f)), R(0.9f, 1.1f), false);
+            }
+            for (int i = 0; i < 5; i++) props.Bench(new Vector3(68f, CurbHeight, -190f + i * 18f), 90f);
+            // delivery depot with its yard (missions will start here)
+            var depot = new Vector3(130f, CurbHeight, -190f);
+            props.Shop(depot, Vector3.forward, 40f, 24f, 9f, "depot", m.concrete, MaterialLibrary.Lit("shop_steel", new Color(0.25f, 0.32f, 0.4f), 0.5f, 0.3f));
+            Mark("depot", "Dépôt Livraisons", depot + Vector3.forward * 14f, Vector3.forward);
+            var yard = new Rect(108f, -172f, 48f, 66f);
+            for (float z = yard.yMin; z < yard.yMax; z += 33f)
+                b.Get(m.asphalt, new Vector3(yard.center.x, 0f, z + 16f), false).AddGroundQuad(yard.xMin, z, yard.xMax, Mathf.Min(yard.yMax, z + 33f), CurbHeight + 0.006f, 6f);
+            for (int i = 0; i < 4; i++)
+                b.Get(m.markingYellow, new Vector3(114f + i * 10f, 0f, -168f), false)
+                    .AddGroundQuad(112f + i * 10f, -172f, 112.2f + i * 10f, -160f, CurbHeight + 0.01f, 1f);
+            props.ParkedCar(new Vector3(117f, CurbHeight, -165f), 0f);
+            props.ParkedCar(new Vector3(137f, CurbHeight, -165f), 0f);
+            for (int i = 0; i < 4; i++) props.Bollard(new Vector3(110f + i * 1.6f, CurbHeight, -104f));
+        }
+
+        // ================================================================== F. sports ground (west, south)
+
+        static void BuildSports()
+        {
+            float x0 = -HalfWidth, x1 = -AvenueSidewalkOuter, z0 = -HalfLength, z1 = CrossStreets[0] - CrossHalfRoad - CrossSidewalk;
+            Slab(x0, z0, x1, z1, m.meadow);
+            var pitch = new Vector3(-100f, CurbHeight, -155f);
+            const float hw = 22f, hl = 34f;
+            Mark("stadium", "Terrain de sport", pitch, Vector3.right);
+            b.Get(m.grass, pitch, false).AddGroundQuad(pitch.x - hw - 3f, pitch.z - hl - 3f, pitch.x + hw + 3f, pitch.z + hl + 3f, CurbHeight + 0.008f, 4f);
+            Line(pitch.x - hw, pitch.z - hl, pitch.x + hw, pitch.z - hl);
+            Line(pitch.x - hw, pitch.z + hl, pitch.x + hw, pitch.z + hl);
+            Line(pitch.x - hw, pitch.z - hl, pitch.x - hw, pitch.z + hl);
+            Line(pitch.x + hw, pitch.z - hl, pitch.x + hw, pitch.z + hl);
+            Line(pitch.x - hw, pitch.z, pitch.x + hw, pitch.z);
+            for (int i = 0; i < 36; i++)
+            {
+                float a0 = i / 36f * Mathf.PI * 2f, a1 = (i + 1) / 36f * Mathf.PI * 2f;
+                var p0 = pitch + new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)) * 6f;
+                var p1 = pitch + new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1)) * 6f;
+                var d = p1 - p0;
+                b.Get(m.markingWhite, pitch, false).AddBox((p0 + p1) * 0.5f + Vector3.up * 0.015f, new Vector3(0.12f, 0.004f, d.magnitude), Quaternion.LookRotation(d.normalized), Vector2.one, BoxFaces.PosY);
+            }
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Line(pitch.x - 9f, pitch.z + s * (hl - 9f), pitch.x + 9f, pitch.z + s * (hl - 9f));
+                Line(pitch.x - 9f, pitch.z + s * hl, pitch.x - 9f, pitch.z + s * (hl - 9f));
+                Line(pitch.x + 9f, pitch.z + s * hl, pitch.x + 9f, pitch.z + s * (hl - 9f));
+                props.FootballGoal(pitch + new Vector3(0f, 0f, s * hl), new Vector3(0f, 0f, -s));
+            }
+            // small stand along the pitch
+            var stand = pitch + new Vector3(-hw - 7f, 0f, 0f);
+            for (int i = 0; i < 4; i++)
+                b.Get(m.concrete, stand).AddBox(stand + new Vector3(-i * 0.9f, 0.25f + i * 0.45f, 0f), new Vector3(0.9f, 0.5f + i * 0.9f, 30f), 1f);
+            AddBoxCollider(stand + new Vector3(-1.35f, 1f, 0f), new Vector3(3.6f, 2f, 30f), Quaternion.identity);
+            b.Get(m.awningNavy, stand).AddBox(stand + new Vector3(-1.4f, 4.2f, 0f), new Vector3(4.4f, 0.15f, 31f), 1f);
+            foreach (float z in new[] { -14f, 0f, 14f })
+                b.Get(m.darkMetal, stand).AddBox(stand + new Vector3(-3.4f, 2.1f, z), new Vector3(0.15f, 4.2f, 0.15f), 1f);
+            // hedge around the pitch with openings
+            props.Hedge(new Vector3(pitch.x + hw + 5f, CurbHeight, pitch.z - hl - 4f), new Vector3(pitch.x + hw + 5f, CurbHeight, pitch.z - 4f));
+            props.Hedge(new Vector3(pitch.x + hw + 5f, CurbHeight, pitch.z + 4f), new Vector3(pitch.x + hw + 5f, CurbHeight, pitch.z + hl + 4f));
+            // houses on the avenue side, facing it
+            for (float z = z1 - 12f; z > z0 + 8f; z -= 18f)
+                props.House(new Vector3(x1 - 2f - 6f - 4.5f, CurbHeight, z), Vector3.right, R(9.5f, 11f), 9f, rng.NextDouble() < 0.5 ? 2 : 1, true);
+            Scatter(x0 + 4f, z0 + 4f, x0 + 30f, z1 - 4f, 30, 0.5f, 0f, null);
+            Scatter(x0 + 30f, z1 - 18f, x1 - 30f, z1 - 4f, 14, 0.2f, 0f, null);
+            Scatter(x0 + 30f, z0 + 4f, x1 - 30f, z0 + 14f, 14, 0.4f, 0f, null);
+        }
+
         // ================================================================== buildings
 
         struct Lot { public float x0, x1, z0, z1; public Vector3 front; }
-
-        static void BuildBlocks()
-        {
-            float edge = AvenueSidewalkOuter;
-            var zRanges = new List<Vector2>
-            {
-                new Vector2(-HalfLength, CrossStreets[0] - CrossHalfRoad - CrossSidewalk),
-                new Vector2(CrossStreets[0] + CrossHalfRoad + CrossSidewalk, CrossStreets[1] - CrossHalfRoad - CrossSidewalk),
-                new Vector2(CrossStreets[1] + CrossHalfRoad + CrossSidewalk, HalfLength)
-            };
-            for (int bi = 0; bi < zRanges.Count; bi++)
-            {
-                foreach (float sx in new[] { -1f, 1f })
-                {
-                    var zr = zRanges[bi];
-                    bool middle = bi == 1;
-                    // block surface
-                    float ax0 = sx > 0 ? edge : -HalfWidth, ax1 = sx > 0 ? HalfWidth : -edge;
-                    if (middle && sx > 0)
-                    {
-                        Slab(ax0, zr.x, ax1, -40f, m.sidewalk);
-                        Slab(ax0, -40f, 70f, 40f, m.plaza);
-                        Slab(70f, -40f, ax1, 40f, m.sidewalk);
-                        Slab(ax0, 40f, ax1, zr.y, m.sidewalk);
-                    }
-                    else if (middle && sx < 0)
-                    {
-                        Slab(ax0, zr.x, ax1, -62f, m.sidewalk);
-                        Slab(-80f, -62f, ax1, 62f, m.plaza);
-                        Slab(ax0, -62f, -80f, 62f, m.sidewalk);
-                        Slab(ax0, 62f, ax1, zr.y, m.sidewalk);
-                    }
-                    else Slab(ax0, zr.x, ax1, zr.y, m.sidewalk);
-
-                    // front row along the avenue
-                    var segs = new List<Vector2>();
-                    if (middle && sx > 0) { segs.Add(new Vector2(zr.x, -40f)); segs.Add(new Vector2(40f, zr.y)); }
-                    else if (middle && sx < 0) { segs.Add(new Vector2(zr.x, -62f)); segs.Add(new Vector2(62f, zr.y)); }
-                    else segs.Add(zr);
-                    foreach (var seg in segs)
-                    {
-                        float z = seg.x;
-                        while (seg.y - z > 8f)
-                        {
-                            float w = Mathf.Min(R(14f, 24f), seg.y - z);
-                            if (seg.y - (z + w) < 8f) w = seg.y - z;
-                            float depth = R(16f, 22f);
-                            float x0 = sx > 0 ? edge : -edge - depth, x1 = sx > 0 ? edge + depth : -edge;
-                            Building(new Lot { x0 = x0, x1 = x1, z0 = z + 0.2f, z1 = z + w - 0.2f, front = new Vector3(-sx, 0f, 0f) },
-                                RI(4, 9), rng.Next(m.facades.Length), true);
-                            z += w;
-                        }
-                    }
-                    // rows along the cross streets and the interior
-                    float innerX0 = sx > 0 ? edge + 24f : -HalfWidth, innerX1 = sx > 0 ? HalfWidth : -edge - 24f;
-                    bool hasSouthStreet = bi > 0, hasNorthStreet = bi < 2;
-                    float rowDepth = 18f;
-                    if (hasSouthStreet) StreetRow(innerX0, innerX1, zr.x, zr.x + rowDepth, Vector3.back);
-                    if (hasNorthStreet) StreetRow(innerX0, innerX1, zr.y - rowDepth, zr.y, Vector3.forward);
-                    float fz0 = hasSouthStreet ? zr.x + rowDepth + 2f : zr.x + 2f;
-                    float fz1 = hasNorthStreet ? zr.y - rowDepth - 2f : zr.y - 2f;
-                    if (middle && sx > 0)
-                    {
-                        // buildings facing the plaza
-                        StreetRowZ(70.5f, 96f, -40f, 40f, Vector3.left);
-                        Filler(96f + 2f, innerX1, fz0, fz1);
-                        Filler(innerX0, 68f, fz0, -42f);
-                        Filler(innerX0, 68f, 42f, fz1);
-                    }
-                    else if (middle && sx < 0)
-                    {
-                        Filler(innerX0, -82f, fz0, -24f);
-                        Filler(innerX0, -82f, 24f, fz1);
-                    }
-                    else Filler(innerX0, innerX1, fz0, fz1);
-                }
-            }
-        }
-
-        static void StreetRow(float x0, float x1, float z0, float z1, Vector3 front)
-        {
-            float x = x0;
-            while (x1 - x > 8f)
-            {
-                float w = Mathf.Min(R(14f, 22f), x1 - x);
-                if (x1 - (x + w) < 8f) w = x1 - x;
-                Building(new Lot { x0 = x + 0.2f, x1 = x + w - 0.2f, z0 = z0, z1 = z1, front = front }, RI(4, 10), rng.Next(m.facades.Length), true);
-                x += w;
-            }
-        }
-
-        static void StreetRowZ(float x0, float x1, float z0, float z1, Vector3 front)
-        {
-            float z = z0;
-            while (z1 - z > 8f)
-            {
-                float w = Mathf.Min(R(14f, 20f), z1 - z);
-                if (z1 - (z + w) < 8f) w = z1 - z;
-                Building(new Lot { x0 = x0, x1 = x1, z0 = z + 0.2f, z1 = z + w - 0.2f, front = front }, RI(5, 9), rng.Next(m.facades.Length), true);
-                z += w;
-            }
-        }
-
-        static void Filler(float x0, float x1, float z0, float z1)
-        {
-            if (x1 - x0 < 6f || z1 - z0 < 6f) return;
-            float h = GroundFloor + FloorHeight * RI(6, 12);
-            var c = new Vector3((x0 + x1) * 0.5f, 0f, (z0 + z1) * 0.5f);
-            var size = new Vector3(x1 - x0, h, z1 - z0);
-            var fac = m.facades[rng.Next(m.facades.Length)];
-            b.Get(fac, c).AddBox(c + Vector3.up * (CurbHeight + h * 0.5f), size, Quaternion.identity, new Vector2(Bay, FloorHeight), BoxFaces.Sides);
-            b.Get(m.roof, c).AddBox(c + Vector3.up * (CurbHeight + h - 0.05f), new Vector3(size.x, 0.1f, size.z), 4f, BoxFaces.PosY);
-            AddCollider(c + Vector3.up * (CurbHeight + h * 0.5f), size);
-        }
 
         static Material RandomAwning()
         {
@@ -527,58 +950,6 @@ namespace ElectricRide.City
                 props.Billboard(faceCenter + n * 0.2f + Vector3.up * (GroundFloor + upperH * 0.65f), n, Mathf.Min(10f, faceLen * 0.6f), 5f);
         }
 
-        // ================================================================== plaza & towers
-
-        static void BuildPlaza(Vector3 center)
-        {
-            props.Fountain(center, 4.5f);
-            for (int i = 0; i < 8; i++)
-            {
-                float a = i / 8f * Mathf.PI * 2f + 0.2f;
-                var p = center + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 13f;
-                props.Tree(p, R(1f, 1.2f));
-                var bp = center + new Vector3(Mathf.Cos(a + 0.39f), 0f, Mathf.Sin(a + 0.39f)) * 8.5f;
-                props.Bench(bp, Mathf.Atan2(center.x - bp.x, center.z - bp.z) * Mathf.Rad2Deg + 180f);
-            }
-            // terrace in front of the cafes
-            for (float z = -26f; z <= 26f; z += 4.4f)
-                for (float x = 62f; x <= 67f; x += 3.2f)
-                    props.CafeTable(new Vector3(x, CurbHeight, z), true);
-            // planters with flowers bordering the avenue side
-            for (float z = -34f; z <= 34f; z += 8.5f)
-                props.Planter(new Vector3(16.5f, CurbHeight, z), new Vector3(1.4f, 0.55f, 4.2f));
-            // lawns at the corners
-            foreach (var p in new[] { new Vector3(26f, 0f, -30f), new Vector3(26f, 0f, 30f), new Vector3(54f, 0f, -32f), new Vector3(54f, 0f, 32f) })
-            {
-                var c = p + Vector3.up * CurbHeight;
-                b.Get(m.grass, c, false).AddBox(c + Vector3.up * 0.12f, new Vector3(9f, 0.24f, 6f), 3f, BoxFaces.PosY);
-                b.Get(m.curb, c, false).AddBox(c + Vector3.up * 0.12f, new Vector3(9.2f, 0.25f, 6.2f), 1f, BoxFaces.Sides);
-                props.Tree(c + new Vector3(R(-2f, 2f), 0.24f, R(-1.5f, 1.5f)), R(1.1f, 1.3f), false);
-                AddCollider(c + Vector3.up * 0.12f, new Vector3(9.2f, 0.25f, 6.2f));
-            }
-            props.Kiosk(new Vector3(30f, CurbHeight, 14f), 90f);
-            for (int i = 0; i < 6; i++)
-            {
-                float a = (i * 60f + 30f) * Mathf.Deg2Rad;
-                var lp = new Vector3(center.x + Mathf.Cos(a) * 19f, CurbHeight, center.z + Mathf.Sin(a) * 19f);
-                props.StreetLamp(lp, (center - lp).normalized);
-            }
-        }
-
-        static void BuildTowers()
-        {
-            Tower(new Vector3(-50f, CurbHeight, -32f), 30f, 30f, 96f, m.towers[0]);
-            Tower(new Vector3(-48f, CurbHeight, 26f), 28f, 26f, 128f, m.towers[1]);
-            Tower(new Vector3(-118f, CurbHeight, 0f), 34f, 40f, 72f, m.towers[3]);
-            // lobby forecourt between the avenue and the towers
-            for (float z = -54f; z <= 54f; z += 12f)
-            {
-                props.Tree(new Vector3(-20f, CurbHeight, z), R(1f, 1.2f), true);
-                if (Mathf.Abs(z) > 10f) props.Planter(new Vector3(-26f, CurbHeight, z + 6f), new Vector3(3.5f, 0.5f, 1.2f));
-            }
-            props.Billboard(new Vector3(-35.2f, CurbHeight + 22f, -32f), Vector3.right, 14f, 7f);
-        }
-
         static void Tower(Vector3 baseCenter, float w, float d, float h, Material glass)
         {
             var c = baseCenter;
@@ -604,27 +975,51 @@ namespace ElectricRide.City
             AddCollider(c + Vector3.up * (h * 0.5f), new Vector3(w, h, d));
         }
 
-        // ================================================================== edges & skyline
+        static void Line(float ax, float az, float ex, float ez)
+        {
+            var c = new Vector3((ax + ex) * 0.5f, 0f, (az + ez) * 0.5f);
+            b.Get(m.markingWhite, c, false).AddGroundQuad(Mathf.Min(ax, ex) - 0.06f, Mathf.Min(az, ez) - 0.06f, Mathf.Max(ax, ex) + 0.06f, Mathf.Max(az, ez) + 0.06f, CurbHeight + 0.014f, 1f);
+        }
+
+        // ================================================================== edges & horizon
 
         static void BuildEdges()
         {
-            // buildings closing the cross streets and the avenue vistas
+            // the avenue continues into the forest and is closed by barriers
+            foreach (float sz in new[] { -1f, 1f })
+            {
+                float a = sz * HalfLength, e = sz * (HalfLength + 34f);
+                b.Get(m.asphalt, new Vector3(0f, 0f, (a + e) * 0.5f), false)
+                    .AddGroundQuad(-AvenueHalfRoad - BikeLaneWidth, Mathf.Min(a, e), AvenueHalfRoad + BikeLaneWidth, Mathf.Max(a, e), 0f, 6f);
+                props.Barrier(new Vector3(0f, 0f, sz * (HalfLength + 16f)), 0f, (AvenueHalfRoad + BikeLaneWidth) * 2f);
+            }
+            // cross streets end with barriers at the forest edge
+            foreach (float zc in CrossStreets)
+                foreach (float sx in new[] { -1f, 1f })
+                    props.Barrier(new Vector3(sx * (HalfWidth - 1f), 0f, zc), 90f, CrossHalfRoad * 2f);
+
+            // forest belt between the districts and the limits of the map
+            var floor = m.forestFloor;
             foreach (float sx in new[] { -1f, 1f })
             {
-                float x0 = sx > 0 ? HalfWidth : -HalfWidth - 22f, x1 = sx > 0 ? HalfWidth + 22f : -HalfWidth;
-                for (float z = -HalfLength - 30f; z < HalfLength + 30f; z += 30f)
-                    Building(new Lot { x0 = x0, x1 = x1, z0 = z + 0.2f, z1 = z + 29.8f, front = new Vector3(-sx, 0f, 0f) },
-                        RI(6, 12), rng.Next(m.facades.Length), true);
+                float xa = sx > 0 ? HalfWidth : -HalfWidth - 36f, xb = sx > 0 ? HalfWidth + 36f : -HalfWidth;
+                for (float z = -HalfLength - 40f; z < HalfLength + 40f; z += 40f)
+                    b.Get(floor, new Vector3((xa + xb) * 0.5f, 0f, z + 20f), false).AddGroundQuad(xa, z, xb, z + 40f, 0.005f, 3f);
             }
             foreach (float sz in new[] { -1f, 1f })
             {
-                float z0 = sz > 0 ? HalfLength : -HalfLength - 26f, z1 = sz > 0 ? HalfLength + 26f : -HalfLength;
-                for (float x = -HalfWidth; x < HalfWidth; x += 32f)
-                    Building(new Lot { x0 = x + 0.2f, x1 = x + 31.8f, z0 = z0, z1 = z1, front = new Vector3(0f, 0f, -sz) },
-                        Mathf.Abs(x + 16f) < 40f ? 12 : RI(6, 11), rng.Next(m.facades.Length), true);
-                // giant screen at the end of the avenue
-                props.Billboard(new Vector3(0f, 24f, sz * (HalfLength - 0.3f)), new Vector3(0f, 0f, -sz), 18f, 9f);
+                float za = sz > 0 ? HalfLength : -HalfLength - 40f, zb = sz > 0 ? HalfLength + 40f : -HalfLength;
+                for (float x = -HalfWidth; x < HalfWidth; x += 40f)
+                {
+                    float xa = x, xb = x + 40f;
+                    b.Get(floor, new Vector3(x + 20f, 0f, (za + zb) * 0.5f), false).AddGroundQuad(xa, za, xb, zb, 0.004f, 3f);
+                }
             }
+            Belt(HalfWidth + 2f, -HalfLength - 38f, HalfWidth + 34f, HalfLength + 38f, 130);
+            Belt(-HalfWidth - 34f, -HalfLength - 38f, -HalfWidth - 2f, HalfLength + 38f, 130);
+            Belt(-HalfWidth, HalfLength + 2f, HalfWidth, HalfLength + 38f, 90);
+            Belt(-HalfWidth, -HalfLength - 38f, HalfWidth, -HalfLength - 2f, 90);
+
             // invisible safety walls
             AddCollider(new Vector3(0f, 20f, HalfLength + 40f), new Vector3(HalfWidth * 2f + 100f, 60f, 2f));
             AddCollider(new Vector3(0f, 20f, -HalfLength - 40f), new Vector3(HalfWidth * 2f + 100f, 60f, 2f));
@@ -632,17 +1027,57 @@ namespace ElectricRide.City
             AddCollider(new Vector3(-HalfWidth - 35f, 20f, 0f), new Vector3(2f, 60f, HalfLength * 2f + 100f));
         }
 
-        static void BuildSkyline()
+        static bool OnRoad(Vector3 p)
         {
-            for (int i = 0; i < 70; i++)
+            if (Mathf.Abs(p.x) < AvenueHalfRoad + BikeLaneWidth + 3f) return true;
+            foreach (float zc in CrossStreets) if (Mathf.Abs(p.z - zc) < CrossHalfRoad + 3f) return true;
+            return false;
+        }
+
+        static void Belt(float xa, float za, float xb, float zb, int n)
+        {
+            var placed = 0;
+            int attempts = n * 6;
+            while (placed < n && attempts-- > 0)
+            {
+                var p = new Vector3(R(xa, xb), 0f, R(za, zb));
+                if (OnRoad(p)) continue;
+                placed++;
+                bool near = Mathf.Abs(p.x) < HalfWidth + 12f && Mathf.Abs(p.z) < HalfLength + 12f;
+                if (rng.NextDouble() < 0.6) props.Pine(p, R(0.9f, 1.4f), true, near);
+                else props.ForestTree(p, R(0.9f, 1.4f), true, near);
+            }
+        }
+
+        /// <summary>Wooded hills all around and a distant downtown to the north-east.</summary>
+        static void BuildHorizon()
+        {
+            for (int i = 0; i < 30; i++)
+            {
+                float a = i / 30f * Mathf.PI * 2f + R(-0.08f, 0.08f);
+                float dist = R(330f, 560f);
+                var c = new Vector3(Mathf.Cos(a) * dist * 1.1f, -6f, Mathf.Sin(a) * dist * 1.25f);
+                float r = R(70f, 150f);
+                b.Get(m.hill, c, false).AddSphere(c, r, 16, 7, 1f, R(0.22f, 0.4f), R(0.8f, 1.3f));
+            }
+            // far forest crowns in front of the hills
+            for (int i = 0; i < 260; i++)
             {
                 float a = R(0f, Mathf.PI * 2f);
-                float dist = R(300f, 650f);
+                float dist = R(250f, 330f);
+                var p = new Vector3(Mathf.Cos(a) * dist, 0f, Mathf.Sin(a) * dist * 1.15f);
+                float s = R(1.2f, 2f);
+                b.Get(m.pineNeedles, p, false).AddLathe(p, Quaternion.identity,
+                    new List<Vector2> { new Vector2(0.01f, 0f), new Vector2(3.2f * s, 1.5f * s), new Vector2(0.01f, 11f * s) }, 6);
+            }
+            for (int i = 0; i < 9; i++)
+            {
+                float a = R(0.55f, 1.05f);
+                float dist = R(620f, 820f);
                 var c = new Vector3(Mathf.Cos(a) * dist, 0f, Mathf.Sin(a) * dist);
-                float w = R(20f, 45f), d = R(20f, 45f), h = R(35f, 170f);
-                var mat = rng.NextDouble() < 0.6 ? m.towers[rng.Next(m.towers.Length)] : m.facades[rng.Next(m.facades.Length)];
-                var uv = rng.NextDouble() < 0.6 ? new Vector2(3f, 3.6f) : new Vector2(Bay, FloorHeight);
-                b.Get(mat, c, false).AddBox(c + Vector3.up * (h * 0.5f), new Vector3(w, h, d), Quaternion.identity, uv, BoxFaces.Sides);
+                float w = R(22f, 40f), d = R(22f, 40f), h = R(70f, 170f);
+                var mat = m.towers[rng.Next(m.towers.Length)];
+                b.Get(mat, c, false).AddBox(c + Vector3.up * (h * 0.5f), new Vector3(w, h, d), Quaternion.identity, new Vector2(3f, 3.6f), BoxFaces.Sides);
                 b.Get(m.roof, c, false).AddBox(c + Vector3.up * h, new Vector3(w, 0.1f, d), 8f, BoxFaces.PosY);
             }
         }

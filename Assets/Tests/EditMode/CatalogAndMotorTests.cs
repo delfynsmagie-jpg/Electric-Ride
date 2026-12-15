@@ -126,7 +126,13 @@ namespace ElectricRide.Tests
         {
             var s = Volt;
             Assert.Greater(MotorModel.MaxSteer(s, 0f), MotorModel.MaxSteer(s, 10f));
-            Assert.AreEqual(s.highSpeedSteerAngle, MotorModel.MaxSteer(s, 30f), 1e-4f);
+            Assert.AreEqual(s.maxSteerAngle, MotorModel.MaxSteer(s, 0.5f), 1.2f);
+            // above walking pace the lock keeps the turn within the tyre's comfortable grip
+            for (float v = 3f; v <= 42f; v += 1.5f)
+            {
+                float lat = v * v * Mathf.Tan(MotorModel.MaxSteer(s, v) * Mathf.Deg2Rad) / s.wheelbase;
+                Assert.LessOrEqual(lat, MotorModel.MaxLateralAccel + 0.6f, $"lateral accel at {v} m/s");
+            }
         }
     }
 
@@ -184,6 +190,57 @@ namespace ElectricRide.Tests
             Assert.AreEqual(32, f.height);
             Object.DestroyImmediate(t);
             Object.DestroyImmediate(f);
+        }
+
+        [Test]
+        public void Joystick_ForwardAccelerates_BackBrakes_ThenReverses()
+        {
+            var full = ElectricRide.Player.PlayerController.RidingInput(new Vector2(0f, 1f), false, false, false, 5f);
+            Assert.AreEqual(1f, full.throttle, 1e-4f);
+            Assert.AreEqual(0f, full.brake, 1e-4f);
+            var diag = ElectricRide.Player.PlayerController.RidingInput(new Vector2(0.707f, 0.707f), false, false, false, 5f);
+            Assert.AreEqual(1f, diag.throttle, 1e-3f, "full throttle while steering at 45 degrees");
+            Assert.Greater(diag.steer, 0.6f);
+            var center = ElectricRide.Player.PlayerController.RidingInput(new Vector2(0.05f, 0.1f), false, false, false, 5f);
+            Assert.AreEqual(0f, center.throttle, 1e-4f, "dead zone");
+            var back = ElectricRide.Player.PlayerController.RidingInput(new Vector2(0f, -1f), false, false, false, 5f);
+            Assert.Greater(back.brake, 0.9f);
+            Assert.IsFalse(back.reverse);
+            var stopped = ElectricRide.Player.PlayerController.RidingInput(new Vector2(0f, -1f), false, false, false, 0f);
+            Assert.IsTrue(stopped.reverse);
+            var button = ElectricRide.Player.PlayerController.RidingInput(Vector2.zero, false, true, false, 5f);
+            Assert.AreEqual(1f, button.brake, 1e-4f);
+        }
+
+        [Test]
+        public void Profile_LevelsMoneyAndDistance()
+        {
+            var p = new ElectricRide.Core.PlayerProfile();
+            Assert.AreEqual(1, ElectricRide.Core.PlayerProfile.LevelForXp(0));
+            Assert.AreEqual(2, ElectricRide.Core.PlayerProfile.LevelForXp(200));
+            Assert.AreEqual(3, ElectricRide.Core.PlayerProfile.LevelForXp(200 + 350));
+            p.AddRide(2500f, 300f, 24f);
+            Assert.AreEqual(20, p.xp, "10 XP per full kilometre");
+            Assert.AreEqual(24f, p.topSpeedKmh, 1e-4f);
+            Assert.AreEqual("1\u202F250 €", ElectricRide.Core.PlayerProfile.FormatMoney(1250));
+            Assert.AreEqual("500 €", ElectricRide.Core.PlayerProfile.FormatMoney(500));
+            var t = ElectricRide.Scooter.ScooterTuning.Default("volt_s1");
+            t.speedLimitKmh = 18f;
+            p.SetTuning(t);
+            Assert.AreEqual(18f, p.GetTuning("volt_s1").speedLimitKmh, 1e-4f);
+            Assert.AreEqual(1f, p.GetTuning("storm_gt").acceleration, 1e-4f, "unknown models use defaults");
+        }
+
+        [Test]
+        public void PhoneSettings_ReduceAccelerationAndPower_NotBelowLimits()
+        {
+            var s = ScooterCatalog.Get("storm_gt");
+            float full = MotorModel.DriveForce(s, 1f, 2f, 0f);
+            float soft = MotorModel.DriveForce(s, 1f, 2f, 0f, 1f, 0.5f, 1f);
+            Assert.Less(soft, full * 0.6f, "acceleration setting reduces low-speed thrust");
+            float fast = MotorModel.DriveForce(s, 1f, 14f, 0f);
+            float limited = MotorModel.DriveForce(s, 1f, 14f, 0f, 1f, 1f, 0.6f);
+            Assert.Less(limited, fast * 0.7f, "power setting reduces high-speed thrust");
         }
     }
 }

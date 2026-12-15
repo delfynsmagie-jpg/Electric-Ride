@@ -9,7 +9,7 @@ namespace ElectricRide.City
     /// trees, lamps, benches, bins, bollards, traffic lights, bus shelter, parked cars,
     /// cafe terraces, fountain, kiosk, billboards. Colliders are simple primitives.
     /// </summary>
-    public sealed class PropFactory
+    public sealed partial class PropFactory
     {
         readonly MeshBatcher b;
         readonly CityMaterials m;

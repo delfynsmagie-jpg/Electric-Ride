@@ -87,15 +87,17 @@ namespace ElectricRide.Player
             Vector3 right = Vector3.Cross(up, fwd);
 
             // lean forward when accelerating, back when braking or wheeling
+            float wheelie = scooter.WheelieAmount;
             float targetLean = Mathf.Clamp(scooter.LongitudinalAcceleration * 1.4f, -10f, 10f);
-            if (scooter.IsWheelieActive) targetLean = -12f;
-            riderLean = Mathf.Lerp(riderLean, targetLean, dt * 4f);
+            targetLean = Mathf.Lerp(targetLean, -18f, wheelie);
+            riderLean = Mathf.Lerp(riderLean, targetLean, dt * 5f);
 
             Vector3 fF = scooter.footFront.position;
             Vector3 fR = scooter.footRear.position;
             Vector3 mid = (fF + fR) * 0.5f;
             float legLen = HumanoidRig.UpperLeg + HumanoidRig.LowerLeg;
-            Vector3 hipsTarget = mid + up * (legLen * 0.9f + HumanoidRig.AnkleHeight + 0.04f) - fwd * 0.03f;
+            // wheelie: weight back over the rear wheel, knees bent a little more
+            Vector3 hipsTarget = mid + up * (legLen * (0.9f - 0.06f * wheelie) + HumanoidRig.AnkleHeight + 0.04f) - fwd * (0.03f + 0.14f * wheelie);
             rig.hips.position = Vector3.Lerp(rig.hips.position, hipsTarget, w);
             Quaternion hipsRot = Quaternion.LookRotation(Quaternion.AngleAxis(-12f, up) * fwd, up);
             rig.hips.rotation = Quaternion.Slerp(rig.hips.rotation, hipsRot, w);
@@ -111,9 +113,11 @@ namespace ElectricRide.Player
                 bestLean = a;
             }
             bestLean = Mathf.Clamp(bestLean + riderLean, 0f, 55f);
-            Quaternion spineRot = Quaternion.AngleAxis(bestLean * 0.45f, right) * Quaternion.LookRotation(fwd, up);
+            // the torso stays more upright than the scooter in a turn (counter-lean)
+            Quaternion counter = Quaternion.AngleAxis(-scooter.RollDegrees * 0.3f, fwd);
+            Quaternion spineRot = counter * Quaternion.AngleAxis(bestLean * 0.45f, right) * Quaternion.LookRotation(fwd, up);
             rig.spine.rotation = Quaternion.Slerp(rig.spine.rotation, spineRot, w);
-            Quaternion chestRot = Quaternion.AngleAxis(bestLean, right) * Quaternion.LookRotation(fwd, up);
+            Quaternion chestRot = counter * counter * Quaternion.AngleAxis(bestLean, right) * Quaternion.LookRotation(fwd, up);
             rig.chest.rotation = Quaternion.Slerp(rig.chest.rotation, chestRot, w);
             Quaternion headRot = Quaternion.LookRotation(fwd - up * 0.08f, up);
             rig.neck.rotation = Quaternion.Slerp(rig.neck.rotation, Quaternion.AngleAxis(bestLean * 0.5f, right) * Quaternion.LookRotation(fwd, up), w);

@@ -59,6 +59,8 @@ namespace ElectricRide.EditorTools
             AssetDatabase.Refresh();
         }
 
+        const string LogoPath = "Assets/Resources/ElectricRide/Art/logo_electric_ride.png";
+
         static void ConfigurePlayerSettings()
         {
             PlayerSettings.companyName = "Delfyns";
@@ -75,9 +77,19 @@ namespace ElectricRide.EditorTools
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Minimal);
             try { PlayerSettings.SplashScreen.showUnityLogo = false; } catch (Exception) { /* not allowed on some licences */ }
-            PlayerSettings.SplashScreen.backgroundColor = new Color(0.04f, 0.05f, 0.06f);
-            if (string.IsNullOrEmpty(PlayerSettings.bundleVersion) || PlayerSettings.bundleVersion == "0.1")
-                PlayerSettings.bundleVersion = "0.1.0";
+            PlayerSettings.SplashScreen.backgroundColor = new Color(0.02f, 0.03f, 0.04f);
+            // our logo on the start-up screen, before the in-game loading screen
+            AssetDatabase.ImportAsset(LogoPath, ImportAssetOptions.ForceUpdate);
+            var logo = AssetDatabase.LoadAssetAtPath<Sprite>(LogoPath);
+            if (logo != null)
+            {
+                PlayerSettings.SplashScreen.show = true;
+                PlayerSettings.SplashScreen.logos = new[] { PlayerSettings.SplashScreenLogo.Create(2f, logo) };
+                PlayerSettings.SplashScreen.drawMode = PlayerSettings.SplashScreen.DrawMode.AllSequential;
+                PlayerSettings.SplashScreen.animationMode = PlayerSettings.SplashScreen.AnimationMode.Dolly;
+            }
+            if (string.IsNullOrEmpty(PlayerSettings.bundleVersion) || PlayerSettings.bundleVersion.StartsWith("0.1"))
+                PlayerSettings.bundleVersion = "0.2.0";
         }
 
         static void ConfigureInputHandling()
