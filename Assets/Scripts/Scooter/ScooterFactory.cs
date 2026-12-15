@@ -76,6 +76,8 @@ namespace ElectricRide.Scooter
 
             if (withVisuals) ScooterModelBuilder.Build(root.transform, ctrl);
             if (withAudio) root.AddComponent<ScooterAudio>().controller = ctrl;
+            // burns leave smoke and black marks (playable scooters, not the shop displays)
+            if (withVisuals && withAudio) root.AddComponent<ScooterBurnoutFx>();
             return ctrl;
         }
 

@@ -271,6 +271,8 @@ namespace ElectricRide.Player
             input.steer = Mathf.Clamp(error / 40f, -1f, 1f);
             float ease = Mathf.Lerp(1f, 0.4f, Mathf.InverseLerp(50f, 115f, absErr));   // ease off in a U-turn
             input.throttle = brakeButton ? 0f : Mathf.Clamp01((mag - 0.18f) / 0.55f) * ease;
+            // stopped, brake held and the stick pushed straight ahead: burn on the spot
+            if (brakeButton && forwardSpeed < 1.2f && absErr < 30f) input.throttle = Mathf.Clamp01((mag - 0.18f) / 0.55f);
             return input;
         }
 

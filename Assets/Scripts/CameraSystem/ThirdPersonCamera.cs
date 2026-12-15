@@ -28,6 +28,7 @@ namespace ElectricRide.CameraSystem
         float lastManualLook = -10f;
         Vector3 smoothedPivot;
         bool initialized;
+        float bank, accelPull, cornerShift;
 
         // shop showcase: a fixed framing while a shop panel is open (the game is paused, so
         // it moves with unscaled time)
@@ -98,7 +99,12 @@ namespace ElectricRide.CameraSystem
                 // look a little ahead of the scooter so the road in front stays in view
                 Vector3 v = Vector3.ProjectOnPlane(player.CurrentScooter.Body.linearVelocity, Vector3.up);
                 pivot += Vector3.ClampMagnitude(v * 0.06f, 1.2f);
+                // in a turn, aim into the corner (where the rider is going)
+                float yawRate = Vector3.Dot(player.CurrentScooter.Body.angularVelocity, Vector3.up);
+                cornerShift = Mathf.Lerp(cornerShift, Mathf.Clamp(yawRate * speed * 0.06f, -1f, 1f), 1f - Mathf.Exp(-dt * 3f));
+                pivot += target.right * cornerShift;
             }
+            else cornerShift = Mathf.Lerp(cornerShift, 0f, 1f - Mathf.Exp(-dt * 3f));
             if (!initialized)
             {
                 yaw = Mathf.Atan2(target.forward.x, target.forward.z) * Mathf.Rad2Deg;
@@ -125,7 +131,10 @@ namespace ElectricRide.CameraSystem
                 pitch = Mathf.Lerp(pitch, defaultPitch, 1f - Mathf.Exp(-dt * 1.5f));
             }
 
-            float wanted = riding ? rideDistance + Mathf.Clamp01(speed / 25f) * 1.4f : footDistance;
+            // hard acceleration leaves the camera behind a little, braking brings it closer
+            float pull = riding ? Mathf.Clamp(player.CurrentScooter.LongitudinalAcceleration * 0.09f, -0.45f, 0.8f) : 0f;
+            accelPull = Mathf.Lerp(accelPull, pull, 1f - Mathf.Exp(-dt * 2.5f));
+            float wanted = riding ? rideDistance + Mathf.Clamp01(speed / 25f) * 1.4f + accelPull : footDistance;
             Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
             Vector3 back = rot * Vector3.back;
             float allowed = ObstacleDistance(smoothedPivot, back, wanted);
@@ -142,6 +151,10 @@ namespace ElectricRide.CameraSystem
                 transform.position += new Vector3(Mathf.PerlinNoise(tt, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, tt) - 0.5f, 0f) * amp;
             }
             transform.rotation = Quaternion.LookRotation((smoothedPivot + rot * Vector3.forward * 2f) - transform.position, Vector3.up);
+            // the horizon tilts a little with the scooter in the turns
+            float bankTarget = riding ? player.CurrentScooter.RollDegrees * 0.3f * GameSettings.Ensure().cameraShake : 0f;
+            bank = Mathf.Lerp(bank, bankTarget, 1f - Mathf.Exp(-dt * 4f));
+            transform.rotation *= Quaternion.Euler(0f, 0f, bank);
             float fov = Mathf.Lerp(baseFov, fastFov, Mathf.Clamp01((speed - 5f) / 25f));
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, fov, 1f - Mathf.Exp(-dt * 3f));
         }

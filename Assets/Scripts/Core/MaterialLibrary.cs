@@ -17,6 +17,7 @@ namespace ElectricRide.Core
         public const string EmissiveName = "Mat_Emissive";
         public const string SkyName = "Mat_Sky";
         public const string GlassName = "Mat_Glass";
+        public const string ParticleName = "Mat_Particle";
 
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
@@ -27,14 +28,14 @@ namespace ElectricRide.Core
         static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
         static readonly int EmissionMap = Shader.PropertyToID("_EmissionMap");
 
-        static Material lit, litNormal, emissive, glass;
+        static Material lit, litNormal, emissive, glass, particle;
         static readonly Dictionary<string, Material> cache = new Dictionary<string, Material>();
         static readonly HashSet<Material> normalMapped = new HashSet<Material>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
-            lit = litNormal = emissive = glass = null;
+            lit = litNormal = emissive = glass = particle = null;
             cache.Clear();
             normalMapped.Clear();
         }
@@ -117,6 +118,43 @@ namespace ElectricRide.Core
             m.SetFloat(Smoothness, smoothness);
             cache[key] = m;
             return m;
+        }
+
+        /// <summary>
+        /// Unlit alpha-blended particles that take the particle colour (smoke): from the
+        /// Mat_Particle template made by the bootstrap, so the shader is in the build.
+        /// </summary>
+        public static Material Particle(string key, Texture2D texture)
+        {
+            if (cache.TryGetValue(key, out var m)) return m;
+            if (particle == null)
+            {
+                particle = Resources.Load<Material>(ResourceFolder + ParticleName);
+                if (particle == null)
+                {
+                    var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                    if (shader == null) shader = Shader.Find("Sprites/Default");
+                    particle = new Material(shader) { name = ParticleName };
+                    SetupParticle(particle);
+                }
+            }
+            m = new Material(particle) { name = key };
+            if (texture != null) m.SetTexture(BaseMap, texture);
+            m.SetColor(BaseColor, Color.white);
+            cache[key] = m;
+            return m;
+        }
+
+        public static void SetupParticle(Material m)
+        {
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
         }
 
         /// <summary>URP Lit settings of an alpha-blended surface (used by the editor bootstrap too).</summary>

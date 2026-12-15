@@ -11,7 +11,7 @@ namespace ElectricRide.Scooter
     public sealed class ScooterAudio : MonoBehaviour
     {
         public ScooterController controller;
-        AudioSource motor, roll, squeal, wind, oneShot;
+        AudioSource motor, roll, squeal, wind, oneShot, burn;
         float prevFrontComp, prevRearComp, airTime, thumpCooldown;
 
         void Start()
@@ -20,6 +20,7 @@ namespace ElectricRide.Scooter
             roll = CreateSource(ProceduralAudio.Roll(), true);
             squeal = CreateSource(ProceduralAudio.Squeal(), true);
             wind = CreateSource(ProceduralAudio.Wind(), true);
+            burn = CreateSource(ProceduralAudio.TyreScreech(), true);
             oneShot = CreateSource(null, false);
             if (controller != null)
             {
@@ -108,6 +109,13 @@ namespace ElectricRide.Scooter
 
             bool hardBrake = controller.IsBraking && controller.input.brake > 0.6f && controller.SpeedKmh > 8f;
             squeal.volume = Mathf.MoveTowards(squeal.volume, hardBrake ? 0.18f * gain : 0f, dt * 3f);
+            // burn: the tyre screams with the spin
+            float b = controller.BurnoutIntensity;
+            if (burn != null)
+            {
+                burn.volume = Mathf.MoveTowards(burn.volume, b * 0.42f * gain, dt * 4f);
+                burn.pitch = 0.85f + 0.3f * b;
+            }
         }
     }
 }

@@ -131,6 +131,19 @@ namespace ElectricRide.Scooter
         /// <summary>Sideways speed of the centre of mass (m/s): ~0 while the tyres hold.</summary>
         public float SideSlipSpeed { get; private set; }
         public bool IsBraking => input.brake > 0.05f && HasRider;
+
+        /// <summary>
+        /// Burn: the rear tyre spins against the road (smoke, black marks, screech). On the
+        /// spot with the brake held and the throttle open, or for an instant at a full-throttle
+        /// start. Only the powerful models (from 2 500 W) have the torque for it.
+        /// </summary>
+        public bool Burnout { get; private set; }
+        /// <summary>0..1, eases in and out, for the effects.</summary>
+        public float BurnoutIntensity { get; private set; }
+        public const float BurnoutMinPowerW = 2500f;
+        public bool CanBurn => spec != null && spec.peakPowerW >= BurnoutMinPowerW;
+        float launchBurn;
+        bool launchArmed = true;
         public float LongitudinalAcceleration { get; private set; }
         public float ComHeight { get; private set; }
 
@@ -412,10 +425,45 @@ namespace ElectricRide.Scooter
             if (powered && throttle < 0.02f && brake <= 0f && ForwardSpeed > 1f)
                 brake = spec.brakeForceN * 0.04f * (1f + spec.regenStrength * regenSetting);
 
+            // --- burn: on the spot (brake + throttle), or a short wheelspin at a hard start
+            bool canBurn = powered && CanBurn && Rear.grounded;
+            bool onTheSpot = canBurn && throttle > 0.5f && input.brake > 0.5f && speedAbs < 1.5f;
+            if (canBurn && launchArmed && throttle > 0.85f && input.brake < 0.1f && speedAbs < 1f)
+            {
+                // the stronger the motor, the longer the tyre spins before it bites
+                launchBurn = Mathf.Lerp(0.45f, 1.1f, Mathf.InverseLerp(BurnoutMinPowerW, 23000f, spec.peakPowerW));
+                launchArmed = false;
+            }
+            if (speedAbs < 0.8f && throttle < 0.3f) launchArmed = true;
+            if (throttle < 0.5f || !canBurn) launchBurn = 0f;
+            else if (launchBurn > 0f) launchBurn -= dt;
+            Burnout = onTheSpot || launchBurn > 0f;
+            float burnTarget = onTheSpot ? throttle : Burnout ? Mathf.Clamp01(0.35f + launchBurn * 2f) * throttle : 0f;
+            BurnoutIntensity = Mathf.MoveTowards(BurnoutIntensity, burnTarget, dt * (Burnout ? 6f : 2.5f));
+            if (onTheSpot)
+            {
+                // the front brake holds, the rear wheel spins in place: no push forward
+                drive = 0f;
+                brake = Mathf.Max(brake, spec.brakeForceN);
+            }
+
             float frontDrive = spec.drive == DriveLayout.Front ? drive : spec.drive == DriveLayout.Dual && !singleMotor ? drive * 0.5f : 0f;
             float rearDrive = drive - frontDrive;
             Tyre(Front, frontDrive, brake * spec.frontBrakeShare, dt);
-            Tyre(Rear, rearDrive, brake * (1f - spec.frontBrakeShare), dt);
+            Tyre(Rear, rearDrive, onTheSpot ? 0f : brake * (1f - spec.frontBrakeShare), dt);
+            if (onTheSpot)
+            {
+                // nothing pushes the scooter: the front tyre's brake holds it still
+                Vector3 hv = Vector3.ProjectOnPlane(Body.linearVelocity, Vector3.up);
+                Body.AddForce(-hv * Body.mass * 4f, ForceMode.Force);
+            }
+            if (BurnoutIntensity > 0.01f && Rear.grounded)
+            {
+                // the rear wheel turns much faster than the scooter rolls
+                float spin = Mathf.Lerp(Mathf.Abs(Rear.angularSpeed), 95f, BurnoutIntensity);
+                Rear.spinAngle += (spin - Rear.angularSpeed) * Mathf.Rad2Deg * dt;
+                Rear.angularSpeed = spin;
+            }
 
             Cornering(dt);
 

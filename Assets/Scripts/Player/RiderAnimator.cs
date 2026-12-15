@@ -402,15 +402,17 @@ namespace ElectricRide.Player
             riderLean = Mathf.Lerp(riderLean, targetLean, Mathf.Clamp01(dt * 5f));
 
             // body: knees bent, weight slightly back, stance turned towards the front foot,
-            // leaning forward to the bars, back in a wheelie, a little against the turn
+            // leaning forward to the bars, back in a wheelie, and into the turn with the
+            // scooter (a bit further than it, hips towards the inside, like a motorbike)
             Quaternion stance = Quaternion.LookRotation(Quaternion.AngleAxis(-8f, up) * fwd, up);
             Quaternion pitch = Quaternion.AngleAxis(10f + riderLean, right);
-            Quaternion counter = Quaternion.AngleAxis(-scooter.RollDegrees * 0.3f, fwd);
+            Quaternion counter = Quaternion.AngleAxis(scooter.RollDegrees * 0.35f, fwd);
             animator.bodyRotation = Quaternion.Slerp(animator.bodyRotation, counter * pitch * stance, w);
             Vector3 deckMid = (scooter.footFront.position + scooter.footRear.position) * 0.5f;
             Vector3 body = animator.bodyPosition;
             Vector3 along = Vector3.Project(body - deckMid, up);
-            Vector3 target = deckMid + along - up * (0.07f + 0.05f * wheelie + 0.035f * braking) - fwd * (0.02f + 0.08f * wheelie + 0.06f * braking);
+            Vector3 target = deckMid + along - up * (0.07f + 0.05f * wheelie + 0.035f * braking) - fwd * (0.02f + 0.08f * wheelie + 0.06f * braking)
+                - right * Mathf.Clamp(scooter.RollDegrees / 25f, -1f, 1f) * 0.05f;
             animator.bodyPosition = Vector3.Lerp(body, target, w);
 
             // feet on the deck, front foot straight, rear foot turned out
@@ -433,7 +435,9 @@ namespace ElectricRide.Player
                 animator.SetIKHintPosition(AvatarIKHint.LeftElbow, chest - right * 0.5f - up * 0.25f - fwd * 0.1f);
                 animator.SetIKHintPosition(AvatarIKHint.RightElbow, chest + right * 0.5f - up * 0.25f - fwd * 0.1f);
             }
-            animator.SetLookAtPosition(animator.bodyPosition + up * 0.6f + fwd * 8f);
+            // the eyes go where the scooter turns
+            float steer = scooter.spec != null ? Mathf.Clamp(scooter.SteerAngle / Mathf.Max(1f, scooter.spec.maxSteerAngle), -1f, 1f) : 0f;
+            animator.SetLookAtPosition(animator.bodyPosition + up * 0.6f + fwd * 8f + right * steer * 4f);
         }
 
         public override float PlayCrash()

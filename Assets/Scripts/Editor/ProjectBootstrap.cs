@@ -231,6 +231,9 @@ namespace ElectricRide.EditorTools
                 m.SetColor("_BaseColor", new Color(0.75f, 0.85f, 0.9f, 0.25f));
                 m.SetFloat("_Smoothness", 0.92f);
             });
+            var particles = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (particles != null) SaveMaterial(MaterialLibrary.ParticleName, particles, MaterialLibrary.SetupParticle);
+            else Debug.LogWarning("[Bootstrap] URP particle shader not found: no smoke");
             var skyShader = Shader.Find("Skybox/Procedural");
             if (skyShader != null)
             {

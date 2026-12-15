@@ -27,6 +27,7 @@ DATA, CMU, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
 PREVIEW = "--preview" in sys.argv
 FEMALE = "--female" in sys.argv
+ARM_TWIST = [float(x) for x in os.environ.get("ARM_TWIST", "0,0,0").split(",")]
 NAME = "RiderF" if FEMALE else "Rider"
 TEXP = "riderf" if FEMALE else "rider"   # prefix of the exported textures
 
@@ -896,6 +897,12 @@ def bone_dir_world(obj, name, rest_space=True):
     head = m.translation
     kids = [obj.matrix_world @ c.head_local for c in b.children]
     kids = [k for k in kids if (k - head).length > 1e-3]
+    if not kids:
+        # CMU hands: the finger and thumb joints start exactly at the wrist; the hand points
+        # towards the next joints down the chain (index, thumb tip)
+        for c in b.children:
+            kids += [obj.matrix_world @ g.head_local for g in c.children]
+        kids = [k for k in kids if (k - head).length > 1e-3]
     if kids:
         target = sum(kids, Vector((0, 0, 0))) / len(kids)
         return (target - head).normalized()
@@ -916,7 +923,14 @@ def retarget(bvh_file, action_name, start, end, step, in_place=True, heading="av
         tb = arm.data.bones[tname]
         tdir = ((arm.matrix_world @ tb.matrix_local) @ Vector((0, tb.length, 0)) - (arm.matrix_world @ tb.matrix_local).translation).normalized()
         swing = sdir.rotation_difference(tdir) if tname not in ("pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head") else Quaternion()
-        ref[tname] = swing @ srest
+        # optional roll of the arm bones around themselves (ARM_TWIST, degrees); 0 matches
+        # the CMU actors (palms towards the thighs when the arms hang)
+        twist = Quaternion()
+        if tname.startswith(("upperarm_", "lowerarm_", "hand_")):
+            side = 1.0 if tname.endswith("_l") else -1.0
+            angle = ARM_TWIST[0] if tname.startswith("upperarm_") else ARM_TWIST[1] if tname.startswith("lowerarm_") else ARM_TWIST[2]
+            twist = Quaternion(tdir, math.radians(angle) * side)
+        ref[tname] = twist @ swing @ srest
     s_leg = (sw @ src.data.bones["LeftUpLeg"].matrix_local).translation.z - (sw @ src.data.bones["LeftFoot"].matrix_local).translation.z
     t_leg = rest["thigh_l"].translation.z - rest["foot_l"].translation.z
     scale = t_leg / max(1e-4, s_leg)
@@ -1001,7 +1015,7 @@ def retarget(bvh_file, action_name, start, end, step, in_place=True, heading="av
 
 CLIPS = [
     # file, name, first frame, last frame (120 fps source, sampled every 4 frames = 30 fps)
-    ("111/111_28.bvh", "Idle", 120, 840),
+    (os.environ.get("IDLE_CLIP", "111/111_28.bvh"), "Idle", int(os.environ.get("IDLE_A", "120")), int(os.environ.get("IDLE_B", "840"))),
     # one full stride each; the man walks with a steady, upright gait (subject 35, little hip
     # roll, feet a hip-width apart), the woman with subject 7's lighter step
     ("007/07_01.bvh", "Walk", 40, 172) if FEMALE else ("035/35_01.bvh", "Walk", 105, 241),

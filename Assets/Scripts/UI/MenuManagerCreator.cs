@@ -29,7 +29,7 @@ namespace ElectricRide.UI
             if (creatorOpen) onClose = null;
             if (creatorName == null) creatorName = firstTime && profile.playerName == "Rider" ? "" : profile.playerName;
             var c = OpenSide(firstTime ? "TON PERSONNAGE" : "MODIFIER MON PERSONNAGE",
-                firstTime ? "Choisis ton allure. Les vêtements s'achètent ensuite chez Urban Wear." : "Les vêtements restent ceux que tu portes.");
+                firstTime ? "Vêtements en vente chez Urban Wear" : "Tes vêtements ne changent pas");
             FramePlayerFace();
             ApplyLook(profile);
             creatorOpen = true;

@@ -356,6 +356,16 @@ namespace ElectricRide.EditorTools
             Shot(cam, dir, "48_visage_femme", plaza + new Vector3(0.9f, 1.55f, -0.3f), plaza + new Vector3(0f, 1.52f, 0f), 30f);
             UnityEngine.Object.DestroyImmediate(woman.gameObject);
 
+            // a burn: storm_gt, rear tyre smoking, black mark behind it
+            var burner = ScooterFactory.Create(ScooterCatalog.Get("storm_gt"), plaza + new Vector3(0f, 0f, 9f), Quaternion.Euler(0f, 90f, 0f), true, false);
+            RefreshScooter(burner, true);
+            var burnRider = PlayerController.Create(burner.transform.position, burner.transform.rotation, ClothesCatalog.For(null));
+            Mount(burnRider, burner);
+            ScooterBurnoutFx.Stage(burner, burner.transform.position - burner.transform.forward * 5f);
+            Shot(cam, dir, "49_burn", burner.transform.position + new Vector3(-2.6f, 1.3f, -3.2f), burner.transform.position + new Vector3(-0.4f, 0.6f, 0f), 50f);
+            UnityEngine.Object.DestroyImmediate(burnRider.gameObject);
+            UnityEngine.Object.DestroyImmediate(burner.gameObject);
+
             board.Abandon();
             UnityEngine.Object.DestroyImmediate(board.gameObject);
             Time.timeScale = 1f;

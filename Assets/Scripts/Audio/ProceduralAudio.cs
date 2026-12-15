@@ -10,10 +10,10 @@ namespace ElectricRide.Audio
     public static class ProceduralAudio
     {
         const int Rate = 44100;
-        static AudioClip motor, roll, squeal, chime, ambience, birds, wind, thump, crash;
+        static AudioClip motor, roll, squeal, chime, ambience, birds, wind, thump, crash, screech;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => motor = roll = squeal = chime = ambience = birds = wind = thump = crash = null;
+        static void ResetStatics() => motor = roll = squeal = chime = ambience = birds = wind = thump = crash = screech = null;
 
         /// <summary>Birdsong loop for the park and the woods: chirps and short trills at random.</summary>
         public static AudioClip Birdsong()
@@ -191,6 +191,33 @@ namespace ElectricRide.Audio
             squeal = AudioClip.Create("Squeal", n, 1, Rate, false);
             squeal.SetData(data, 0);
             return squeal;
+        }
+
+        /// <summary>Rubber screeching on asphalt (burn): noisy squeal whose pitch wobbles, 1 s loop.</summary>
+        public static AudioClip TyreScreech()
+        {
+            if (screech != null) return screech;
+            int n = Rate;
+            var data = new float[n];
+            float bp1 = 0f, bp2 = 0f, phase = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                // pitch wanders between 1.4 and 2.1 kHz (whole cycles over the loop)
+                float f = 1750f + 260f * Mathf.Sin(2f * Mathf.PI * 3f * t) + 90f * Mathf.Sin(2f * Mathf.PI * 11f * t + 1.3f);
+                phase += 2f * Mathf.PI * f / Rate;
+                float tone = Mathf.Sin(phase) + 0.35f * Mathf.Sin(phase * 2.01f);
+                // rough rubber: band-passed noise riding on the tone
+                float white = Hash(i * 7 + 33);
+                bp1 += (white - bp1) * 0.45f;
+                bp2 += (bp1 - bp2) * 0.45f;
+                float noise = bp1 - bp2;
+                float flutter = 0.75f + 0.25f * Mathf.Sin(2f * Mathf.PI * 23f * t);
+                data[i] = (0.22f * tone * flutter + 0.55f * noise) * 0.8f;
+            }
+            screech = AudioClip.Create("TyreScreech", n, 1, Rate, false);
+            screech.SetData(data, 0);
+            return screech;
         }
 
         public static AudioClip Chime()
