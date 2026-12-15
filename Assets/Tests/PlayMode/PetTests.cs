@@ -66,7 +66,8 @@ namespace ElectricRide.Tests
                 anim.speed = sp.walkSpeed;
                 yield return null;
                 Quaternion a = rig.legFL.localRotation;
-                for (int i = 0; i < 10; i++) yield return null;
+                // batch-mode frames are very short: wait real time, not a frame count
+                yield return new WaitForSeconds(0.4f);
                 Assert.Greater(Quaternion.Angle(a, rig.legFL.localRotation), 0.5f, sp.id + ": the legs move when walking");
             }
         }
