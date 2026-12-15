@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ElectricRide.CameraSystem;
 using ElectricRide.Core;
 using ElectricRide.Pets;
 using ElectricRide.Player;
@@ -157,7 +158,7 @@ namespace ElectricRide.City
                     var go = new GameObject("Disc");
                     go.transform.SetParent(disc, false);
                     go.AddComponent<MeshFilter>().sharedMesh = md.ToMesh("TurntableDisc");
-                    go.AddComponent<MeshRenderer>().sharedMaterial = MaterialLibrary.Lit("turntable_top", new Color(0.86f, 0.86f, 0.86f), 0.82f, 0.1f);
+                    go.AddComponent<MeshRenderer>().sharedMaterial = MaterialLibrary.Lit("turntable_top", new Color(0.13f, 0.13f, 0.14f), 0.85f, 0.3f);
                     s.rotateStage = true;
                 }
                 s.stage = disc;
@@ -295,27 +296,38 @@ namespace ElectricRide.City
                 petDisplays[sp.id] = rig;
                 return;
             }
-            bool repair = id.StartsWith("repair:"), paint = id.StartsWith("paint:"), fleet = id.StartsWith("fleet:"), build = id.StartsWith("build:");
-            string specId = id.Contains(":") ? id.Substring(id.IndexOf(':') + 1) : id;
+            // "flag+flag:model" — repair (front wheel off), paint (primer), fleet (top box),
+            // build (custom paint), wall (hung on a rack), tagwait / tagready (workshop tags)
+            int colon = id.IndexOf(':');
+            string specId = colon >= 0 ? id.Substring(colon + 1) : id;
+            var flags = colon >= 0 ? id.Substring(0, colon).Split('+') : new string[0];
+            bool repair = Has(flags, "repair"), paint = Has(flags, "paint"), fleet = Has(flags, "fleet"), build = Has(flags, "build"),
+                wall = Has(flags, "wall"), tagWait = Has(flags, "tagwait"), tagReady = Has(flags, "tagready");
             var spec = ScooterCatalog.Get(specId);
             if (spec == null) return;
             var look = ScooterCustomization.Factory(spec.id);
             if (paint) look.body = 2; // grey primer in the paint booth
             if (build)
             {
-                // finished Custom Lab builds: loud paint, coloured rims, neons on
-                bool red = spec.id == "vortex_11";
-                look.body = red ? 6 : 3;
-                look.accent = red ? 0 : 2;
-                look.rims = red ? 4 : 7;
-                look.grips = red ? 1 : 3;
-                look.calipers = red ? 3 : 4;
+                // finished Custom Lab builds: loud paint, coloured rims, neons on; one of four
+                // recipes picked from the model so each build looks different
+                int h = 0;
+                foreach (char ch in spec.id) h = h * 31 + ch;
+                int[,] recipes = { { 6, 0, 4, 1, 3, 6 }, { 3, 2, 7, 3, 4, 2 }, { 8, 1, 2, 2, 1, 4 }, { 5, 3, 5, 4, 2, 3 } };
+                int r = spec.id == "vortex_11" ? 0 : spec.id == "pulse_10" ? 1 : (h & 0x7fffffff) % 4;
+                look.body = recipes[r, 0];
+                look.accent = recipes[r, 1];
+                look.rims = recipes[r, 2];
+                look.grips = recipes[r, 3];
+                look.calipers = recipes[r, 4];
                 look.underglow = true;
-                look.led = red ? 6 : 2;
+                look.led = recipes[r, 5];
+                ClampLook(ref look);
             }
-            var s = ScooterFactory.CreateDisplay(spec, spot.position, spot.rotation, look, repair || paint);
+            var s = ScooterFactory.CreateDisplay(spec, spot.position, spot.rotation, look, repair || paint || wall);
             s.transform.SetParent(parent, true);
             if (fleet) AddTopBox(s);
+            if (tagWait || tagReady) AddTag(s, tagReady);
             if (repair)
             {
                 // the front wheel is off for the repair
@@ -323,6 +335,40 @@ namespace ElectricRide.City
                 if (v != null && v.frontSpin != null)
                     foreach (var r in v.frontSpin.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
             }
+        }
+
+        static bool Has(string[] flags, string f)
+        {
+            foreach (var x in flags) if (x == f) return true;
+            return false;
+        }
+
+        /// <summary>Keeps a recipe inside the lists the game actually has.</summary>
+        static void ClampLook(ref ScooterCustomization look)
+        {
+            look.body = Mathf.Clamp(look.body, 0, ScooterLook.BodyPaints.Length - 1);
+            look.accent = Mathf.Clamp(look.accent, 0, ScooterLook.AccentPaints.Length - 1);
+            look.rims = Mathf.Clamp(look.rims, 0, ScooterLook.RimFinishes.Length);
+            look.grips = Mathf.Clamp(look.grips, 0, ScooterLook.GripColors.Length);
+            look.calipers = Mathf.Clamp(look.calipers, 0, ScooterLook.CaliperColors.Length);
+            look.led = Mathf.Clamp(look.led, 0, ScooterLook.LedColors.Length);
+        }
+
+        /// <summary>Workshop job tag hanging from the right grip: orange = waiting, green = ready.</summary>
+        static void AddTag(ScooterController s, bool ready)
+        {
+            if (s.gripRight == null) return;
+            var md = new MeshData();
+            md.AddBox(new Vector3(0f, -0.012f, 0f), new Vector3(0.006f, 0.13f, 0.006f), Quaternion.identity, Vector2.one);
+            md.AddBox(new Vector3(0f, -0.13f, 0f), new Vector3(0.075f, 0.11f, 0.004f), Quaternion.Euler(0f, 0f, 6f), Vector2.one);
+            var go = new GameObject("JobTag");
+            go.transform.SetParent(s.gripRight, false);
+            go.transform.localPosition = new Vector3(0.03f, -0.02f, 0f);
+            go.transform.localRotation = Quaternion.Euler(0f, 70f, 0f);
+            go.AddComponent<MeshFilter>().sharedMesh = md.ToMesh("JobTag");
+            go.AddComponent<MeshRenderer>().sharedMaterial = ready
+                ? MaterialLibrary.Lit("job_tag_green", new Color(0.2f, 0.8f, 0.45f), 0.3f)
+                : MaterialLibrary.Lit("job_tag_orange", new Color(1f, 0.55f, 0.1f), 0.3f);
         }
 
         /// <summary>Red delivery box above the rear wheel of the depot's fleet.</summary>
@@ -403,6 +449,34 @@ namespace ElectricRide.City
         }
 
         /// <summary>Camera position to frame a stage (used by the shop menus).</summary>
+        Shop presenting;
+        float presentYaw, presentTime;
+
+        /// <summary>
+        /// Turns the showroom turntable so the model shows its side to the showcase camera,
+        /// then swings it gently while the panel stays open.
+        /// </summary>
+        public void Present(string shopId, Vector3 cameraPos)
+        {
+            var s = Get(shopId);
+            if (s == null || s.stage == null) return;
+            Vector3 view = s.stage.position - cameraPos;
+            view.y = 0f;
+            if (view.sqrMagnitude < 1e-4f) return;
+            // the scooter's forward across the view, nose a little towards the camera
+            float viewYaw = Mathf.Atan2(view.x, view.z) * Mathf.Rad2Deg;
+            presentYaw = viewYaw - 90f - 25f;
+            presentTime = 0f;
+            presenting = s;
+            if (s.onStage != null)
+            {
+                // the display may sit at an angle on the disc: align the scooter, not the disc
+                float local = s.onStage.transform.eulerAngles.y - s.stage.eulerAngles.y;
+                presentYaw -= local;
+            }
+            s.stage.rotation = Quaternion.Euler(0f, presentYaw, 0f);
+        }
+
         public bool StageView(string shopId, out Vector3 cameraPos, out Vector3 target)
         {
             cameraPos = target = Vector3.zero;
@@ -416,10 +490,11 @@ namespace ElectricRide.City
                 cameraPos = target + side * 4.2f + Vector3.up * 1.4f;
                 return true;
             }
-            target = s.stage.position + Vector3.up * 0.65f;
-            // from the door side, a little to the right, slightly above
+            target = s.stage.position + Vector3.up * 0.62f;
+            // from the door side, a little to the right, slightly above: close enough for the
+            // model to fill the free part of the screen
             Vector3 dir = (L.Front * 0.85f + (L.rotation * Vector3.right) * 0.55f).normalized;
-            cameraPos = target + dir * 3.6f + Vector3.up * 0.75f;
+            cameraPos = target + dir * 2.9f + Vector3.up * 0.55f;
             return true;
         }
 
@@ -466,7 +541,17 @@ namespace ElectricRide.City
                     if (s.doorLeft != null) s.doorLeft.position = s.doorLeftClosed - s.doorSlide * e;
                     if (s.doorRight != null) s.doorRight.position = s.doorRightClosed + s.doorSlide * e;
                 }
-                if (s.rotateStage && s.stage != null) s.stage.Rotate(0f, 14f * udt, 0f, Space.World);
+                if (s.rotateStage && s.stage != null)
+                {
+                    if (presenting == s && ThirdPersonCamera.InShowcase)
+                    {
+                        // while the buy panel is open: a slow swing around the side view
+                        presentTime += udt;
+                        float yaw = presentYaw + 32f * Mathf.Sin(presentTime * 0.45f);
+                        s.stage.rotation = Quaternion.Euler(0f, yaw, 0f);
+                    }
+                    else s.stage.Rotate(0f, 14f * udt, 0f, Space.World);
+                }
             }
         }
     }

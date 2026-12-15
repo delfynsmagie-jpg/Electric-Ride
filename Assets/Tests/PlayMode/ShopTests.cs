@@ -97,7 +97,21 @@ namespace ElectricRide.Tests
             Assert.IsNotNull(showroom.onStage, "a scooter turns on the showroom stage");
             int displays = showroom.root.GetComponentsInChildren<ScooterController>(true).Length;
             Debug.Log($"[Test] showroom: {displays} scooters shown");
-            Assert.GreaterOrEqual(displays, 7, "six podiums and the turntable");
+            Assert.GreaterOrEqual(displays, 13, "eight podiums, four on the wall and the turntable");
+
+            // the shops are furnished for their trade, under a shop-height ceiling
+            var minimum = new Dictionary<string, int> { { "atelier", 8 }, { "custom", 5 }, { "depot", 6 } };
+            foreach (var shop in director.Shops)
+            {
+                string id = shop.layout.id;
+                int n = shop.root.GetComponentsInChildren<ScooterController>(true).Length;
+                int tags = 0;
+                foreach (var t in shop.root.GetComponentsInChildren<Transform>(true)) if (t.name == "JobTag") tags++;
+                Debug.Log($"[Test] {id}: {n} scooters, {tags} job tags, ceiling {shop.layout.ceiling:0.0} m");
+                if (minimum.TryGetValue(id, out int min)) Assert.GreaterOrEqual(n, min, id + ": not enough scooters inside");
+                Assert.That(shop.layout.ceiling, Is.InRange(3.5f, 6.5f), id + ": ceiling height");
+                if (id == "atelier") Assert.AreEqual(5, tags, "atelier: three waiting and two ready scooters carry a tag");
+            }
             director.ShowOnStage("showroom", "apex_dual");
             yield return null;
             Assert.AreEqual("apex_dual", showroom.stageId);

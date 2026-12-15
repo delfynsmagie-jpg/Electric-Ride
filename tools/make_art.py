@@ -1095,7 +1095,89 @@ def phone_wallpaper(fname, w=540, h=960):
     s.write_to_png(os.path.join(OUT, fname))
 
 
+def box_print(fname, W=1024, H=384):
+    """Side of a scooter shipping box: kraft board, the brand, a scooter drawing, a label."""
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+    c = cairo.Context(s)
+    c.set_source_rgb(0.69, 0.53, 0.35)
+    c.rectangle(0, 0, W, H)
+    c.fill()
+    rnd = random.Random(7)
+    for _ in range(900):   # board fibres
+        g = rnd.uniform(-0.05, 0.05)
+        c.set_source_rgba(0.69 + g, 0.53 + g, 0.35 + g, 0.5)
+        x, y = rnd.uniform(0, W), rnd.uniform(0, H)
+        c.rectangle(x, y, rnd.uniform(4, 22), 1.4)
+        c.fill()
+    # tape along the top, printed band at the bottom
+    c.set_source_rgba(0.78, 0.63, 0.43, 1)
+    c.rectangle(0, 0, W, 34)
+    c.fill()
+    c.set_source_rgba(0.12, 0.12, 0.13, 0.92)
+    c.rectangle(0, H - 70, W, 70)
+    c.fill()
+    c.set_source_rgba(*hexc("#3ddc85"))
+    c.rectangle(0, H - 76, W, 6)
+    c.fill()
+    # brand and model line
+    font(c, "Montserrat", cairo.FONT_WEIGHT_BOLD)
+    c.set_font_size(112)
+    c.set_source_rgba(0.12, 0.12, 0.13, 0.9)
+    c.move_to(60, 170)
+    c.show_text("VOLT")
+    c.set_font_size(34)
+    c.move_to(64, 222)
+    c.show_text("TROTTINETTE ÉLECTRIQUE")
+    font(c, "Montserrat", cairo.FONT_WEIGHT_NORMAL)
+    c.set_font_size(28)
+    c.set_source_rgb(1, 1, 1)
+    c.move_to(60, H - 26)
+    c.show_text("Pliable · 25 km/h · Batterie lithium")
+    # the scooter drawing, in ink
+    draw_scooter_side(c, 640, 262, 210, (0.12, 0.12, 0.13, 0.9))
+    # "this way up" arrows
+    c.set_source_rgba(0.12, 0.12, 0.13, 0.85)
+    for ax in (W - 120, W - 74):
+        c.move_to(ax, 120)
+        c.line_to(ax - 16, 148)
+        c.line_to(ax + 16, 148)
+        c.close_path()
+        c.fill()
+        c.rectangle(ax - 5, 146, 10, 46)
+        c.fill()
+    s.write_to_png(os.path.join(OUT, fname))
+
+
+def floor_board(fname, title, sub, accent, W=768, H=384):
+    """Standing sign in the workshop (waiting area, ready for pick-up)."""
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+    c = cairo.Context(s)
+    c.set_source_rgb(0.07, 0.08, 0.09)
+    c.rectangle(0, 0, W, H)
+    c.fill()
+    c.set_source_rgba(*hexc(accent))
+    c.rectangle(0, 0, W, 22)
+    c.fill()
+    c.rectangle(0, H - 22, W, 22)
+    c.fill()
+    size = fit_text(c, title, "Montserrat", cairo.FONT_WEIGHT_BOLD, W - 80, 110)
+    c.set_font_size(size)
+    font(c, "Montserrat", cairo.FONT_WEIGHT_BOLD)
+    c.set_source_rgb(1, 1, 1)
+    c.move_to((W - text_w(c, title)) / 2, H / 2 + size * 0.2)
+    c.show_text(title)
+    font(c, "Montserrat", cairo.FONT_WEIGHT_NORMAL)
+    c.set_font_size(36)
+    c.set_source_rgba(*hexc(accent))
+    c.move_to((W - text_w(c, sub)) / 2, H / 2 + size * 0.2 + 70)
+    c.show_text(sub)
+    s.write_to_png(os.path.join(OUT, fname))
+
+
 if __name__ == "__main__":
+    box_print("box_scooter.png")
+    floor_board("board_attente.png", "EN ATTENTE", "Diagnostic en cours", "#ff8a1f")
+    floor_board("board_pretes.png", "PRÊTES", "À récupérer à l'accueil", "#3ddc85")
     for k in ("profile", "settings", "phone", "close", "coin", "battery", "garage"):
         ui_icon("ui_" + k + ".png", k)
     for k in ("limit30", "cycle", "stop", "yield", "parking"):

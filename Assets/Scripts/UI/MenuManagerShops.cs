@@ -117,7 +117,11 @@ namespace ElectricRide.UI
             if (director != null)
             {
                 director.ShowOnStage("showroom", spec.id);
-                if (director.StageView("showroom", out var cam, out var target)) ThirdPersonCamera.Showcase(cam, target, 48f);
+                if (director.StageView("showroom", out var cam, out var target))
+                {
+                    ThirdPersonCamera.Showcase(cam, target, 44f);
+                    director.Present("showroom", cam);
+                }
             }
 
             int maxCat = 1;

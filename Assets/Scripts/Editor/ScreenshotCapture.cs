@@ -151,15 +151,18 @@ namespace ElectricRide.EditorTools
             foreach (var a in director.GetComponentsInChildren<CharacterAnimator>(true))
                 for (int i = 0; i < 4; i++) a.Evaluate(0.2f);
             foreach (var v in director.GetComponentsInChildren<ScooterVisuals>(true)) v.Evaluate(1f, true);
-            InsideShot(cam, dir, city, "showroom", "30_showroom_interieur", new Vector3(8f, 2.3f, 8f), new Vector3(-2f, 1.0f, -4f), 66f);
-            InsideShot(cam, dir, city, "atelier", "31_atelier_interieur", new Vector3(7.5f, 2.1f, 8.5f), new Vector3(-3f, 0.9f, -5f), 66f);
-            InsideShot(cam, dir, city, "custom", "32_custom_lab_interieur", new Vector3(-7f, 2.2f, 8.5f), new Vector3(2f, 0.7f, -3f), 66f);
-            InsideShot(cam, dir, city, "clothes", "33_urban_wear_interieur", new Vector3(5.8f, 1.9f, 6.8f), new Vector3(-3f, 1.0f, -3f), 68f);
-            InsideShot(cam, dir, city, "depot", "34_depot_interieur", new Vector3(13f, 2.8f, 10f), new Vector3(-4f, 1.4f, -6f), 64f);
+            // eye level, a normal lens: how the player sees the shop on entering
+            InsideShot(cam, dir, city, "showroom", "30_showroom_interieur", new Vector3(7.5f, 1.85f, 9f), new Vector3(-2.5f, 1.5f, -6f), 56f);
+            InsideShot(cam, dir, city, "showroom", "30b_showroom_mur", new Vector3(2f, 1.7f, 1f), new Vector3(10f, 2.0f, -10f), 55f);
+            InsideShot(cam, dir, city, "atelier", "31_atelier_interieur", new Vector3(7.5f, 1.8f, 8.5f), new Vector3(-4f, 1.0f, -3f), 58f);
+            InsideShot(cam, dir, city, "atelier", "31b_atelier_attente", new Vector3(-4.3f, 1.6f, 4.6f), new Vector3(-8.5f, 0.7f, 0.4f), 55f);
+            InsideShot(cam, dir, city, "custom", "32_custom_lab_interieur", new Vector3(-8f, 1.8f, 9f), new Vector3(3f, 1.1f, -6f), 58f);
+            InsideShot(cam, dir, city, "clothes", "33_urban_wear_interieur", new Vector3(5.8f, 1.75f, 6.8f), new Vector3(-3f, 1.1f, -3f), 58f);
+            InsideShot(cam, dir, city, "depot", "34_depot_interieur", new Vector3(-13.5f, 2.0f, 10.5f), new Vector3(8f, 1.2f, -4f), 58f);
             InsideShot(cam, dir, city, "showroom", "35_showroom_entree", new Vector3(-2f, 1.8f, 16f), new Vector3(0f, 1.6f, 0f), 60f);
             foreach (var pa in director.GetComponentsInChildren<ElectricRide.Pets.PetAnimator>(true))
                 for (int i = 0; i < 6; i++) pa.Evaluate(0.2f);
-            InsideShot(cam, dir, city, "pets", "38_animalerie_interieur", new Vector3(5.5f, 1.9f, 6.5f), new Vector3(-2f, 0.6f, -2.5f), 64f);
+            InsideShot(cam, dir, city, "pets", "38_animalerie_interieur", new Vector3(5.5f, 1.8f, 6.5f), new Vector3(-2f, 0.7f, -2.5f), 58f);
             InsideShot(cam, dir, city, "pets", "39_animalerie_enclos", new Vector3(0.2f, 1.5f, 1.8f), new Vector3(-1.6f, 0.25f, -2.4f), 52f);
 
             // the companion riding in its basket
