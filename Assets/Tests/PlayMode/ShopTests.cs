@@ -26,7 +26,7 @@ namespace ElectricRide.Tests
             spawned.Clear();
         }
 
-        static readonly string[] WalkIn = { "showroom", "atelier", "custom", "clothes", "depot" };
+        static readonly string[] WalkIn = { "showroom", "atelier", "custom", "clothes", "depot", "pets" };
 
         [UnityTest]
         public IEnumerator EveryShop_CanBeWalkedInto_FromTheStreetToTheCounter()

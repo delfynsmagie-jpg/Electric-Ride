@@ -5,12 +5,14 @@ using UnityEngine;
 
 namespace ElectricRide.Core
 {
-    /// <summary>
-    /// The player's profile: name, avatar colour, level and experience, money, distance,
-    /// deliveries and scooter collection. Saved on the phone (PlayerPrefs, JSON) for now;
-    /// once the online phase is built, money and progression will be validated by the
-    /// server and this local copy will only be a cache.
-    /// </summary>
+    /// <summary>An adopted animal (Pattes &amp; Co).</summary>
+    [Serializable]
+    public struct OwnedPet
+    {
+        public string species, coat, name;
+        public int collar;
+    }
+
     [Serializable]
     public struct ScooterWear
     {
@@ -18,6 +20,12 @@ namespace ElectricRide.Core
         public float condition;
     }
 
+    /// <summary>
+    /// The player's profile: name, avatar colour, level and experience, money, distance,
+    /// deliveries and scooter collection. Saved on the phone (PlayerPrefs, JSON) for now;
+    /// once the online phase is built, money and progression will be validated by the
+    /// server and this local copy will only be a cache.
+    /// </summary>
     [Serializable]
     public sealed class PlayerProfile
     {
@@ -41,6 +49,9 @@ namespace ElectricRide.Core
         // clothes worn (ids from ClothesCatalog, empty = the starting item) and bought
         public string top = "", pants = "", shoes = "", helmet = "";
         public List<string> ownedClothes = new List<string>();
+        // adopted animals; the companion is the one that follows (-1 = stays at home)
+        public List<OwnedPet> pets = new List<OwnedPet>();
+        public int companion = -1;
         public long createdUnix;
 
         public static PlayerProfile Current { get; private set; }
@@ -75,6 +86,8 @@ namespace ElectricRide.Core
             if (customizations == null) customizations = new List<ScooterCustomization>();
             if (wear == null) wear = new List<ScooterWear>();
             if (ownedClothes == null) ownedClothes = new List<string>();
+            if (pets == null) pets = new List<OwnedPet>();
+            if (companion >= pets.Count) companion = pets.Count - 1;
             if (top == null) top = "";
             if (pants == null) pants = "";
             if (shoes == null) shoes = "";

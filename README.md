@@ -37,6 +37,8 @@ Chaque envoi sur `main` déclenche une compilation dans le cloud (GitHub Actions
   - **Custom Lab** : ta trottinette sur un pont élévateur, cabine de peinture, mur de jantes. Cadre, accents, plateau, jantes, poignées, étriers, ressorts, néons et phare, visibles en direct.
   - **Urban Wear** : portants, tables de t-shirts pliés, mur de chaussures, casques, mannequins, cabines et miroir. Les vêtements s'essaient sur le personnage avant l'achat.
   - **Dépôt Livraisons** : rayonnages de colis, tapis roulant, tableau des courses. Les missions s'y prennent au comptoir.
+  - **Pattes & Co** (animalerie) : enclos avec un chien, un chat et un lapin à adopter, aquariums, arbre à chat, rayons de nourriture. On choisit le pelage, le collier et le nom.
+- **Compagnon** : l'animal adopté suit le joueur à pied, s'assoit quand il s'arrête, et voyage dans un panier fixé à l'avant de la trottinette. Modèles originaux (tools/make_pets.py), animés par le jeu (trot, galop, bonds du lapin, queue, tête qui suit le joueur).
 - **Missions de livraison** générées à partir des adresses de la ville : colis, repas du café, express chronométré, tournées de plusieurs adresses. GPS avec faisceau lumineux, flèche et distance.
 - **Ville** :
   - parc et étang, bois, rue résidentielle, place des boutiques avec enseignes, quartier moderne, stade ;
@@ -56,6 +58,7 @@ Assets/
     CameraSystem/  caméra à la troisième personne
     City/          construction de la ville, mobilier, feux, carte
     Missions/      courses de livraison générées et suivi des étapes
+    Pets/          animaux de compagnie : catalogue, modèles, animation, suivi du joueur
     UI/            HUD, GPS, mini-carte, menus (profil, paramètres, téléphone, comptoirs des magasins), écran de chargement
     Audio/         sons synthétisés
     Editor/        préparation du projet, compilations Android et Windows, captures d'écran

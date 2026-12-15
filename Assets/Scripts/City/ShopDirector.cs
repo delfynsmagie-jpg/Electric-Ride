@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ElectricRide.Core;
+using ElectricRide.Pets;
 using ElectricRide.Player;
 using ElectricRide.Scooter;
 using UnityEngine;
@@ -44,6 +45,10 @@ namespace ElectricRide.City
         }
 
         readonly List<Shop> shops = new List<Shop>();
+        readonly Dictionary<string, PetRig> petDisplays = new Dictionary<string, PetRig>();
+
+        /// <summary>The animal of a species waiting for adoption in the pet shop pen.</summary>
+        public PetRig PetDisplay(string species) => petDisplays.TryGetValue(species, out var r) ? r : null;
         readonly Dictionary<string, Action> actions = new Dictionary<string, Action>();
         ShopLayout inside;
         float checkTimer;
@@ -157,7 +162,7 @@ namespace ElectricRide.City
                 }
                 s.stage = disc;
                 if (L.id == "showroom") ShowOnStage(s, "storm_gt", ScooterCustomization.Factory("storm_gt"));
-                else ShowPlayersScooter(s);
+                else if (L.id == "custom") ShowPlayersScooter(s);
             }
             s.root.SetActive(false);
             return s;
@@ -275,6 +280,20 @@ namespace ElectricRide.City
         void SpawnDisplay(Transform parent, Spot spot)
         {
             string id = spot.id ?? "";
+            if (id.StartsWith("pet:"))
+            {
+                var sp = PetCatalog.Get(id.Substring(4));
+                if (sp == null) return;
+                var rig = PetModel.Build(parent, sp, sp.coats[0], 0, null);
+                rig.transform.SetPositionAndRotation(spot.position, spot.rotation);
+                var anim = rig.gameObject.AddComponent<PetAnimator>();
+                anim.sit = sp.id != "rabbit";
+                anim.happy = 0.8f;
+                anim.useUnscaledTime = true;
+                if (player != null) anim.lookTarget = player.transform;
+                petDisplays[sp.id] = rig;
+                return;
+            }
             bool repair = id.StartsWith("repair:"), paint = id.StartsWith("paint:");
             string specId = repair || paint ? id.Substring(id.IndexOf(':') + 1) : id;
             var spec = ScooterCatalog.Get(specId);
@@ -355,6 +374,13 @@ namespace ElectricRide.City
             var s = Get(shopId);
             if (s == null || s.stage == null) return false;
             var L = s.layout;
+            if (shopId == "pets")
+            {
+                target = s.stage.position + Vector3.up * 0.3f;
+                Vector3 side = (L.Front * 0.9f + (L.rotation * Vector3.right) * 0.45f).normalized;
+                cameraPos = target + side * 4.2f + Vector3.up * 1.4f;
+                return true;
+            }
             target = s.stage.position + Vector3.up * 0.65f;
             // from the door side, a little to the right, slightly above
             Vector3 dir = (L.Front * 0.85f + (L.rotation * Vector3.right) * 0.55f).normalized;

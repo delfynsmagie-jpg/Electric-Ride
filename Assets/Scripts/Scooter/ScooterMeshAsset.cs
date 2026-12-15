@@ -40,12 +40,16 @@ namespace ElectricRide.Scooter
         static void ResetStatics() => cache.Clear();
 
         /// <summary>Loads (once) and returns the model, or null when the file is missing or invalid.</summary>
-        public static ScooterMeshAsset Load(string id)
+        public static ScooterMeshAsset Load(string id) => LoadPath(ResourceFolder, id);
+
+        /// <summary>Same file format for other models (the pets): Resources folder + id.</summary>
+        public static ScooterMeshAsset LoadPath(string folder, string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
-            if (cache.TryGetValue(id, out var cached)) return cached;
+            string key = folder + id;
+            if (cache.TryGetValue(key, out var cached)) return cached;
             ScooterMeshAsset asset = null;
-            var text = Resources.Load<TextAsset>(ResourceFolder + id);
+            var text = Resources.Load<TextAsset>(key);
             if (text != null)
             {
                 try
@@ -59,7 +63,7 @@ namespace ElectricRide.Scooter
                 }
                 Resources.UnloadAsset(text);
             }
-            cache[id] = asset;
+            cache[key] = asset;
             return asset;
         }
 

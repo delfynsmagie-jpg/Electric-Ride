@@ -837,6 +837,151 @@ namespace ElectricRide.City
             return L;
         }
 
+        // ================================================================== Pattes & Co (pets)
+
+        void Aquarium(Fr f, float w, float d, float h, int seed)
+        {
+            // cabinet, tank, water, gravel, plants and fish
+            Box(f, Mat("aquarium_cabinet", new Color(0.12f, 0.12f, 0.13f), 0.5f), 0f, 0.42f, 0f, w + 0.06f, 0.84f, d + 0.06f);
+            float y0 = 0.86f;
+            var water = MaterialLibrary.Glass("aquarium_water", new Color(0.25f, 0.6f, 0.85f, 0.35f), 0.95f);
+            var glass = MaterialLibrary.Glass("aquarium_glass", new Color(0.85f, 0.95f, 1f, 0.12f), 0.98f);
+            Box(f, Mat("aquarium_gravel", new Color(0.72f, 0.64f, 0.5f), 0.2f), 0f, y0 + 0.04f, 0f, w - 0.02f, 0.08f, d - 0.02f);
+            Box(f, water, 0f, y0 + 0.08f + (h - 0.14f) * 0.5f, 0f, w - 0.03f, h - 0.14f, d - 0.03f, BoxFaces.All, 1f, false);
+            Box(f, glass, 0f, y0 + h * 0.5f, 0f, w, h, d, BoxFaces.Sides, 1f, false);
+            Box(f, m.darkMetal, 0f, y0 + h + 0.03f, 0f, w + 0.04f, 0.06f, d + 0.04f);
+            Box(f, MaterialLibrary.Emissive("aquarium_light", Color.white, new Color(1.6f, 1.9f, 2.2f)), 0f, y0 + h - 0.005f, 0f, w - 0.1f, 0.01f, d * 0.5f, BoxFaces.NegY, 1f, false);
+            var plant = Mat("aquarium_plant", new Color(0.15f, 0.5f, 0.2f), 0.3f);
+            for (int i = 0; i < 4; i++)
+            {
+                float x = -w * 0.4f + i * w * 0.27f;
+                float ph = 0.18f + ((seed + i * 7) % 4) * 0.06f;
+                Box(f, plant, x, y0 + 0.08f + ph * 0.5f, -d * 0.25f + (i % 2) * 0.08f, 0.03f, ph, 0.03f, BoxFaces.All, 1f, true, 25f * i);
+                Ball(f, plant, x, y0 + 0.08f + ph, -d * 0.25f + (i % 2) * 0.08f, 0.04f, 6);
+            }
+            Color[] fish = { new Color(1f, 0.5f, 0.08f), new Color(0.95f, 0.85f, 0.1f), new Color(0.15f, 0.55f, 1f), new Color(0.95f, 0.2f, 0.25f) };
+            for (int i = 0; i < 7; i++)
+            {
+                float x = -w * 0.38f + ((seed * 13 + i * 29) % 100) / 100f * w * 0.76f;
+                float y = y0 + 0.18f + ((seed * 7 + i * 17) % 100) / 100f * (h - 0.35f);
+                float z = -d * 0.3f + ((seed + i * 11) % 100) / 100f * d * 0.6f;
+                Color c = fish[(i + seed) % fish.Length];
+                Vector3 p = f.P(x, y, z);
+                var q = f.r * Quaternion.Euler(0f, (i % 2 == 0 ? 90f : -90f), 0f);
+                b.Get(Paint(c, 0.6f), p).AddBox(p, new Vector3(0.025f, 0.035f, 0.07f), q, Vector2.one);
+                Vector3 tail = p + q * new Vector3(0f, 0f, -0.045f);
+                b.Get(Paint(c, 0.6f), tail).AddBox(tail, new Vector3(0.006f, 0.035f, 0.025f), q, Vector2.one);
+            }
+            Col(f, 0f, (y0 + h + 0.06f) * 0.5f, 0f, w + 0.06f, y0 + h + 0.06f, d + 0.06f);
+        }
+
+        void CatTree(Fr f)
+        {
+            var rope = Mat("sisal", new Color(0.72f, 0.6f, 0.4f), 0.15f);
+            var plush = Mat("plush_beige", new Color(0.82f, 0.76f, 0.66f), 0.1f);
+            Box(f, plush, 0f, 0.04f, 0f, 0.7f, 0.08f, 0.7f);
+            Cyl(f, rope, -0.18f, 0.08f, -0.15f, 0.06f, 1.1f, 14);
+            Cyl(f, rope, 0.2f, 0.08f, 0.12f, 0.055f, 0.65f, 14);
+            Box(f, plush, 0.15f, 0.75f, 0.1f, 0.45f, 0.05f, 0.45f);
+            Box(f, plush, -0.18f, 1.2f, -0.12f, 0.5f, 0.06f, 0.5f);
+            Cyl(f, plush, -0.18f, 1.23f, -0.12f, 0.2f, 0.12f, 16);
+            Ball(f, Mat("toy_red", new Color(0.85f, 0.12f, 0.1f), 0.4f), 0.32f, 0.62f, 0.3f, 0.035f, 8);
+            Col(f, 0f, 0.62f, 0f, 0.7f, 1.25f, 0.7f);
+        }
+
+        void PetBed(Fr f, float r, Color c)
+        {
+            Vector3 p = f.P(0f, 0f, 0f);
+            var prof = new List<Vector2> { new Vector2(0f, 0.04f), new Vector2(r * 0.75f, 0.05f), new Vector2(r * 0.86f, 0.14f), new Vector2(r, 0.12f), new Vector2(r, 0.0f) };
+            b.Get(Mat("fabric_" + Hex(c), c, 0.1f), p).AddLathe(p, f.r, prof, 24);
+        }
+
+        public ShopLayout PetShop(Vector3 c, Vector3 front, Material wallMat, Material accent)
+        {
+            var L = EnterableShop("pets", "Pattes & Co", c, front, 16f, 16f, 6.2f, -3f, wallMat, accent,
+                Mat("floor_tile_light", new Color(0.82f, 0.82f, 0.8f), 0.45f), Mat("wall_aqua", new Color(0.85f, 0.93f, 0.95f), 0.12f), 1.2f);
+            var S = new Fr { o = L.center, r = L.rotation };
+            L.staffName = "Léa";
+            L.greeting = "Coucou ! Ils attendent tous une famille, viens les voir dans l'enclos.";
+            L.counterLabel = "ADOPTER";
+            float hw = L.width * 0.5f, hd = L.depth * 0.5f;
+
+            Counter(L, S.Sub(3.9f, 4.4f, 0f), 2.6f, accent, Mat("table_white_oak", new Color(0.78f, 0.68f, 0.52f), 0.3f));
+
+            // the play pen: artificial grass, low fence, toys, a bed and a cat tree
+            var pen = S.Sub(-1.6f, -2.2f, 0f);
+            const float pw = 6.4f, pd = 4.6f;
+            Box(pen, Mat("pen_grass", new Color(0.28f, 0.6f, 0.25f), 0.15f), 0f, 0.015f, 0f, pw, 0.03f, pd, BoxFaces.PosY | BoxFaces.Sides, 2f, false);
+            var fence = Mat("pen_fence", new Color(0.95f, 0.95f, 0.93f), 0.45f);
+            foreach (float sz in new[] { -1f, 1f })
+            {
+                Box(pen, fence, 0f, 0.55f, sz * pd * 0.5f, pw, 0.06f, 0.05f);
+                Box(pen, fence, 0f, 0.25f, sz * pd * 0.5f, pw, 0.05f, 0.04f);
+                for (float x = -pw * 0.5f; x <= pw * 0.5f + 0.01f; x += 0.4f)
+                    Box(pen, fence, x, 0.3f, sz * pd * 0.5f, 0.04f, 0.6f, 0.04f);
+                Col(pen, 0f, 0.3f, sz * pd * 0.5f, pw, 0.6f, 0.08f);
+            }
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                Box(pen, fence, sx * pw * 0.5f, 0.55f, 0f, 0.05f, 0.06f, pd);
+                Box(pen, fence, sx * pw * 0.5f, 0.25f, 0f, 0.04f, 0.05f, pd);
+                for (float z = -pd * 0.5f; z <= pd * 0.5f + 0.01f; z += 0.4f)
+                    Box(pen, fence, sx * pw * 0.5f, 0.3f, z, 0.04f, 0.6f, 0.04f);
+                Col(pen, sx * pw * 0.5f, 0.3f, 0f, 0.08f, 0.6f, pd);
+            }
+            CatTree(pen.Sub(2.5f, -1.5f, 20f));
+            PetBed(pen.Sub(-2.3f, -1.4f, 0f), 0.45f, new Color(0.55f, 0.2f, 0.25f));
+            Ball(pen, Mat("toy_yellow", new Color(0.95f, 0.8f, 0.1f), 0.4f), 0.4f, 0.07f, 1.1f, 0.06f, 10);
+            Ball(pen, Mat("toy_blue", new Color(0.15f, 0.4f, 0.9f), 0.4f), -1.2f, 0.06f, 0.9f, 0.05f, 10);
+            Box(pen, Mat("hay", new Color(0.85f, 0.75f, 0.4f), 0.1f), 1.0f, 0.06f, -1.6f, 0.6f, 0.08f, 0.4f);
+            L.displays.Add(new Spot(pen.P(-1.7f, 0.03f, -0.2f), pen.r * Quaternion.Euler(0f, 15f, 0f), "pet:dog"));
+            L.displays.Add(new Spot(pen.P(0.2f, 0.03f, 0.3f), pen.r * Quaternion.Euler(0f, -10f, 0f), "pet:cat"));
+            L.displays.Add(new Spot(pen.P(1.5f, 0.03f, -0.6f), pen.r * Quaternion.Euler(0f, -35f, 0f), "pet:rabbit"));
+            L.hasStage = true;
+            L.stage = new Spot(pen.P(0f, 0f, 0f), pen.r);
+            L.stageRadius = 2.5f;
+
+            // aquariums along the back wall
+            for (int i = 0; i < 3; i++)
+                Aquarium(S.Sub(-4.5f + i * 2.6f, -hd + 0.62f, 0f), 2.1f, 0.55f, 0.75f, i);
+            // food and accessories on the right wall
+            var shelf = S.Sub(hw - 0.55f, -2.5f, -90f);
+            WallShelves(shelf, 4.2f, 2.2f, 4, 0.5f, Mat("shelf_white", new Color(0.92f, 0.92f, 0.9f), 0.4f), m.darkMetal);
+            Color[] bags = { new Color(0.85f, 0.2f, 0.15f), new Color(0.15f, 0.45f, 0.8f), new Color(0.95f, 0.7f, 0.1f), new Color(0.2f, 0.6f, 0.3f), new Color(0.6f, 0.3f, 0.7f) };
+            int k = 0;
+            for (int lv = 0; lv < 4; lv++)
+            {
+                float y = 0.25f + lv * (2.2f - 0.35f) / 3f + 0.02f;
+                for (float x = -1.9f; x < 1.9f; x += 0.36f)
+                {
+                    Color cc = bags[k++ % bags.Length];
+                    if (lv < 2) Box(shelf, Paint(cc, 0.35f), x + 0.14f, y + 0.2f, 0f, 0.28f, 0.4f, 0.14f);
+                    else
+                        for (int j = 0; j < 3; j++) Cyl(shelf, Paint(cc, 0.6f, 0.4f), x + 0.05f + j * 0.1f, y, 0.05f, 0.04f, 0.1f, 10);
+                }
+            }
+            // leashes and collars on a pegboard by the door, dog beds piled up
+            var peg = S.Sub(-hw + 0.34f, 3.5f, 90f);
+            Box(peg, Mat("pegboard", new Color(0.82f, 0.74f, 0.58f), 0.15f), 0f, 1.6f, 0f, 2.4f, 1.1f, 0.03f, BoxFaces.PosZ);
+            Color[] collars = { new Color(0.8f, 0.1f, 0.12f), new Color(0.12f, 0.35f, 0.85f), new Color(0.2f, 0.7f, 0.42f), new Color(0.95f, 0.75f, 0.1f), new Color(0.85f, 0.3f, 0.6f) };
+            for (int i = 0; i < 10; i++)
+            {
+                Color cc = collars[i % collars.Length];
+                Vector3 p = peg.P(-1.0f + i * 0.22f, 1.75f - (i % 2) * 0.35f, 0.04f);
+                var ring = new List<Vector2> { new Vector2(0.06f, -0.01f), new Vector2(0.075f, -0.01f), new Vector2(0.075f, 0.01f), new Vector2(0.06f, 0.01f) };
+                b.Get(Paint(cc, 0.4f), p).AddLathe(p, peg.r * Quaternion.Euler(90f, 0f, 0f), ring, 18);
+                Box(peg, m.chrome, -1.0f + i * 0.22f, 1.82f - (i % 2) * 0.35f, 0.03f, 0.012f, 0.012f, 0.06f);
+            }
+            for (int i = 0; i < 3; i++) PetBed(S.Sub(-hw + 1.2f, 1.2f, 0f).Sub(0f, 0f, 0f, i * 0.16f), 0.5f - i * 0.04f, bags[i]);
+            Plant(S, hw - 1f, hd - 1.2f, 1f);
+            Picture(S.Sub(-1.6f, -hd + 0.33f, 0f), m.Sign("pets"), 0f, 3.6f, 0f, 3.2f, 0.8f);
+
+            L.AddLight(-2f, L.ceiling - 0.4f, -2f, new Color(1f, 0.96f, 0.9f));
+            L.AddLight(3f, L.ceiling - 0.4f, 2f, new Color(1f, 0.96f, 0.9f));
+            L.lightRange = 9f;
+            return L;
+        }
+
         // ================================================================== Dépôt Livraisons (missions)
 
         public ShopLayout Depot(Vector3 c, Vector3 front, Material accent, Material boardPicture)

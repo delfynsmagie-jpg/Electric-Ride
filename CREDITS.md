@@ -5,6 +5,8 @@ Le dépôt est public. On n'y ajoute que des ressources créées pour le projet 
 | Ressource | Origine | Licence | Utilisation |
 | --- | --- | --- | --- |
 | 14 modèles de trottinettes détaillés (`Scooters/Meshes/*.bytes`) | Modélisés par `tools/make_scooters.py` (Blender) | Propriété du projet | Toutes les trottinettes du jeu |
+| Chien, chat et lapin (`Pets/*.bytes`) | Modélisés par `tools/make_pets.py` (Blender, modificateur Skin) | Propriété du projet | Animalerie et compagnon |
+| Intérieurs des magasins, présentoirs, panier | Construits par le code du jeu (`PropFactoryShops.cs`, `PetCompanion.cs`) | Propriété du projet | Magasins où l'on entre |
 | Ville, mobilier, feux tricolores, végétation | Générés par le code du projet | Propriété du projet | Ville |
 | Panneaux routiers, enseignes, icônes, image de chargement | `tools/make_art.py` et captures du jeu | Propriété du projet | Ville et interface |
 | Textures procédurales (asphalte, pavés, façades, plateau…) | Générées par le code du projet | Propriété du projet | Partout |

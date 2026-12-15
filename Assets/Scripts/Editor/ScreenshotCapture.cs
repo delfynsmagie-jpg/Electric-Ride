@@ -157,6 +157,30 @@ namespace ElectricRide.EditorTools
             InsideShot(cam, dir, city, "clothes", "33_urban_wear_interieur", new Vector3(5.8f, 1.9f, 6.8f), new Vector3(-3f, 1.0f, -3f), 68f);
             InsideShot(cam, dir, city, "depot", "34_depot_interieur", new Vector3(13f, 2.8f, 10f), new Vector3(-4f, 1.4f, -6f), 64f);
             InsideShot(cam, dir, city, "showroom", "35_showroom_entree", new Vector3(-2f, 1.8f, 16f), new Vector3(0f, 1.6f, 0f), 60f);
+            foreach (var pa in director.GetComponentsInChildren<ElectricRide.Pets.PetAnimator>(true))
+                for (int i = 0; i < 6; i++) pa.Evaluate(0.2f);
+            InsideShot(cam, dir, city, "pets", "38_animalerie_interieur", new Vector3(5.5f, 1.9f, 6.5f), new Vector3(-2f, 0.6f, -2.5f), 64f);
+            InsideShot(cam, dir, city, "pets", "39_animalerie_enclos", new Vector3(0.2f, 1.5f, 1.8f), new Vector3(-1.6f, 0.25f, -2.4f), 52f);
+
+            // the companion riding in its basket
+            var petProfile = PlayerProfile.Ensure();
+            var savedPets = new System.Collections.Generic.List<OwnedPet>(petProfile.pets);
+            int savedCompanion = petProfile.companion;
+            petProfile.pets.Add(new OwnedPet { species = "dog", coat = "golden", name = "Rocky", collar = 1 });
+            petProfile.companion = petProfile.pets.Count - 1;
+            var companion = ElectricRide.Pets.PetCompanion.Refresh(artRider);
+            if (companion != null)
+            {
+                companion.SitInBasket(art);
+                var pa = companion.GetComponent<ElectricRide.Pets.PetAnimator>();
+                for (int i = 0; i < 8; i++) pa.Evaluate(0.2f);
+                Vector3 sp = art.transform.position;
+                Shot(cam, dir, "40_compagnon_panier", sp + art.transform.forward * 2.3f + art.transform.right * 1.1f + Vector3.up * 1.25f,
+                    sp + Vector3.up * 0.75f + art.transform.forward * 0.25f, 42f);
+                UnityEngine.Object.DestroyImmediate(companion.gameObject);
+            }
+            petProfile.pets = savedPets;
+            petProfile.companion = savedCompanion;
 
             // the real UI screens rendered through a camera
             UICaptures(cam, dir, city, art, artRider);
@@ -258,6 +282,8 @@ namespace ElectricRide.EditorTools
             profile.SetCustomization(custom);
             menus.OpenCustomLab();
             RenderUI(cam, dir, "36_custom_lab", menus.GetComponent<Canvas>(), showcase);
+            menus.OpenPetShop();
+            RenderUI(cam, dir, "41_animalerie_adoption", menus.GetComponent<Canvas>(), showcase);
             profile.SetCustomization(ScooterCustomization.Factory("volt_s1"));
             menus.Close();
             var clothesShop = city.shops != null ? city.shops.Find(x => x.id == "clothes") : null;

@@ -117,6 +117,13 @@ namespace ElectricRide.UI
             // contextual interaction (mount / dismount)
             interact = UIFactory.PillButton(safe, "Interact", "MONTER", br, new Vector2(-250f, 420f), new Vector2(330f, 92f), 32);
             interactLabel = interact.GetComponentInChildren<Text>();
+            if (interactLabel != null)
+            {
+                // long counter words (PERSONNALISER) shrink to fit the button
+                interactLabel.resizeTextForBestFit = true;
+                interactLabel.resizeTextMinSize = 18;
+                interactLabel.resizeTextMaxSize = 32;
+            }
             interact.Pressed += Interact;
 
             BuildWallet(safe);
@@ -302,7 +309,8 @@ namespace ElectricRide.UI
                 if (riding) hintText.text = "Z accélérer · S freiner · Q/D tourner · A wheeling · E descendre";
                 else if (hintTimer > 9.5f) hintText.text = "Approche-toi de la trottinette et appuie sur E · clic droit pour regarder";
 #else
-                if (riding) hintText.text = "Joystick : avant = accélérer · arrière = freiner · côtés = tourner";
+                if (riding) hintText.text = "Pousse le joystick vers où tu veux aller : la trottinette tourne et accélère toute seule";
+                else if (nearInteractable != null) hintText.text = "Appuie sur " + nearInteractable.label + " pour parler au comptoir";
 #endif
                 bool show = hintTimer > 0f || (onFoot && player.NearbyScooter == null && Time.timeSinceLevelLoad < 40f);
                 hintText.enabled = show;

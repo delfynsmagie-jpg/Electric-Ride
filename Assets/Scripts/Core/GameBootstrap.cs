@@ -143,6 +143,8 @@ namespace ElectricRide.Core
             director.SetAction("custom", menus.OpenCustomLab);
             director.SetAction("clothes", menus.OpenClothes);
             director.SetAction("depot", menus.OpenMissions);
+            director.SetAction("pets", menus.OpenPetShop);
+            Pets.PetCompanion.Refresh(Player);
             ShopDirector.Entered += L =>
             {
                 if (hud != null) hud.ShowSpeech(L.staffName + " · " + L.name, L.greeting);

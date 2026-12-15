@@ -517,17 +517,28 @@ namespace ElectricRide.UI
             img.texture = map.texture;
             img.color = new Color(0.85f, 0.92f, 1f, 1f);
             img.raycastTarget = false;
+            var spots = new List<Vector2>();
+            foreach (var l in map.landmarks) spots.Add(map.WorldToUV(l.position));
+            int li = -1;
             foreach (var l in map.landmarks)
             {
+                li++;
                 if (!Places.TryGet(l.id, out var info)) continue;
-                Vector2 uv = map.WorldToUV(l.position);
+                Vector2 uv = spots[li];
+                // names only where they do not overlap; the Boutiques app lists them all
+                bool crowded = false;
+                for (int o = 0; o < spots.Count; o++)
+                    if (o != li && Mathf.Abs(spots[o].x - uv.x) < 0.17f && Mathf.Abs(spots[o].y - uv.y) < 0.06f) crowded = true;
                 var pin = UIFactory.NewRect("Pin_" + l.id, mapRt, new Vector2(uv.x, uv.y), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(40f, 40f));
                 var pinImg = UIFactory.AddImage(pin, UIFactory.Circle, Color.white);
                 var dot = UIFactory.NewRect("Dot", pin, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(28f, 28f));
                 UIFactory.AddImage(dot, UIFactory.Circle, info.color, false);
-                var name = UIFactory.NewRect("Name", pin, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(170f, 24f));
-                var t = UIFactory.Label(name, info.name, 15, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
-                t.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.9f);
+                if (!crowded)
+                {
+                    var name = UIFactory.NewRect("Name", pin, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(170f, 24f));
+                    var t = UIFactory.Label(name, info.name, 15, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+                    t.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.9f);
+                }
                 var btn = pin.gameObject.AddComponent<HoldButton>();
                 btn.visual = pinImg;
                 btn.idle = Color.white;
@@ -539,7 +550,7 @@ namespace ElectricRide.UI
             UIFactory.AddImage(me, UIFactory.Circle, Color.white, false);
             var meIn = UIFactory.NewRect("In", me, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(20f, 20f));
             UIFactory.AddImage(meIn, UIFactory.Circle, new Color(0.2f, 0.75f, 1f), false);
-            Label(c, "Touche un lieu pour lancer le GPS", 20, Dim, new Vector2(0.5f, 1f), new Vector2(0f, -575f), new Vector2(520f, 30f));
+            Label(c, "Touche une pastille pour lancer le GPS", 20, Dim, new Vector2(0.5f, 1f), new Vector2(0f, -575f), new Vector2(520f, 30f));
             var clear = Pill(c, "ARRÊTER LE GPS", new Vector2(0.5f, 1f), new Vector2(0f, -640f), new Vector2(300f, 56f), new Color(1f, 1f, 1f, 0.14f), () =>
             {
                 Waypoint.Clear();

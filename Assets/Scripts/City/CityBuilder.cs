@@ -674,8 +674,7 @@ namespace ElectricRide.City
             foreach (var t in ClothesCatalog.Helmets) helmets.Add(t.color);
             AddShop(props.ClothesShop(new Vector3(28f, CurbHeight, 52f), face, m.houseWalls[1], MaterialLibrary.Lit("shop_pink", new Color(0.85f, 0.22f, 0.45f), 0.4f),
                 tops, shoes, helmets));
-            props.Shop(new Vector3(28f, CurbHeight, 70f), face, 16f, 16f, 6.2f, "pets", m.houseWalls[2], MaterialLibrary.Lit("shop_blue", new Color(0.12f, 0.5f, 0.82f), 0.4f));
-            Mark("pets", "Pattes & Co", new Vector3(20f, CurbHeight, 70f), face);
+            AddShop(props.PetShop(new Vector3(28f, CurbHeight, 70f), face, m.houseWalls[2], MaterialLibrary.Lit("shop_blue", new Color(0.12f, 0.5f, 0.82f), 0.4f)));
             props.Shop(new Vector3(85f, CurbHeight, 0f), face, 20f, 14f, 6.2f, "cafe", m.houseWalls[0], MaterialLibrary.Lit("shop_brown", new Color(0.36f, 0.22f, 0.13f), 0.4f));
             Mark("cafe", "Café du Parc", new Vector3(78f, CurbHeight, 0f), face);
             AddShop(props.Atelier(new Vector3(89f, CurbHeight, -28f), face, MaterialLibrary.Lit("shop_orange", new Color(0.9f, 0.45f, 0.1f), 0.4f)));

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using ElectricRide.CameraSystem;
 using ElectricRide.City;
 using ElectricRide.Core;
+using ElectricRide.Pets;
 using ElectricRide.Player;
 using ElectricRide.Scooter;
 using UnityEngine;
@@ -462,6 +463,166 @@ namespace ElectricRide.UI
                         OpenClothes();
                     }, 26);
             }
+        }
+
+        // ================================================================== Pattes & Co
+
+        int petTab, petCoat, petCollar, petName;
+
+        public void OpenPetShop()
+        {
+            var profile = PlayerProfile.Ensure();
+            var c = OpenSide("PATTES & CO", "Adopte un compagnon : il te suit partout, même en trottinette");
+            var director = ShopDirector.Current;
+            if (director != null && director.StageView("pets", out var cam, out var target)) ThirdPersonCamera.Showcase(cam, target, 50f);
+            onClose = () =>
+            {
+                // the animals in the pen go back to their own coat
+                if (ShopDirector.Current == null) return;
+                foreach (var sp in PetCatalog.All)
+                {
+                    var rig = ShopDirector.Current.PetDisplay(sp.id);
+                    if (rig != null) PetModel.Recolor(rig, sp.coats[0], 0);
+                }
+            };
+
+            var tabs = new string[PetCatalog.All.Length + 1];
+            for (int i = 0; i < PetCatalog.All.Length; i++) tabs[i] = PetCatalog.All[i].name.ToUpperInvariant();
+            tabs[tabs.Length - 1] = "MES ANIMAUX";
+            new Widgets.Segmented(c, tabs, petTab, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), 740f, 56f, i =>
+            {
+                petTab = i; petCoat = 0; petCollar = 0; petName = 0;
+                OpenPetShop();
+            }, 18);
+
+            if (petTab >= PetCatalog.All.Length)
+            {
+                MyPets(c, profile);
+                return;
+            }
+
+            var sp0 = PetCatalog.All[petTab];
+            petCoat = Mathf.Clamp(petCoat, 0, sp0.coats.Length - 1);
+            var coat = sp0.coats[petCoat];
+            if (director != null)
+            {
+                var rig = director.PetDisplay(sp0.id);
+                if (rig != null) PetModel.Recolor(rig, coat, petCollar);
+            }
+            float y = -78f;
+            Line(c, sp0.name + " · " + PlayerProfile.FormatMoney(sp0.price), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, y), new Vector2(720f, 44f), 30,
+                Color.white, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
+            y -= 44f;
+            Line(c, sp0.description, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, y), new Vector2(720f, 50f), 19, UIFactory.TextDim, TextAnchor.UpperLeft);
+            y -= 62f;
+
+            Line(c, "PELAGE", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, y), new Vector2(300f, 26f), 17, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Bold);
+            y -= 30f;
+            for (int i = 0; i < sp0.coats.Length; i++)
+            {
+                var co = sp0.coats[i];
+                bool on = i == petCoat;
+                var cell = UIFactory.NewRect("Coat" + i, c, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2((i - (sp0.coats.Length - 1) * 0.5f) * 146f, y), new Vector2(138f, 104f));
+                var bg = UIFactory.AddImage(cell, UIFactory.RoundedSmall, on ? Selected : UIFactory.CardLight);
+                var d1 = UIFactory.NewRect("Fur", cell, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-12f, -10f), new Vector2(46f, 46f));
+                UIFactory.AddImage(d1, UIFactory.Circle, new Color(co.fur.r, co.fur.g, co.fur.b, 1f), false);
+                var d2 = UIFactory.NewRect("Fur2", cell, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(18f, -26f), new Vector2(30f, 30f));
+                UIFactory.AddImage(d2, UIFactory.Circle, new Color(co.fur2.r, co.fur2.g, co.fur2.b, 1f), false);
+                Line(cell, co.name, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(132f, 26f), 16, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+                int pick = i;
+                if (!on) Tap(cell, bg, () => { petCoat = pick; OpenPetShop(); });
+            }
+            y -= 118f;
+
+            Line(c, "COLLIER", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, y), new Vector2(300f, 26f), 17, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Bold);
+            y -= 30f;
+            for (int i = 0; i < PetCatalog.Collars.Length; i++)
+            {
+                bool on = i == petCollar;
+                var cell = UIFactory.NewRect("Collar" + i, c, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2((i - (PetCatalog.Collars.Length - 1) * 0.5f) * 122f, y), new Vector2(114f, 70f));
+                var bg = UIFactory.AddImage(cell, UIFactory.RoundedSmall, on ? Selected : UIFactory.CardLight);
+                var dot = UIFactory.NewRect("Dot", cell, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(30f, 30f));
+                UIFactory.AddImage(dot, UIFactory.Circle, PetCatalog.Collars[i], false);
+                Line(cell, PetCatalog.CollarNames[i], new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(110f, 24f), 15, Color.white, TextAnchor.MiddleCenter);
+                int pick = i;
+                if (!on) Tap(cell, bg, () => { petCollar = pick; OpenPetShop(); });
+            }
+            y -= 84f;
+
+            Line(c, "NOM", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, y), new Vector2(300f, 26f), 17, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Bold);
+            y -= 30f;
+            for (int i = 0; i < sp0.names.Length; i++)
+            {
+                bool on = i == petName;
+                int col = i % 3, row = i / 3;
+                var cell = UIFactory.NewRect("Name" + i, c, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2((col - 1) * 246f, y - row * 58f), new Vector2(238f, 50f));
+                var bg = UIFactory.AddImage(cell, UIFactory.RoundedSmall, on ? Selected : UIFactory.CardLight);
+                Line(cell, sp0.names[i], new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(230f, 40f), 20, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+                int pick = i;
+                if (!on) Tap(cell, bg, () => { petName = pick; OpenPetShop(); });
+            }
+
+            string chosenName = sp0.names[Mathf.Clamp(petName, 0, sp0.names.Length - 1)];
+            bool afford = profile.money >= sp0.price;
+            Status(c, afford ? chosenName + " rentrera avec toi et voyagera dans le panier de ta trottinette." : "Il te manque " + PlayerProfile.FormatMoney(sp0.price - profile.money) + ".", !afford);
+            Widgets.Button(c, "ADOPTER " + chosenName.ToUpperInvariant() + " · " + PlayerProfile.FormatMoney(sp0.price), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 26f), new Vector2(720f, 80f), afford ? new Color(0.12f, 0.5f, 0.82f, 1f) : ButtonGrey, () =>
+                {
+                    if (!profile.TrySpend(sp0.price)) return;
+                    profile.pets.Add(new OwnedPet { species = sp0.id, coat = coat.id, name = chosenName, collar = petCollar });
+                    profile.companion = profile.pets.Count - 1;
+                    profile.Save();
+                    PetCompanion.Refresh(player);
+                    if (hud != null) hud.ShowToast("Bienvenue à " + chosenName + " ! Il te suit maintenant partout.");
+                    petTab = PetCatalog.All.Length;
+                    OpenPetShop();
+                }, 24);
+        }
+
+        void MyPets(RectTransform c, PlayerProfile profile)
+        {
+            if (profile.pets.Count == 0)
+            {
+                Line(c, "Tu n'as pas encore d'animal. Choisis un chien, un chat ou un lapin dans les onglets.", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                    new Vector2(0f, -120f), new Vector2(680f, 90f), 22, UIFactory.TextDim, TextAnchor.MiddleCenter);
+                return;
+            }
+            float y = -80f;
+            for (int i = 0; i < profile.pets.Count && i < 7; i++)
+            {
+                var pet = profile.pets[i];
+                var sp = PetCatalog.Get(pet.species);
+                if (sp == null) continue;
+                var coat = PetCatalog.GetCoat(sp, pet.coat);
+                bool with = i == profile.companion;
+                var row = UIFactory.NewRect("Pet" + i, c, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(740f, 82f));
+                UIFactory.AddImage(row, UIFactory.RoundedSmall, with ? Selected : UIFactory.CardLight, false);
+                var dot = UIFactory.NewRect("Fur", row, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(46f, 0f), new Vector2(52f, 52f));
+                UIFactory.AddImage(dot, UIFactory.Circle, new Color(coat.fur.r, coat.fur.g, coat.fur.b, 1f), false);
+                var ring = UIFactory.NewRect("Collar", dot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), new Vector2(34f, 8f));
+                UIFactory.AddImage(ring, UIFactory.RoundedSmall, PetCatalog.Collars[Mathf.Clamp(pet.collar, 0, PetCatalog.Collars.Length - 1)], false);
+                Line(row, pet.name, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(86f, 13f), new Vector2(330f, 34f), 24, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+                Line(row, sp.name + " · " + coat.name, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(86f, -16f), new Vector2(330f, 26f), 18, UIFactory.TextDim, TextAnchor.MiddleLeft);
+                int index = i;
+                if (with)
+                    Widgets.Button(row, "À LA MAISON", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(230f, 60f), ButtonGrey, () =>
+                    {
+                        profile.companion = -1;
+                        profile.Save();
+                        PetCompanion.Refresh(player);
+                        OpenPetShop();
+                    }, 19);
+                else
+                    Widgets.Button(row, "AVEC MOI", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(230f, 60f), ButtonGreen, () =>
+                    {
+                        profile.companion = index;
+                        profile.Save();
+                        PetCompanion.Refresh(player);
+                        OpenPetShop();
+                    }, 19);
+                y -= 92f;
+            }
+            Status(c, "Un seul compagnon te suit à la fois ; les autres t'attendent à la maison.", false);
         }
 
         static string Worn(PlayerProfile p, ClothesCatalog.Slot slot)
