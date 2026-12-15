@@ -1,0 +1,24 @@
+using ElectricRide.Scooter;
+using UnityEngine;
+
+namespace ElectricRide.Player
+{
+    /// <summary>
+    /// What the player controller drives on any character model: walking speed, riding
+    /// state and the scooter being ridden. Implemented by the motion-captured humanoid
+    /// (RiderAnimator) and by the procedural fallback (HumanoidAnimator).
+    /// </summary>
+    public abstract class CharacterAnimator : MonoBehaviour
+    {
+        public float speed;
+        public bool riding;
+        public ScooterController scooter;
+        [Range(0f, 1f)] public float rideWeight;
+
+        /// <summary>Shows or hides the helmet (worn while riding).</summary>
+        public abstract void SetHelmet(bool on);
+
+        /// <summary>Advances the animation; public so edit-mode tools can pose the character.</summary>
+        public abstract void Evaluate(float dt);
+    }
+}

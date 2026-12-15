@@ -1,0 +1,318 @@
+using System.Collections.Generic;
+using ElectricRide.Core;
+using UnityEngine;
+
+namespace ElectricRide.Player
+{
+    /// <summary>
+    /// The realistic character: a human body built from the MakeHuman base mesh (CC0)
+    /// animated with motion capture from the CMU database (idle, walk, run) through a
+    /// Humanoid Animator. On the scooter, Unity's humanoid IK places the feet on the deck
+    /// and the hands on the grips, bends the knees, leans the body with the acceleration,
+    /// back in a wheelie and slightly against the scooter in turns; the fingers close on
+    /// the grips. A helmet is worn while riding.
+    /// </summary>
+    [RequireComponent(typeof(Animator))]
+    public sealed class RiderAnimator : CharacterAnimator
+    {
+        public const string ModelPath = "ElectricRide/Characters/Rider";
+        public const string ControllerPath = "ElectricRide/Characters/RiderController";
+
+        static readonly int SpeedId = Animator.StringToHash("Speed");
+        static readonly int RidingId = Animator.StringToHash("Riding");
+
+        Animator animator;
+        GameObject helmet;
+        float riderLean, ankleHeight = 0.085f, curl;
+        bool editInit;
+
+        readonly List<Transform[]> fingersL = new List<Transform[]>(), fingersR = new List<Transform[]>();
+
+        /// <summary>Adds the motion-captured character under 'root'; false when it is not in the build.</summary>
+        public static bool TryCreate(Transform root)
+        {
+            var prefab = Resources.Load<GameObject>(ModelPath);
+            var controller = Resources.Load<RuntimeAnimatorController>(ControllerPath);
+            if (prefab == null || controller == null) return false;
+            var model = Instantiate(prefab, root, false);
+            model.name = "Model";
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+            SetLayer(model.transform, GameLayers.Actors);
+            var animator = model.GetComponent<Animator>();
+            if (animator == null) animator = model.AddComponent<Animator>();
+            if (animator.avatar == null || !animator.avatar.isHuman)
+            {
+                Debug.LogWarning("[Rider] the character has no humanoid avatar, using the procedural fallback");
+                DestroyNow(model);
+                return false;
+            }
+            // the character must face +Z like the player: its left foot on the -X side
+            var lf = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            var rf = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            if (lf != null && rf != null && root.InverseTransformPoint(lf.position).x > root.InverseTransformPoint(rf.position).x)
+                model.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            animator.runtimeAnimatorController = controller;
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            ApplyMaterials(model);
+            var rider = model.AddComponent<RiderAnimator>();
+            rider.Setup(animator);
+            return true;
+        }
+
+        static void DestroyNow(Object o)
+        {
+            if (Application.isPlaying) Destroy(o);
+            else DestroyImmediate(o);
+        }
+
+        static void SetLayer(Transform t, int layer)
+        {
+            t.gameObject.layer = layer;
+            for (int i = 0; i < t.childCount; i++) SetLayer(t.GetChild(i), layer);
+        }
+
+        static Texture2D Tex(string name) => Resources.Load<Texture2D>("ElectricRide/Characters/" + name);
+
+        /// <summary>URP materials for the parts exported from Blender (Body, Shirt, Pants, Shoes, Hair, Eyes).</summary>
+        static void ApplyMaterials(GameObject model)
+        {
+            var skin = MaterialLibrary.Lit("rider_skin", Color.white, 0.38f, 0f, Tex("rider_skin"));
+            var shirt = MaterialLibrary.Lit("rider_shirt", new Color(0.09f, 0.1f, 0.11f), 0.18f);
+            var jeans = MaterialLibrary.Lit("rider_jeans", Color.white, 0.12f, 0f, Tex("rider_denim"));
+            var shoe = MaterialLibrary.Lit("rider_shoe", new Color(0.93f, 0.93f, 0.91f), 0.35f);
+            var sole = MaterialLibrary.Lit("rider_sole", new Color(0.12f, 0.12f, 0.13f), 0.2f);
+            var hair = MaterialLibrary.Lit("rider_hair", new Color(0.07f, 0.05f, 0.035f), 0.28f);
+            var eyeL = MaterialLibrary.Lit("rider_eye_l", Color.white, 0.85f, 0f, Tex("rider_eye_l"));
+            var eyeR = MaterialLibrary.Lit("rider_eye_r", Color.white, 0.85f, 0f, Tex("rider_eye_r"));
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                string n = r.gameObject.name;
+                Material[] mats;
+                if (n.StartsWith("Body")) mats = new[] { skin };
+                else if (n.StartsWith("Shirt")) mats = new[] { shirt };
+                else if (n.StartsWith("Pants")) mats = new[] { jeans };
+                else if (n.StartsWith("Shoes")) mats = new[] { shoe, sole };
+                else if (n.StartsWith("Hair")) mats = new[] { hair };
+                else if (n.StartsWith("Eyes")) mats = new[] { eyeL, eyeR };
+                else continue;
+                int slots = Mathf.Max(1, r.sharedMaterials.Length);
+                var result = new Material[slots];
+                for (int i = 0; i < slots; i++) result[i] = mats[Mathf.Min(i, mats.Length - 1)];
+                r.sharedMaterials = result;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = false;
+            }
+        }
+
+        void Setup(Animator a)
+        {
+            animator = a;
+            var foot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            if (foot != null) ankleHeight = Mathf.Clamp(foot.position.y - transform.position.y, 0.04f, 0.14f);
+            BuildHelmet();
+            CollectFingers();
+        }
+
+        void Awake()
+        {
+            if (animator == null) animator = GetComponent<Animator>();
+        }
+
+        // ------------------------------------------------------------------ helmet
+
+        void BuildHelmet()
+        {
+            var head = animator.GetBoneTransform(HumanBodyBones.Head);
+            if (head == null) return;
+            // built in the bind pose (T-pose, model upright) then attached to the head bone
+            var top = transform.position + Vector3.up * 1.78f;
+            float headTop = top.y;
+            foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (r.gameObject.name.StartsWith("Body")) headTop = r.bounds.max.y;
+            var shell = new MeshData();
+            var prof = new List<Vector2>();
+            for (int i = 0; i <= 8; i++)
+            {
+                float a = Mathf.Lerp(-0.12f, Mathf.PI * 0.5f, i / 8f);
+                prof.Add(new Vector2(Mathf.Cos(a) * 0.145f, Mathf.Sin(a) * 0.15f));
+            }
+            shell.AddLathe(Vector3.zero, Quaternion.identity, prof, 20, 0.92f, 1.12f);
+            var visor = new MeshData();
+            visor.AddBox(new Vector3(0f, 0.035f, 0.16f), new Vector3(0.2f, 0.018f, 0.06f), Quaternion.Euler(-12f, 0f, 0f), Vector2.one);
+            var strap = new MeshData();
+            foreach (float sx in new[] { -1f, 1f })
+                strap.AddBox(new Vector3(sx * 0.115f, -0.09f, 0.015f), new Vector3(0.012f, 0.09f, 0.02f), 1f);
+            helmet = new GameObject("Helmet") { layer = GameLayers.Actors };
+            helmet.transform.position = new Vector3(transform.position.x, headTop - 0.13f, transform.position.z) + transform.forward * 0.005f;
+            helmet.transform.rotation = transform.rotation;
+            var shellMat = MaterialLibrary.Lit("helmet_shell", new Color(0.06f, 0.07f, 0.08f), 0.82f, 0.2f);
+            var accent = MaterialLibrary.Lit("helmet_accent", UIAccent, 0.6f);
+            AddPart(helmet.transform, "Shell", shell, shellMat);
+            AddPart(helmet.transform, "Visor", visor, accent);
+            AddPart(helmet.transform, "Straps", strap, MaterialLibrary.Lit("helmet_strap", new Color(0.05f, 0.05f, 0.05f), 0.2f));
+            helmet.transform.SetParent(head, true);
+            helmet.SetActive(false);
+        }
+
+        static readonly Color UIAccent = new Color(0.24f, 0.86f, 0.52f);
+
+        static void AddPart(Transform parent, string name, MeshData data, Material mat)
+        {
+            var go = new GameObject(name) { layer = GameLayers.Actors };
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = data.ToMesh(name);
+            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+        }
+
+        public override void SetHelmet(bool on)
+        {
+            if (helmet != null) helmet.SetActive(on);
+        }
+
+        // ------------------------------------------------------------------ fingers
+
+        void CollectFingers()
+        {
+            HumanBodyBones[][] chains =
+            {
+                new[] { HumanBodyBones.LeftIndexProximal, HumanBodyBones.LeftIndexIntermediate, HumanBodyBones.LeftIndexDistal },
+                new[] { HumanBodyBones.LeftMiddleProximal, HumanBodyBones.LeftMiddleIntermediate, HumanBodyBones.LeftMiddleDistal },
+                new[] { HumanBodyBones.LeftRingProximal, HumanBodyBones.LeftRingIntermediate, HumanBodyBones.LeftRingDistal },
+                new[] { HumanBodyBones.LeftLittleProximal, HumanBodyBones.LeftLittleIntermediate, HumanBodyBones.LeftLittleDistal },
+                new[] { HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate, HumanBodyBones.RightIndexDistal },
+                new[] { HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate, HumanBodyBones.RightMiddleDistal },
+                new[] { HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate, HumanBodyBones.RightRingDistal },
+                new[] { HumanBodyBones.RightLittleProximal, HumanBodyBones.RightLittleIntermediate, HumanBodyBones.RightLittleDistal }
+            };
+            for (int c = 0; c < chains.Length; c++)
+            {
+                var t = new Transform[3];
+                bool ok = true;
+                for (int k = 0; k < 3; k++)
+                {
+                    t[k] = animator.GetBoneTransform(chains[c][k]);
+                    ok &= t[k] != null;
+                }
+                if (ok) (c < 4 ? fingersL : fingersR).Add(t);
+            }
+        }
+
+        /// <summary>
+        /// Curls the fingers towards the palm (relaxed on foot, closed on the grips). For a
+        /// left hand, flexion turns the fingers around the index-to-little axis; for a right
+        /// hand, around the opposite axis.
+        /// </summary>
+        void CurlFingers(List<Transform[]> chains, bool left, float degrees)
+        {
+            if (chains.Count < 2) return;
+            Vector3 across = chains[0][0].position - chains[chains.Count - 1][0].position; // index -> little
+            if (across.sqrMagnitude < 1e-8f) return;
+            Vector3 axis = across.normalized * (left ? 1f : -1f);
+            foreach (var chain in chains)
+                for (int k = 0; k < chain.Length; k++)
+                    chain[k].rotation = Quaternion.AngleAxis(degrees * (k == 0 ? 0.8f : 1f), axis) * chain[k].rotation;
+        }
+
+        // ------------------------------------------------------------------ update
+
+        void Update()
+        {
+            if (Application.isPlaying) Feed(Time.deltaTime);
+        }
+
+        void Feed(float dt)
+        {
+            if (animator == null) return;
+            rideWeight = Mathf.MoveTowards(rideWeight, riding ? 1f : 0f, dt / 0.45f);
+            animator.SetFloat(SpeedId, riding ? 0f : speed, 0.12f, Mathf.Max(dt, 1e-4f));
+            animator.SetBool(RidingId, riding);
+        }
+
+        public override void Evaluate(float dt)
+        {
+            if (animator == null) animator = GetComponent<Animator>();
+            if (animator == null) return;
+            if (!Application.isPlaying)
+            {
+                if (!editInit) { animator.Rebind(); editInit = true; }
+                Feed(dt);
+                animator.Update(dt);
+                LateUpdate();
+            }
+        }
+
+        static float Smooth(float t) => t * t * (3f - 2f * t);
+
+        void OnAnimatorIK(int layer)
+        {
+            float w = scooter != null && scooter.footFront != null ? Smooth(rideWeight) : 0f;
+            animator.SetIKPositionWeight(AvatarIKGoal.LeftFoot, w);
+            animator.SetIKPositionWeight(AvatarIKGoal.RightFoot, w);
+            animator.SetIKRotationWeight(AvatarIKGoal.LeftFoot, w);
+            animator.SetIKRotationWeight(AvatarIKGoal.RightFoot, w);
+            animator.SetIKPositionWeight(AvatarIKGoal.LeftHand, w);
+            animator.SetIKPositionWeight(AvatarIKGoal.RightHand, w);
+            animator.SetIKRotationWeight(AvatarIKGoal.LeftHand, w * 0.75f);
+            animator.SetIKRotationWeight(AvatarIKGoal.RightHand, w * 0.75f);
+            animator.SetIKHintPositionWeight(AvatarIKHint.LeftElbow, w);
+            animator.SetIKHintPositionWeight(AvatarIKHint.RightElbow, w);
+            animator.SetIKHintPositionWeight(AvatarIKHint.LeftKnee, w);
+            animator.SetIKHintPositionWeight(AvatarIKHint.RightKnee, w);
+            animator.SetLookAtWeight(w * 0.5f, 0.1f, 0.6f, 0f, 0.5f);
+            if (w <= 0.001f) return;
+
+            var anchor = scooter.riderAnchor != null ? scooter.riderAnchor : scooter.transform;
+            Vector3 up = anchor.up, fwd = anchor.forward, right = Vector3.Cross(up, fwd);
+            float wheelie = scooter.WheelieAmount;
+            float dt = Application.isPlaying ? Time.deltaTime : 0.05f;
+            float targetLean = Mathf.Clamp(scooter.LongitudinalAcceleration * 1.3f, -8f, 9f);
+            targetLean = Mathf.Lerp(targetLean, -16f, wheelie);
+            riderLean = Mathf.Lerp(riderLean, targetLean, Mathf.Clamp01(dt * 5f));
+
+            // body: knees bent, weight slightly back, stance turned towards the front foot,
+            // leaning forward to the bars, back in a wheelie, a little against the turn
+            Quaternion stance = Quaternion.LookRotation(Quaternion.AngleAxis(-14f, up) * fwd, up);
+            Quaternion pitch = Quaternion.AngleAxis(10f + riderLean, right);
+            Quaternion counter = Quaternion.AngleAxis(-scooter.RollDegrees * 0.3f, fwd);
+            animator.bodyRotation = Quaternion.Slerp(animator.bodyRotation, counter * pitch * stance, w);
+            Vector3 deckMid = (scooter.footFront.position + scooter.footRear.position) * 0.5f;
+            Vector3 body = animator.bodyPosition;
+            Vector3 along = Vector3.Project(body - deckMid, up);
+            Vector3 target = deckMid + along - up * (0.07f + 0.06f * wheelie) - fwd * (0.02f + 0.13f * wheelie);
+            animator.bodyPosition = Vector3.Lerp(body, target, w);
+
+            // feet on the deck, front foot straight, rear foot turned out
+            animator.SetIKPosition(AvatarIKGoal.RightFoot, scooter.footFront.position + up * ankleHeight);
+            animator.SetIKRotation(AvatarIKGoal.RightFoot, Quaternion.LookRotation(Quaternion.AngleAxis(6f, up) * fwd, up));
+            animator.SetIKPosition(AvatarIKGoal.LeftFoot, scooter.footRear.position + up * ankleHeight);
+            animator.SetIKRotation(AvatarIKGoal.LeftFoot, Quaternion.LookRotation(Quaternion.AngleAxis(-38f, up) * fwd, up));
+            animator.SetIKHintPosition(AvatarIKHint.RightKnee, scooter.footFront.position + up * 0.5f + fwd * 0.35f);
+            animator.SetIKHintPosition(AvatarIKHint.LeftKnee, scooter.footRear.position + up * 0.5f + fwd * 0.3f - right * 0.12f);
+
+            // hands on the grips: wrists just behind and above the bar, fingers forward and down
+            if (scooter.gripLeft != null && scooter.gripRight != null)
+            {
+                Quaternion bars = Quaternion.LookRotation(fwd, up);
+                animator.SetIKPosition(AvatarIKGoal.LeftHand, scooter.gripLeft.position - fwd * 0.055f + up * 0.03f + right * 0.01f);
+                animator.SetIKPosition(AvatarIKGoal.RightHand, scooter.gripRight.position - fwd * 0.055f + up * 0.03f - right * 0.01f);
+                animator.SetIKRotation(AvatarIKGoal.LeftHand, bars * Quaternion.Euler(25f, 90f, 0f));
+                animator.SetIKRotation(AvatarIKGoal.RightHand, bars * Quaternion.Euler(25f, -90f, 0f));
+                Vector3 chest = animator.bodyPosition + up * 0.45f;
+                animator.SetIKHintPosition(AvatarIKHint.LeftElbow, chest - right * 0.5f - up * 0.25f - fwd * 0.1f);
+                animator.SetIKHintPosition(AvatarIKHint.RightElbow, chest + right * 0.5f - up * 0.25f - fwd * 0.1f);
+            }
+            animator.SetLookAtPosition(animator.bodyPosition + up * 0.6f + fwd * 8f);
+        }
+
+        void LateUpdate()
+        {
+            if (animator == null) return;
+            float dt = Application.isPlaying ? Time.deltaTime : 0.05f;
+            curl = Mathf.MoveTowards(curl, Mathf.Lerp(18f, 62f, Smooth(rideWeight)), dt * 200f);
+            CurlFingers(fingersL, true, curl);
+            CurlFingers(fingersR, false, curl);
+        }
+    }
+}

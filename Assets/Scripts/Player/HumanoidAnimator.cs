@@ -4,18 +4,14 @@ using UnityEngine;
 namespace ElectricRide.Player
 {
     /// <summary>
-    /// Procedural animation: walk/run cycle driven by speed, idle breathing, and a riding
+    /// Fallback procedural animation (used when the motion-captured character is not
+    /// available): walk/run cycle driven by speed, idle breathing, and a riding
     /// pose solved with two-bone IK (feet on the deck, hands on the grips that follow the
     /// handlebar), blended in and out when mounting.
     /// </summary>
     [RequireComponent(typeof(HumanoidRig))]
-    public sealed class HumanoidAnimator : MonoBehaviour
+    public sealed class HumanoidAnimator : CharacterAnimator
     {
-        public float speed;
-        public bool riding;
-        public ScooterController scooter;
-        [Range(0f, 1f)] public float rideWeight;
-
         HumanoidRig rig;
         float phase;
         float breath;
@@ -25,8 +21,14 @@ namespace ElectricRide.Player
 
         void LateUpdate() => Evaluate(Time.deltaTime);
 
+        public override void SetHelmet(bool on)
+        {
+            if (rig == null) rig = GetComponent<HumanoidRig>();
+            if (rig != null) rig.SetHelmet(on);
+        }
+
         /// <summary>Computes and applies the pose; public so edit-mode tools can pose the character.</summary>
-        public void Evaluate(float dt)
+        public override void Evaluate(float dt)
         {
             if (rig == null) rig = GetComponent<HumanoidRig>();
             rideWeight = Mathf.MoveTowards(rideWeight, riding ? 1f : 0f, dt / 0.45f);

@@ -113,7 +113,7 @@ namespace ElectricRide.UI
         static Action BuildHome(RectTransform page, ScooterController s)
         {
             // battery ring
-            var ringBg = UIFactory.NewRect("RingBg", page, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -150f), new Vector2(240f, 240f));
+            var ringBg = UIFactory.NewRect("RingBg", page, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -125f), new Vector2(210f, 210f));
             UIFactory.AddImage(ringBg, UIFactory.Ring, new Color(1f, 1f, 1f, 0.1f), false);
             var ring = UIFactory.Stretch("Ring", ringBg);
             var ringImg = UIFactory.AddImage(ring, UIFactory.Ring, UIFactory.Accent, false);
@@ -131,7 +131,7 @@ namespace ElectricRide.UI
             var values = new Text[3];
             for (int i = 0; i < 3; i++)
             {
-                var t = UIFactory.NewRect("Tile" + i, page, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f + i * 172f, -300f), new Vector2(160f, 100f));
+                var t = UIFactory.NewRect("Tile" + i, page, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f + i * 172f, -255f), new Vector2(160f, 96f));
                 UIFactory.AddImage(t, UIFactory.RoundedSmall, Tile, false);
                 var tt = UIFactory.NewRect("T", t, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -8f), new Vector2(140f, 28f));
                 UIFactory.Label(tt, titles[i], 16, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Italic);
@@ -139,14 +139,14 @@ namespace ElectricRide.UI
                 values[i] = UIFactory.Label(tv, "", 28, Color.white, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
             }
 
-            var modeRt = UIFactory.NewRect("ModeTitle", page, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(30f, -440f), new Vector2(300f, 30f));
+            var modeRt = UIFactory.NewRect("ModeTitle", page, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(30f, -380f), new Vector2(300f, 30f));
             UIFactory.Label(modeRt, "MODE DE CONDUITE", 18, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Italic);
             new Widgets.Segmented(page, new[] { "ECO", "DRIVE", "SPORT" }, (int)s.rideMode, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -486f), 500f, 60f, i => { s.rideMode = (RideMode)i; Save(s); });
-            var lightRt = UIFactory.NewRect("LightTitle", page, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(30f, -550f), new Vector2(300f, 30f));
+                new Vector2(0f, -422f), 500f, 58f, i => { s.rideMode = (RideMode)i; Save(s); });
+            var lightRt = UIFactory.NewRect("LightTitle", page, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(30f, -478f), new Vector2(300f, 30f));
             UIFactory.Label(lightRt, "ÉCLAIRAGE", 18, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Italic);
             new Widgets.Segmented(page, new[] { "AUTO", "ALLUMÉ", "ÉTEINT" }, (int)s.lightsMode, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -596f), 500f, 60f, i => { s.lightsMode = (LightsMode)i; Save(s); });
+                new Vector2(0f, -520f), 500f, 58f, i => { s.lightsMode = (LightsMode)i; Save(s); });
 
             return () =>
             {

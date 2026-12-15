@@ -303,7 +303,7 @@ namespace ElectricRide.City
             foreach (float s in new[] { -1f, 1f })
                 b.Get(wallMat, c).AddBox(face - front * 0.6f + right * s * (width * 0.5f - 0.32f) + Vector3.up * glassH * 0.5f,
                     new Vector3(0.05f, glassH, 1.2f), rot, Vector2.one, BoxFaces.PosX | BoxFaces.NegX);
-            b.Get(m.shopGlass, c).AddBox(face + Vector3.up * (glassH * 0.5f + 0.1f), new Vector3(width - 0.6f, glassH, 0.02f), rot, Vector2.one, BoxFaces.PosZ);
+            // (no opaque glass pane: the lit interior must stay visible behind the window frames)
             var frame = b.Get(m.shopFrame, c);
             int panes = Mathf.Max(2, Mathf.RoundToInt(width / 3.2f));
             for (int i = 0; i <= panes; i++)

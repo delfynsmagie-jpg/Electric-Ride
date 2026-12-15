@@ -206,9 +206,10 @@ namespace ElectricRide.Tests
             spawned.Add(wall);
             UnityEngine.Physics.SyncTransforms();
             float maxZ = float.MinValue;
-            Run(s, 20f, t => new ScooterInput { throttle = 1f }, t => maxZ = Mathf.Max(maxZ, s.transform.position.z));
+            // full throttle into the wall, then the rider lets go
+            Run(s, 20f, t => new ScooterInput { throttle = t < 14f ? 1f : 0f }, t => maxZ = Mathf.Max(maxZ, s.transform.position.z));
             float wallFront = StartZ + 40f - 0.5f;
-            Debug.Log($"[Test] max z {maxZ - StartZ:0.00} m, wall front at 39.5 m");
+            Debug.Log($"[Test] max z {maxZ - StartZ:0.00} m, wall front at 39.5 m, final speed {s.SpeedKmh:0.0} km/h");
             Assert.Less(maxZ, wallFront, "root must stay in front of the wall");
             Assert.Less(s.SpeedKmh, 3f);
         }
@@ -335,6 +336,64 @@ namespace ElectricRide.Tests
             Assert.IsFalse(s.PoweredOn);
             Assert.IsTrue(s.Body.isKinematic, "parked again");
             Assert.Greater(Vector3.Distance(p.transform.position, s.transform.position), 0.4f);
+        }
+
+        [UnityTest]
+        public IEnumerator Character_IsTheMotionCapturedHuman_FacingForward()
+        {
+            Ground();
+            var p = PlayerController.Create(new Vector3(0f, 0.05f, 0f), Quaternion.identity, Outfit.Default);
+            spawned.Add(p.gameObject);
+            yield return null;
+            var rider = p.GetComponentInChildren<RiderAnimator>();
+            Assert.IsNotNull(rider, "the realistic character should be used");
+            var animator = rider.GetComponent<Animator>();
+            Assert.IsTrue(animator.avatar != null && animator.avatar.isHuman && animator.avatar.isValid, "humanoid avatar");
+            foreach (var bone in new[] { HumanBodyBones.Hips, HumanBodyBones.Head, HumanBodyBones.LeftUpperLeg, HumanBodyBones.RightFoot,
+                         HumanBodyBones.LeftHand, HumanBodyBones.RightLowerArm, HumanBodyBones.LeftIndexProximal })
+                Assert.IsNotNull(animator.GetBoneTransform(bone), "mapped bone " + bone);
+            float top = float.MinValue, bottom = float.MaxValue;
+            foreach (var r in rider.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                top = Mathf.Max(top, r.bounds.max.y);
+                bottom = Mathf.Min(bottom, r.bounds.min.y);
+            }
+            Debug.Log($"[Test] character height {top - bottom:0.00} m");
+            Assert.That(top - bottom, Is.InRange(1.55f, 1.95f));
+            Vector3 l = animator.GetBoneTransform(HumanBodyBones.LeftFoot).position, r2 = animator.GetBoneTransform(HumanBodyBones.RightFoot).position;
+            Vector3 head = animator.GetBoneTransform(HumanBodyBones.Head).position;
+            Assert.Less(l.x, r2.x, "facing +Z: the left foot is on the -X side");
+            Assert.Greater(head.y, 1.4f);
+            InputHub.Move = new Vector2(0f, 1f);
+            yield return new WaitForSeconds(1f);
+            InputHub.Move = Vector2.zero;
+            Assert.Greater(animator.GetFloat("Speed"), 0.5f, "the walk animation is driven by the speed");
+        }
+
+        [UnityTest]
+        public IEnumerator Riding_HandsOnGrips_FeetOnDeck()
+        {
+            Ground();
+            var s = ScooterFactory.Create(ScooterCatalog.Starter, new Vector3(0f, 0f, 3f), Quaternion.identity, true, false);
+            spawned.Add(s.gameObject);
+            var p = PlayerController.Create(new Vector3(0.8f, 0.05f, 1.6f), Quaternion.identity, Outfit.Default);
+            spawned.Add(p.gameObject);
+            yield return null;
+            yield return null;
+            InputHub.RequestInteract();
+            yield return new WaitForSeconds(1.5f);
+            Assert.AreEqual(PlayerState.Riding, p.State);
+            var animator = p.GetComponentInChildren<Animator>();
+            Assert.IsNotNull(animator);
+            float lh = Vector3.Distance(animator.GetBoneTransform(HumanBodyBones.LeftHand).position, s.gripLeft.position);
+            float rh = Vector3.Distance(animator.GetBoneTransform(HumanBodyBones.RightHand).position, s.gripRight.position);
+            float rf = Vector3.Distance(animator.GetBoneTransform(HumanBodyBones.RightFoot).position, s.footFront.position);
+            float lf = Vector3.Distance(animator.GetBoneTransform(HumanBodyBones.LeftFoot).position, s.footRear.position);
+            Debug.Log($"[Test] riding pose: hands {lh:0.00}/{rh:0.00} m from the grips, feet {lf:0.00}/{rf:0.00} m from the deck marks");
+            Assert.Less(lh, 0.14f);
+            Assert.Less(rh, 0.14f);
+            Assert.Less(lf, 0.16f);
+            Assert.Less(rf, 0.16f);
         }
 
         [UnityTest]

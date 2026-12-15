@@ -103,8 +103,8 @@ namespace ElectricRide.Scooter
         public float maxVisualLean = 16f;
         [Tooltip("How quickly the yaw rate follows the steering geometry (1/s).")]
         public float yawResponse = 9f;
-        public float wheelieStiffness = 26f;
-        public float wheelieDamping = 9f;
+        public float wheelieStiffness = 24f;
+        public float wheelieDamping = 12f;
         public float wheelieRiseTime = 0.55f;
         public float wheelieFallTime = 0.45f;
 
@@ -561,7 +561,8 @@ namespace ElectricRide.Scooter
             // suspension so the controller only has to place the nose at the target angle.
             float lever = spec.wheelbase * 0.5f;
             float inertia = Mathf.Max(0.1f, Body.inertiaTensor.x);
-            float feedForward = Front.grounded || Rear.grounded ? (Rear.load - Front.load) * lever / inertia * Mathf.Rad2Deg : 0f;
+            // the weight shift fades with the wheelie so that, once released, gravity brings the nose down
+            float feedForward = Front.grounded || Rear.grounded ? (Rear.load - Front.load) * lever / inertia * Mathf.Rad2Deg * ease : 0f;
             float damping = landing ? wheelieDamping * 1.6f : wheelieDamping;
             float a = feedForward + wheelieStiffness * (target - PitchDegrees) - damping * pitchRateUp;
             a = Mathf.Clamp(a, -3000f, 3000f);

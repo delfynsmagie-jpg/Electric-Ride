@@ -144,9 +144,9 @@ namespace ElectricRide.EditorTools
             Vector3 refUp = Vector3.ProjectOnPlane(Vector3.up, fwd);
             float roll = Vector3.SignedAngle(refUp, s.transform.up, fwd);
             typeof(ScooterController).GetProperty("RollDegrees")?.GetSetMethod(true)?.Invoke(s, new object[] { roll });
-            var anim = p.GetComponent<HumanoidAnimator>();
+            var anim = p.GetComponentInChildren<CharacterAnimator>();
             if (anim == null) return;
-            for (int i = 0; i < 4; i++) anim.Evaluate(0.2f);
+            for (int i = 0; i < 6; i++) anim.Evaluate(0.2f);
         }
 
         static void UICaptures(Camera cam, string dir, CityBuilder.Result city, ScooterController scooter, PlayerController player)
@@ -217,10 +217,10 @@ namespace ElectricRide.EditorTools
 
         static void PoseWalk(PlayerController p, float speed)
         {
-            var anim = p.GetComponent<HumanoidAnimator>();
+            var anim = p.GetComponentInChildren<CharacterAnimator>();
             if (anim == null) return;
             anim.speed = speed;
-            anim.Evaluate(0.21f);
+            for (int i = 0; i < 4; i++) anim.Evaluate(0.21f);
         }
 
         static void Mount(PlayerController p, ScooterController s)
@@ -228,13 +228,13 @@ namespace ElectricRide.EditorTools
             p.transform.SetParent(s.riderAnchor, false);
             p.transform.localPosition = Vector3.zero;
             p.transform.localRotation = Quaternion.identity;
-            var rig = p.GetComponent<HumanoidRig>();
-            if (rig != null) rig.SetHelmet(true);
+            var anim0 = p.GetComponentInChildren<CharacterAnimator>();
+            if (anim0 != null) anim0.SetHelmet(true);
             s.SetRider(true);
             var v = s.GetComponent<ScooterVisuals>();
             if (v != null) v.Evaluate(1f, true);
             s.Body.isKinematic = true; // keep it still for the picture
-            var anim = p.GetComponent<HumanoidAnimator>();
+            var anim = p.GetComponentInChildren<CharacterAnimator>();
             if (anim != null)
             {
                 anim.scooter = s;

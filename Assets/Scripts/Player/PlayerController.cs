@@ -28,8 +28,7 @@ namespace ElectricRide.Player
         public float HorizontalSpeed { get; private set; }
 
         CharacterController cc;
-        HumanoidAnimator anim;
-        HumanoidRig rig;
+        CharacterAnimator anim;
         float verticalVelocity;
         float transition;
         Vector3 transitionFromLocal;
@@ -47,8 +46,7 @@ namespace ElectricRide.Player
             cc.slopeLimit = 50f;
             cc.skinWidth = 0.03f;
             cc.minMoveDistance = 0f; // never drop small per-frame moves at high frame rates
-            anim = GetComponent<HumanoidAnimator>();
-            rig = GetComponent<HumanoidRig>();
+            anim = GetComponentInChildren<CharacterAnimator>();
         }
 
         void Update()
@@ -128,8 +126,7 @@ namespace ElectricRide.Player
             transitionFromRot = transform.localRotation;
             transition = 0f;
             State = PlayerState.Mounting;
-            if (anim != null) { anim.scooter = s; anim.riding = true; anim.speed = 0f; }
-            if (rig != null) rig.SetHelmet(true);
+            if (anim != null) { anim.scooter = s; anim.riding = true; anim.speed = 0f; anim.SetHelmet(true); }
         }
 
         void UpdateMounting(float dt)
@@ -215,8 +212,7 @@ namespace ElectricRide.Player
                 dismountBraking = false;
                 s.SetRider(false);
                 s.Park();
-                if (anim != null) anim.riding = false;
-                if (rig != null) rig.SetHelmet(false);
+                if (anim != null) { anim.riding = false; anim.SetHelmet(false); }
                 transform.SetParent(null, true);
                 transitionFromLocal = transform.position;
                 transitionFromRot = transform.rotation;
@@ -259,8 +255,7 @@ namespace ElectricRide.Player
             verticalVelocity = 0f;
             CurrentScooter = null;
             State = PlayerState.OnFoot;
-            if (anim != null) { anim.riding = false; anim.scooter = null; }
-            if (rig != null) rig.SetHelmet(false);
+            if (anim != null) { anim.riding = false; anim.scooter = null; anim.SetHelmet(false); }
         }
 
         /// <summary>Puts the player back on foot at a position (used by the respawn button).</summary>
@@ -283,8 +278,12 @@ namespace ElectricRide.Player
             var go = new GameObject("Player") { layer = GameLayers.Actors };
             go.transform.SetPositionAndRotation(position, rotation);
             go.AddComponent<CharacterController>();
-            HumanoidRig.Build(go.transform, outfit);
-            go.AddComponent<HumanoidAnimator>();
+            if (!RiderAnimator.TryCreate(go.transform))
+            {
+                // procedural fallback when the motion-captured character is not in the build
+                HumanoidRig.Build(go.transform, outfit);
+                go.AddComponent<HumanoidAnimator>();
+            }
             return go.AddComponent<PlayerController>();
         }
     }

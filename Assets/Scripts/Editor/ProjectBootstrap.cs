@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using ElectricRide.Core;
 using ElectricRide.Scooter;
@@ -39,6 +40,7 @@ namespace ElectricRide.EditorTools
                 CreateMaterialTemplates();
                 CreateScooterSpecAssets();
                 CreateIcon();
+                CreateRiderController();
                 CreateScene();
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
@@ -323,6 +325,73 @@ namespace ElectricRide.EditorTools
                     inside = !inside;
             }
             return inside;
+        }
+
+        const string RiderModel = "Assets/Resources/ElectricRide/Characters/Rider.fbx";
+        const string RiderController = "Assets/Resources/ElectricRide/Characters/RiderController.controller";
+
+        /// <summary>
+        /// Animator controller of the character: a locomotion blend tree (Idle, Walk, Run by
+        /// speed in m/s) and a Ride state, with the IK pass enabled for the riding pose.
+        /// </summary>
+        static void CreateRiderController()
+        {
+            if (!File.Exists(RiderModel))
+            {
+                Debug.LogWarning("[Bootstrap] no character model, the procedural rider will be used");
+                return;
+            }
+            AssetDatabase.ImportAsset(RiderModel, ImportAssetOptions.ForceUpdate);
+            var clips = new Dictionary<string, AnimationClip>();
+            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(RiderModel))
+                if (o is AnimationClip c && !c.name.StartsWith("__preview__")) clips[c.name] = c;
+            Debug.Log("[Bootstrap] rider clips: " + string.Join(", ", clips.Keys));
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(RiderModel);
+            var animator = model != null ? model.GetComponent<Animator>() : null;
+            var avatar = animator != null ? animator.avatar : null;
+            Debug.Log($"[Bootstrap] rider avatar: {(avatar != null ? avatar.name : "none")}, human {(avatar != null && avatar.isHuman)}, valid {(avatar != null && avatar.isValid)}");
+            if (!clips.TryGetValue("Idle", out var idle) || !clips.TryGetValue("Walk", out var walk) || !clips.TryGetValue("Run", out var run))
+            {
+                Debug.LogError("[Bootstrap] the rider clips Idle, Walk and Run are missing");
+                return;
+            }
+            AssetDatabase.DeleteAsset(RiderController);
+            var controller = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(RiderController);
+            controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
+            controller.AddParameter("Riding", AnimatorControllerParameterType.Bool);
+            var layers = controller.layers;
+            layers[0].iKPass = true;
+            controller.layers = layers;
+            var sm = controller.layers[0].stateMachine;
+            var tree = new UnityEditor.Animations.BlendTree
+            {
+                name = "Locomotion",
+                blendType = UnityEditor.Animations.BlendTreeType.Simple1D,
+                blendParameter = "Speed",
+                useAutomaticThresholds = false,
+                hideFlags = HideFlags.HideInHierarchy
+            };
+            AssetDatabase.AddObjectToAsset(tree, controller);
+            tree.AddChild(idle, 0f);
+            tree.AddChild(walk, 1.45f);
+            tree.AddChild(run, 4.6f);
+            var loco = sm.AddState("Locomotion");
+            loco.motion = tree;
+            var ride = sm.AddState("Ride");
+            ride.motion = idle;
+            ride.iKOnFeet = false;
+            sm.defaultState = loco;
+            var toRide = loco.AddTransition(ride);
+            toRide.AddCondition(UnityEditor.Animations.AnimatorConditionMode.If, 0f, "Riding");
+            toRide.hasExitTime = false;
+            toRide.duration = 0.3f;
+            var toLoco = ride.AddTransition(loco);
+            toLoco.AddCondition(UnityEditor.Animations.AnimatorConditionMode.IfNot, 0f, "Riding");
+            toLoco.hasExitTime = false;
+            toLoco.duration = 0.3f;
+            EditorUtility.SetDirty(controller);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[Bootstrap] rider controller created");
         }
 
         static void CreateScene()

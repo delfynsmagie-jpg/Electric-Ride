@@ -115,8 +115,8 @@ namespace ElectricRide.UI
 
             var fpsRt = UIFactory.NewRect("Fps", safe, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(520f, 36f));
             fpsText = UIFactory.Label(fpsRt, "", 22, new Color(1f, 1f, 1f, 0.7f), TextAnchor.MiddleCenter, FontStyle.Normal);
-            var hintRt = UIFactory.NewRect("Hint", safe, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 250f), new Vector2(1200f, 60f));
-            hintText = UIFactory.Label(hintRt, "Approche-toi de la trottinette et appuie sur MONTER", 34, Color.white);
+            var hintRt = UIFactory.NewRect("Hint", safe, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 150f), new Vector2(1100f, 60f));
+            hintText = UIFactory.Label(hintRt, "Approche-toi de la trottinette et appuie sur MONTER", 32, Color.white);
         }
 
         void BuildWallet(RectTransform safe)
@@ -147,7 +147,7 @@ namespace ElectricRide.UI
             var nameRt = UIFactory.NewRect("Name", scooterCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -12f), new Vector2(320f, 40f));
             scooterName = UIFactory.Label(nameRt, "", 30, Color.white, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
             var infoRt = UIFactory.NewRect("Info", scooterCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -52f), new Vector2(320f, 30f));
-            scooterInfo = UIFactory.Label(infoRt, "", 20, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Normal);
+            scooterInfo = UIFactory.Label(infoRt, "", 19, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Normal);
             var batIcon = UIFactory.NewRect("BatteryIcon", scooterCard, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(26f, 14f), new Vector2(36f, 36f));
             var bi = batIcon.gameObject.AddComponent<RawImage>();
             bi.texture = Icon("battery");
@@ -301,7 +301,7 @@ namespace ElectricRide.UI
                 scooterName.text = s.spec.displayName;
                 bool riding = player.State == PlayerState.Riding && player.CurrentScooter == s;
                 scooterInfo.text = riding
-                    ? $"Catégorie {s.spec.category} · max {Mathf.RoundToInt(s.CurrentLimitKmh)} km/h · {s.TripMeters / 1000f:0.00} km"
+                    ? $"Cat. {s.spec.category} · max {Mathf.RoundToInt(s.CurrentLimitKmh)} km/h · {s.TripMeters / 1000f:0.0} km"
                     : $"Catégorie {s.spec.category} · {Mathf.RoundToInt(s.spec.topSpeedKmh)} km/h max";
                 float bat = s.BatteryPercent;
                 scooterBattery.text = Mathf.RoundToInt(bat) + "%";
