@@ -185,6 +185,129 @@ ICONS = {"scooter": icon_scooter, "wrench": icon_wrench, "shirt": icon_shirt, "p
          "cup": icon_cup, "bolt": icon_bolt, "box": icon_box, "spray": icon_spray}
 
 
+def poster(fname, title, sub, accent, icon, bg="#0f1318", W=512, H=768):
+    """Framed shop poster: gradient, a big icon in a halo, title and tagline."""
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
+    c = cairo.Context(s)
+    a = hexc(accent)
+    g = cairo.LinearGradient(0, 0, W, H)
+    g.add_color_stop_rgb(0, *hexc(bg)[:3])
+    g.add_color_stop_rgb(1, a[0] * 0.35, a[1] * 0.35, a[2] * 0.35)
+    c.set_source(g)
+    c.rectangle(0, 0, W, H)
+    c.fill()
+    # diagonal speed stripes
+    c.set_source_rgba(a[0], a[1], a[2], 0.12)
+    for i in range(6):
+        x = -200 + i * 140
+        c.move_to(x, H)
+        c.line_to(x + 60, H)
+        c.line_to(x + 60 + 420, 0)
+        c.line_to(x + 420, 0)
+        c.close_path()
+        c.fill()
+    # halo and icon
+    rg = cairo.RadialGradient(W / 2, H * 0.4, 10, W / 2, H * 0.4, W * 0.45)
+    rg.add_color_stop_rgba(0, a[0], a[1], a[2], 0.55)
+    rg.add_color_stop_rgba(1, a[0], a[1], a[2], 0.0)
+    c.set_source(rg)
+    c.arc(W / 2, H * 0.4, W * 0.45, 0, 2 * math.pi)
+    c.fill()
+    c.save()
+    size = W * 0.5
+    c.translate(W / 2 - size / 2, H * 0.4 - size / 2)
+    c.scale(size, size)
+    c.set_source_rgb(1, 1, 1)
+    ICONS[icon](c)
+    c.restore()
+    font(c, "Montserrat", cairo.FONT_WEIGHT_BOLD)
+    c.set_source_rgb(1, 1, 1)
+    fs = 64
+    c.set_font_size(fs)
+    while text_w(c, title) > W - 60 and fs > 30:
+        fs -= 2
+        c.set_font_size(fs)
+    c.move_to((W - text_w(c, title)) / 2, H * 0.78)
+    c.show_text(title)
+    c.set_source_rgba(*a)
+    c.rectangle(W / 2 - 50, H * 0.81, 100, 6)
+    c.fill()
+    font(c, "Montserrat", cairo.FONT_WEIGHT_NORMAL)
+    c.set_source_rgba(1, 1, 1, 0.85)
+    c.set_font_size(26)
+    c.move_to((W - text_w(c, sub)) / 2, H * 0.88)
+    c.show_text(sub)
+    s.write_to_png(os.path.join(OUT, fname))
+
+
+def floor_texture(fname, kind, W=512):
+    """Tileable interior floors: large tiles, oak planks, polished concrete."""
+    rnd = random.Random(7)
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, W)
+    c = cairo.Context(s)
+    if kind == "tiles":
+        n = 2
+        for i in range(n):
+            for j in range(n):
+                v = 0.86 + rnd.uniform(-0.03, 0.03)
+                c.set_source_rgb(v, v, v * 0.99)
+                c.rectangle(i * W / n, j * W / n, W / n, W / n)
+                c.fill()
+                for _ in range(60):
+                    v2 = v + rnd.uniform(-0.05, 0.03)
+                    c.set_source_rgba(v2, v2, v2, 0.18)
+                    c.arc(i * W / n + rnd.uniform(0, W / n), j * W / n + rnd.uniform(0, W / n), rnd.uniform(4, 22), 0, 2 * math.pi)
+                    c.fill()
+        c.set_source_rgb(0.55, 0.55, 0.56)
+        c.set_line_width(3)
+        for k in range(n + 1):
+            c.move_to(k * W / n, 0); c.line_to(k * W / n, W)
+            c.move_to(0, k * W / n); c.line_to(W, k * W / n)
+        c.stroke()
+    elif kind == "planks":
+        rows = 4
+        h = W / rows
+        for r in range(rows):
+            off = (r * 0.37 % 1.0) * W
+            for k in range(-1, 3):
+                x0 = off + k * W * 0.62
+                tone = rnd.uniform(-0.06, 0.06)
+                c.set_source_rgb(0.62 + tone, 0.45 + tone * 0.8, 0.3 + tone * 0.6)
+                c.rectangle(x0 % W - W if x0 % W > 0 else x0, r * h, W * 0.62, h)
+                c.rectangle(x0 % W, r * h, W * 0.62, h)
+                c.fill()
+                for g_ in range(14):
+                    y = r * h + rnd.uniform(4, h - 4)
+                    c.set_source_rgba(0.35, 0.22, 0.12, rnd.uniform(0.06, 0.16))
+                    c.set_line_width(rnd.uniform(1, 2.5))
+                    c.move_to(x0 % W - 20, y)
+                    c.curve_to(x0 % W + 80, y + rnd.uniform(-4, 4), x0 % W + 200, y + rnd.uniform(-4, 4), x0 % W + W * 0.62, y)
+                    c.stroke()
+                c.set_source_rgba(0.2, 0.12, 0.06, 0.55)
+                c.rectangle(x0 % W, r * h, 2, h)
+                c.fill()
+            c.set_source_rgba(0.2, 0.12, 0.06, 0.6)
+            c.rectangle(0, r * h, W, 2)
+            c.fill()
+    else:
+        c.set_source_rgb(0.6, 0.61, 0.6)
+        c.paint()
+        for _ in range(420):
+            v = rnd.uniform(0.48, 0.72)
+            c.set_source_rgba(v, v, v * 1.01, 0.07)
+            r = rnd.uniform(8, 60)
+            x, y = rnd.uniform(0, W), rnd.uniform(0, W)
+            for dx in (-W, 0, W):
+                for dy in (-W, 0, W):
+                    c.arc(x + dx, y + dy, r, 0, 2 * math.pi)
+                    c.fill()
+        c.set_source_rgba(0.35, 0.35, 0.36, 0.5)
+        c.set_line_width(2)
+        c.move_to(0, 1); c.line_to(W, 1); c.move_to(1, 0); c.line_to(1, W)
+        c.stroke()
+    s.write_to_png(os.path.join(OUT, fname))
+
+
 def depot_board(fname, W=1280, H=640):
     """The jobs board behind the depot counter: today's runs, like a station departures board."""
     s = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
@@ -984,6 +1107,15 @@ if __name__ == "__main__":
     sign("sign_atelier.png", "L'ATELIER", "Réparation · Entretien", "#ff8a1f", "wrench")
     sign("sign_custom.png", "CUSTOM LAB", "Personnalisation", "#c04dff", "spray", bg="#0c0a12")
     depot_board("depot_board.png")
+    poster("poster_showroom.png", "VOLT", "Roule plus loin", "#3ddc85", "scooter")
+    poster("poster_atelier.png", "RÉVISION", "Freins · pneus · batterie", "#ff8a1f", "wrench")
+    poster("poster_custom.png", "CUSTOM", "Rends-la unique", "#c04dff", "spray", bg="#0c0a12")
+    poster("poster_clothes.png", "COLLECTION", "Hiver 2026", "#ff4f8b", "shirt")
+    poster("poster_pets.png", "ADOPTEZ", "Ils n'attendent que vous", "#38b6ff", "paw")
+    poster("poster_depot.png", "LIVREURS", "On recrute en ville", "#a5b4c4", "box")
+    floor_texture("floor_tiles.png", "tiles")
+    floor_texture("floor_planks.png", "planks")
+    floor_texture("floor_concrete.png", "concrete")
     sign("sign_clothes.png", "URBAN WEAR", "Vêtements · Équipement", "#ff4f8b", "shirt")
     sign("sign_pets.png", "PATTES & CO", "Animalerie", "#38b6ff", "paw")
     sign("sign_cafe.png", "CAFÉ DU PARC", "Boissons · Pâtisseries", "#f2b45a", "cup", bg="#24150c")

@@ -44,6 +44,18 @@ namespace ElectricRide.City
             return MaterialLibrary.Emissive("city_lamp_" + phase + "_" + names[lamp], baseCol[lamp], Color.black);
         }
 
+        /// <summary>Printed poster in a frame (not lit by itself).</summary>
+        public Material Poster(string art)
+        {
+            return MaterialLibrary.Lit("poster_" + art, Color.white, 0.35f, 0f, Art(art));
+        }
+
+        /// <summary>Interior floor with a tiling texture (floor_tiles, floor_planks, floor_concrete).</summary>
+        public Material Floor(string art, Color tint, float smoothness)
+        {
+            return MaterialLibrary.Lit("floor_" + art + "_" + ColorUtility.ToHtmlStringRGB(tint), tint, smoothness, 0f, Art(art));
+        }
+
         /// <summary>Back-lit picture on a wall (the depot jobs board).</summary>
         public Material Picture(string art)
         {

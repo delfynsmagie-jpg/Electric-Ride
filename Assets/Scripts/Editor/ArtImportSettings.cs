@@ -20,14 +20,15 @@ namespace ElectricRide.EditorTools
             importer.textureType = logo ? TextureImporterType.Sprite : TextureImporterType.Default;
             if (logo) importer.spriteImportMode = SpriteImportMode.Single;
             importer.npotScale = TextureImporterNPOTScale.None;
-            importer.wrapMode = TextureWrapMode.Clamp;
+            // floors tile across a shop; everything else is a single picture
+            importer.wrapMode = file.StartsWith("floor_") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
             importer.mipmapEnabled = !screen;
             importer.alphaIsTransparency = file.StartsWith("logo") || file.StartsWith("ui_");
             importer.sRGBTexture = true;
             importer.maxTextureSize = 2048;
             importer.textureCompression = screen ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Compressed;
             importer.filterMode = FilterMode.Trilinear;
-            importer.anisoLevel = screen ? 1 : 4;
+            importer.anisoLevel = screen ? 1 : file.StartsWith("floor_") ? 8 : 4;
         }
     }
 }

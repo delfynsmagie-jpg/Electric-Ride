@@ -40,12 +40,20 @@ namespace ElectricRide.CameraSystem
         static void ResetStatics() => showcase = false;
 
         /// <summary>Frames something in a shop (the stage, the lift, the player trying clothes).</summary>
-        public static void Showcase(Vector3 position, Vector3 target, float fov = 50f)
+        public static void Showcase(Vector3 position, Vector3 target, float fov = 50f, bool leftOfPanel = true)
         {
             showcase = true;
             showcasePos = position;
-            showcaseTarget = target;
             showcaseFov = fov;
+            // shop panels cover the right of the screen: aim to the right of the subject so it
+            // sits in the middle of the free part on the left
+            if (leftOfPanel)
+            {
+                Vector3 d = target - position;
+                Vector3 right = Vector3.Cross(Vector3.up, d).normalized;
+                target += right * d.magnitude * 0.36f;
+            }
+            showcaseTarget = target;
         }
 
         public static void EndShowcase() => showcase = false;

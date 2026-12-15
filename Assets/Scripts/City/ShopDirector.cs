@@ -236,7 +236,8 @@ namespace ElectricRide.City
             if (!RiderAnimator.TryCreate(root.transform, outfit)) return null;
             var anim = root.GetComponentInChildren<RiderAnimator>();
             var animator = anim != null ? anim.GetComponent<Animator>() : null;
-            if (animator != null) animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            // always animated: a shop's people are switched off with the shop when the player is far
+            if (animator != null) animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             if (anim != null && look && player != null) anim.lookTarget = player.transform;
             var col = root.AddComponent<CapsuleCollider>();
             col.radius = 0.28f;
@@ -294,14 +295,27 @@ namespace ElectricRide.City
                 petDisplays[sp.id] = rig;
                 return;
             }
-            bool repair = id.StartsWith("repair:"), paint = id.StartsWith("paint:");
-            string specId = repair || paint ? id.Substring(id.IndexOf(':') + 1) : id;
+            bool repair = id.StartsWith("repair:"), paint = id.StartsWith("paint:"), fleet = id.StartsWith("fleet:"), build = id.StartsWith("build:");
+            string specId = id.Contains(":") ? id.Substring(id.IndexOf(':') + 1) : id;
             var spec = ScooterCatalog.Get(specId);
             if (spec == null) return;
             var look = ScooterCustomization.Factory(spec.id);
             if (paint) look.body = 2; // grey primer in the paint booth
+            if (build)
+            {
+                // finished Custom Lab builds: loud paint, coloured rims, neons on
+                bool red = spec.id == "vortex_11";
+                look.body = red ? 6 : 3;
+                look.accent = red ? 0 : 2;
+                look.rims = red ? 4 : 7;
+                look.grips = red ? 1 : 3;
+                look.calipers = red ? 3 : 4;
+                look.underglow = true;
+                look.led = red ? 6 : 2;
+            }
             var s = ScooterFactory.CreateDisplay(spec, spot.position, spot.rotation, look, repair || paint);
             s.transform.SetParent(parent, true);
+            if (fleet) AddTopBox(s);
             if (repair)
             {
                 // the front wheel is off for the repair
@@ -309,6 +323,27 @@ namespace ElectricRide.City
                 if (v != null && v.frontSpin != null)
                     foreach (var r in v.frontSpin.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
             }
+        }
+
+        /// <summary>Red delivery box above the rear wheel of the depot's fleet.</summary>
+        static void AddTopBox(ScooterController s)
+        {
+            var v = s.GetComponent<ScooterVisuals>();
+            Transform root = v != null && v.visualRoot != null ? v.visualRoot : s.transform;
+            float r = s.spec.wheelRadius, wb = s.spec.wheelbase;
+            var md = new MeshData();
+            md.AddBox(new Vector3(0f, 2f * r + 0.2f, -wb * 0.5f), new Vector3(0.34f, 0.3f, 0.34f), Quaternion.identity, Vector2.one);
+            md.AddBox(new Vector3(0f, 2f * r + 0.03f, -wb * 0.5f), new Vector3(0.06f, 0.06f, 0.3f), Quaternion.identity, Vector2.one);
+            var go = new GameObject("TopBox");
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = md.ToMesh("TopBox");
+            go.AddComponent<MeshRenderer>().sharedMaterial = MaterialLibrary.Lit("delivery_box_red", new Color(0.78f, 0.1f, 0.08f), 0.45f);
+            var stripe = new MeshData();
+            stripe.AddBox(new Vector3(0f, 2f * r + 0.24f, -wb * 0.5f), new Vector3(0.35f, 0.05f, 0.35f), Quaternion.identity, Vector2.one, BoxFaces.Sides);
+            var sg = new GameObject("TopBoxStripe");
+            sg.transform.SetParent(root, false);
+            sg.AddComponent<MeshFilter>().sharedMesh = stripe.ToMesh("TopBoxStripe");
+            sg.AddComponent<MeshRenderer>().sharedMaterial = MaterialLibrary.Lit("delivery_box_stripe", new Color(0.95f, 0.95f, 0.94f), 0.4f);
         }
 
         // ------------------------------------------------------------------ stage and lift

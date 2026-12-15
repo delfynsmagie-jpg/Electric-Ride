@@ -57,8 +57,11 @@ namespace ElectricRide.UI
             UIFactory.AddImage(card, UIFactory.Rounded, new Color(0.045f, 0.055f, 0.07f, 0.95f));
             var titleRt = UIFactory.NewRect("Title", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(36f, -22f), new Vector2(width - 170f, 56f));
             UIFactory.Label(titleRt, title, 38, Color.white, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
-            var subRt = UIFactory.NewRect("Subtitle", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(38f, -76f), new Vector2(width - 300f, 30f));
-            UIFactory.Label(subRt, subtitle, 20, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Italic);
+            var subRt = UIFactory.NewRect("Subtitle", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(38f, -76f), new Vector2(width - 330f, 30f));
+            var sub = UIFactory.Label(subRt, subtitle, 20, UIFactory.TextDim, TextAnchor.MiddleLeft, FontStyle.Italic);
+            sub.resizeTextForBestFit = true;
+            sub.resizeTextMinSize = 14;
+            sub.resizeTextMaxSize = 20;
             var wallet = UIFactory.NewRect("Wallet", card, new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-120f, -92f), new Vector2(260f, 34f));
             walletText = UIFactory.Label(wallet, PlayerProfile.FormatMoney(PlayerProfile.Ensure().money), 26, Gold, TextAnchor.MiddleRight, FontStyle.Bold);
             Widgets.IconButton(card, "close", new Vector2(1f, 1f), new Vector2(-54f, -50f), 70f, Close);
@@ -109,7 +112,7 @@ namespace ElectricRide.UI
             }
             var spec = ScooterCatalog.Get(showroomPick) ?? ScooterCatalog.Starter;
             if (showroomCategory < 0) showroomCategory = spec.category - 1;
-            var c = OpenSide("VOLT SHOWROOM", "Choisis un modèle : il tourne sur le plateau");
+            var c = OpenSide("VOLT SHOWROOM", "Ton modèle tourne sur le plateau");
             var director = ShopDirector.Current;
             if (director != null)
             {
@@ -225,7 +228,7 @@ namespace ElectricRide.UI
             var profile = PlayerProfile.Ensure();
             if (string.IsNullOrEmpty(labScooter) || !profile.ownedScooters.Contains(labScooter)) labScooter = profile.currentScooter;
             var spec = ScooterCatalog.Get(labScooter) ?? ScooterCatalog.Starter;
-            var c = OpenSide("CUSTOM LAB", "Tout se voit en direct sur le pont élévateur");
+            var c = OpenSide("CUSTOM LAB", "En direct sur le pont élévateur");
             var director = ShopDirector.Current;
             if (director != null)
             {
@@ -396,7 +399,7 @@ namespace ElectricRide.UI
                 }
                 player.transform.rotation = Quaternion.LookRotation(new Vector3(face.x, 0f, face.z), Vector3.up);
                 Vector3 chest = player.transform.position + Vector3.up * (slot == ClothesCatalog.Slot.Shoes ? 0.55f : slot == ClothesCatalog.Slot.Helmet ? 1.45f : 1.05f);
-                float dist = slot == ClothesCatalog.Slot.Shoes ? 1.7f : slot == ClothesCatalog.Slot.Helmet ? 1.4f : 2.5f;
+                float dist = slot == ClothesCatalog.Slot.Shoes ? 2.0f : slot == ClothesCatalog.Slot.Helmet ? 1.6f : 3.1f;
                 Vector3 camPos = chest + player.transform.forward * dist + player.transform.right * -0.35f + Vector3.up * 0.15f;
                 ThirdPersonCamera.Showcase(camPos, chest, 46f);
             }
@@ -472,7 +475,7 @@ namespace ElectricRide.UI
         public void OpenPetShop()
         {
             var profile = PlayerProfile.Ensure();
-            var c = OpenSide("PATTES & CO", "Adopte un compagnon : il te suit partout, même en trottinette");
+            var c = OpenSide("PATTES & CO", "Il te suit partout, même en trottinette");
             var director = ShopDirector.Current;
             if (director != null && director.StageView("pets", out var cam, out var target)) ThirdPersonCamera.Showcase(cam, target, 50f);
             onClose = () =>

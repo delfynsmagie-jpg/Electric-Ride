@@ -491,8 +491,8 @@ namespace ElectricRide.City
             foreach (float sx in new[] { -0.5f, 0.3f }) Cyl(f, m.rubber, sx, 0.07f, 0.2f, 0.07f, 0.05f, 10, Quaternion.Euler(90f, 0f, 0f));
             // coiled hose
             Vector3 hc = f.P(0.5f, 0.04f, 0.4f);
-            b.Get(Mat("hose_yellow", new Color(0.95f, 0.75f, 0.08f), 0.4f), hc).AddArcStrip(hc, 0.28f, 0f, 340f, 0.03f, 0.03f, 20);
-            b.Get(Mat("hose_yellow", new Color(0.95f, 0.75f, 0.08f), 0.4f), hc).AddArcStrip(hc + Vector3.up * 0.03f, 0.24f, 20f, 360f, 0.03f, 0.03f, 20);
+            FlatRing(Mat("hose_yellow", new Color(0.95f, 0.75f, 0.08f), 0.4f), hc, 0.28f, 0.03f, 0.03f, 20, true, 0f, 340f);
+            FlatRing(Mat("hose_yellow", new Color(0.95f, 0.75f, 0.08f), 0.4f), hc + Vector3.up * 0.03f, 0.24f, 0.03f, 0.03f, 20, true, 20f, 360f);
             Col(f, -0.15f, 0.45f, 0f, 1.0f, 0.9f, 0.5f);
         }
 
@@ -532,6 +532,22 @@ namespace ElectricRide.City
             }
         }
 
+        /// <summary>Horizontal ring of small boxes (neon rings, coiled hose).</summary>
+        void FlatRing(Material mat, Vector3 center, float radius, float width, float thickness, int steps, bool shadows = false, float from = 0f, float to = 360f)
+        {
+            var md = b.Get(mat, center, shadows);
+            for (int i = 0; i < steps; i++)
+            {
+                float a0 = Mathf.Lerp(from, to, i / (float)steps) * Mathf.Deg2Rad;
+                float a1 = Mathf.Lerp(from, to, (i + 1) / (float)steps) * Mathf.Deg2Rad;
+                Vector3 p0 = center + new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)) * radius;
+                Vector3 p1 = center + new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1)) * radius;
+                Vector3 d = p1 - p0;
+                if (d.sqrMagnitude < 1e-8f) continue;
+                md.AddBox((p0 + p1) * 0.5f, new Vector3(width, thickness, d.magnitude * 1.04f), Quaternion.LookRotation(d.normalized, Vector3.up), Vector2.one);
+            }
+        }
+
         void Neonline(Fr f, Color c, Vector3 a, Vector3 z, float thick = 0.03f)
         {
             Vector3 wa = f.P(a.x, a.y, a.z), wz = f.P(z.x, z.y, z.z);
@@ -548,12 +564,186 @@ namespace ElectricRide.City
             Box(f, mat, x, y, z + 0.002f, w, h, 0.002f, BoxFaces.PosZ, 1f, false);
         }
 
+        // ================================================================== more furniture
+
+        void PosterOn(Fr f, string art, float x, float y, float z, float w)
+        {
+            Picture(f, m.Poster(art), x, y, z, w, w * 1.5f);
+        }
+
+        /// <summary>Lower wall panelling with a rail, on the back and side walls.</summary>
+        void Wainscot(ShopLayout L, Material panel, Material rail, float h = 1.05f)
+        {
+            var S = new Fr { o = L.center, r = L.rotation };
+            float hw = L.width * 0.5f - 0.3f, hd = L.depth * 0.5f;
+            Box(S, panel, 0f, h * 0.5f, -hd + 0.31f, L.width - 0.62f, h, 0.02f, BoxFaces.PosZ, 1f, false);
+            Box(S, panel, -hw - 0.01f, h * 0.5f, 0f, 0.02f, h, L.depth - 0.4f, BoxFaces.PosX, 1f, false);
+            Box(S, panel, hw + 0.01f, h * 0.5f, 0f, 0.02f, h, L.depth - 0.4f, BoxFaces.NegX, 1f, false);
+            Box(S, rail, 0f, h + 0.02f, -hd + 0.33f, L.width - 0.62f, 0.04f, 0.05f, BoxFaces.All, 1f, false);
+            Box(S, rail, -hw + 0.02f, h + 0.02f, 0f, 0.05f, 0.04f, L.depth - 0.4f, BoxFaces.All, 1f, false);
+            Box(S, rail, hw - 0.02f, h + 0.02f, 0f, 0.05f, 0.04f, L.depth - 0.4f, BoxFaces.All, 1f, false);
+        }
+
+        /// <summary>Exposed round ducts and hanging industrial lamps under the ceiling.</summary>
+        void Ducts(ShopLayout L, float[] xs, Material duct)
+        {
+            var S = new Fr { o = L.center, r = L.rotation };
+            float y = L.ceiling - 0.45f, len = L.depth - 1.2f;
+            foreach (float x in xs)
+            {
+                Cyl(S, duct, x, y, -len * 0.5f, 0.22f, len, 16, Quaternion.Euler(90f, 0f, 0f), false);
+                for (float z = -len * 0.5f + 1f; z < len * 0.5f; z += 3f)
+                {
+                    Box(S, m.darkMetal, x, y + 0.2f, z, 0.03f, 0.45f, 0.03f, BoxFaces.All, 1f, false);
+                    Cyl(S, duct, x, y - 0.012f, z - 0.03f, 0.235f, 0.06f, 16, Quaternion.Euler(90f, 0f, 0f), false);
+                }
+            }
+        }
+
+        void HangingLamp(Fr f, float x, float z, float ceiling, float drop, Material shade)
+        {
+            Box(f, m.darkMetal, x, ceiling - drop * 0.5f, z, 0.012f, drop, 0.012f, BoxFaces.All, 1f, false);
+            Vector3 p = f.P(x, ceiling - drop - 0.18f, z);
+            var prof = new List<Vector2> { new Vector2(0.03f, 0.18f), new Vector2(0.08f, 0.15f), new Vector2(0.2f, 0.03f), new Vector2(0.24f, 0f) };
+            b.Get(shade, p, false).AddLathe(p, f.r, prof, 18);
+            Ball(f, MaterialLibrary.Emissive("lamp_bulb", new Color(1f, 0.92f, 0.75f), new Color(3f, 2.6f, 1.9f)), x, ceiling - drop - 0.12f, z, 0.07f, 8);
+        }
+
+        /// <summary>Price and spec screen on a post beside a displayed scooter.</summary>
+        void SpecTotem(Fr f, Material accent)
+        {
+            Box(f, m.darkMetal, 0f, 0.55f, 0f, 0.06f, 1.1f, 0.06f);
+            Box(f, m.darkMetal, 0f, 0.01f, 0f, 0.36f, 0.02f, 0.36f);
+            BoxR(f, m.darkMetal, 0f, 1.2f, 0.02f, 0.42f, 0.3f, 0.03f, Quaternion.Euler(-15f, 0f, 0f));
+            BoxR(f, MaterialLibrary.Emissive("totem_screen", new Color(0.05f, 0.08f, 0.1f), new Color(0.45f, 0.85f, 0.65f)), 0f, 1.2f, 0.037f, 0.38f, 0.26f, 0.004f,
+                Quaternion.Euler(-15f, 0f, 0f), false);
+            Box(f, accent, 0f, 1.05f, 0.04f, 0.42f, 0.03f, 0.03f);
+            Col(f, 0f, 0.6f, 0f, 0.36f, 1.2f, 0.36f);
+        }
+
+        /// <summary>Low double-sided shelving island with small boxes on it.</summary>
+        void Gondola(Fr f, float w, Color[] boxes)
+        {
+            var white = Mat("shelf_white", new Color(0.92f, 0.92f, 0.9f), 0.4f);
+            Box(f, white, 0f, 0.65f, 0f, w, 1.3f, 0.12f);
+            Box(f, white, 0f, 0.06f, 0f, w, 0.12f, 0.8f);
+            int k = 0;
+            foreach (float side in new[] { -1f, 1f })
+                for (int lv = 0; lv < 3; lv++)
+                {
+                    float y = 0.14f + lv * 0.42f;
+                    Box(f, white, 0f, y, side * 0.24f, w, 0.03f, 0.38f);
+                    for (float x = -w * 0.5f + 0.15f; x < w * 0.5f - 0.1f; x += 0.24f)
+                    {
+                        Color c = boxes[k++ % boxes.Length];
+                        float bh = 0.14f + (k % 3) * 0.05f;
+                        Box(f, Paint(c, 0.35f), x, y + 0.016f + bh * 0.5f, side * 0.26f, 0.18f, bh, 0.22f);
+                    }
+                }
+            Col(f, 0f, 0.65f, 0f, w, 1.3f, 0.8f);
+        }
+
+        void Bench(Fr f, float w)
+        {
+            Box(f, Mat("table_oak", new Color(0.55f, 0.4f, 0.26f), 0.35f), 0f, 0.45f, 0f, w, 0.06f, 0.42f);
+            foreach (float s in new[] { -1f, 1f }) Box(f, m.darkMetal, s * (w * 0.5f - 0.12f), 0.22f, 0f, 0.05f, 0.44f, 0.38f);
+            Col(f, 0f, 0.24f, 0f, w, 0.48f, 0.42f);
+        }
+
+        void Rug(Fr f, float x, float z, float w, float d, Color c)
+        {
+            Box(f, Mat("rug_" + Hex(c), c, 0.05f), x, 0.016f, z, w, 0.008f, d, BoxFaces.PosY | BoxFaces.Sides, 1f, false);
+        }
+
+        void BatteryRack(Fr f, float w)
+        {
+            WallShelves(f, w, 1.9f, 4, 0.42f, m.metal, Mat("rack_blue", new Color(0.1f, 0.25f, 0.55f), 0.45f, 0.3f));
+            var pack = Mat("battery_pack", new Color(0.08f, 0.08f, 0.09f), 0.5f);
+            var led = Neon(new Color(0.24f, 0.86f, 0.52f), 2.2f);
+            for (int lv = 0; lv < 4; lv++)
+            {
+                float y = 0.25f + lv * (1.9f - 0.35f) / 3f + 0.02f;
+                for (float x = -w * 0.5f + 0.2f; x < w * 0.5f - 0.15f; x += 0.3f)
+                {
+                    Box(f, pack, x, y + 0.06f, 0f, 0.22f, 0.12f, 0.36f);
+                    Box(f, led, x - 0.06f, y + 0.08f, 0.182f, 0.04f, 0.015f, 0.004f, BoxFaces.PosZ, 1f, false);
+                }
+            }
+        }
+
+        void Lockers(Fr f, int n)
+        {
+            var grey = Mat("locker_grey", new Color(0.5f, 0.53f, 0.56f), 0.45f, 0.4f);
+            for (int i = 0; i < n; i++)
+            {
+                float x = (i - (n - 1) * 0.5f) * 0.42f;
+                Box(f, grey, x, 0.95f, 0f, 0.4f, 1.9f, 0.45f);
+                Box(f, m.darkMetal, x + 0.13f, 1.0f, 0.23f, 0.02f, 0.12f, 0.02f);
+                for (int v = 0; v < 3; v++) Box(f, m.darkMetal, x, 1.65f - v * 0.03f, 0.226f, 0.22f, 0.008f, 0.004f, BoxFaces.PosZ, 1f, false);
+            }
+            Col(f, 0f, 0.95f, 0f, n * 0.42f, 1.9f, 0.45f);
+        }
+
+        void CardboardStack(Fr f, int count, Color label)
+        {
+            var card = Mat("box_cardboard", new Color(0.66f, 0.5f, 0.32f), 0.2f);
+            var print = Mat("box_print_" + Hex(label), label, 0.3f);
+            for (int i = 0; i < count; i++)
+            {
+                float y = 0.2f + i * 0.4f;
+                float off = (i % 2) * 0.05f;
+                Box(f, card, off, y, 0f, 1.15f, 0.39f, 0.32f);
+                Box(f, print, off, y, 0.162f, 0.5f, 0.16f, 0.004f, BoxFaces.PosZ, 1f, false);
+            }
+            Col(f, 0f, count * 0.2f, 0f, 1.2f, count * 0.4f, 0.34f);
+        }
+
+        void CircleRack(Fr f, float r, IList<Color> colors)
+        {
+            Cyl(f, m.chrome, 0f, 0f, 0f, 0.03f, 1.45f, 10);
+            Cyl(f, m.darkMetal, 0f, 0f, 0f, 0.3f, 0.03f, 20);
+            Vector3 c = f.P(0f, 1.42f, 0f);
+            FlatRing(m.chrome, c, r, 0.025f, 0.025f, 32, true);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = i * 90f * Mathf.Deg2Rad;
+                Tube(f, m.chrome, new Vector3(0f, 1.42f, 0f), new Vector3(Mathf.Cos(a) * r, 1.42f, Mathf.Sin(a) * r), 0.012f, 6);
+            }
+            int n = 18;
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * 360f / n;
+                var sub = f.Sub(Mathf.Cos(a * Mathf.Deg2Rad) * r, Mathf.Sin(a * Mathf.Deg2Rad) * r, 90f - a);
+                HangingShirt(sub, 0f, 1.42f, 0f, colors[(i / 2) % colors.Count]);
+            }
+            Col(f, 0f, 0.75f, 0f, r * 2f + 0.3f, 1.5f, r * 2f + 0.3f);
+        }
+
+        void SprayShelf(Fr f, float w)
+        {
+            WallShelves(f, w, 1.6f, 4, 0.3f, m.darkMetal, m.darkMetal);
+            var paints = new List<ScooterLook.Paint>();
+            paints.AddRange(ScooterLook.BodyPaints);
+            paints.AddRange(ScooterLook.AccentPaints);
+            int k = 0;
+            for (int lv = 0; lv < 4; lv++)
+            {
+                float y = 0.25f + lv * (1.6f - 0.35f) / 3f + 0.02f;
+                for (float x = -w * 0.5f + 0.1f; x < w * 0.5f - 0.08f; x += 0.11f)
+                {
+                    Color c = paints[k++ % paints.Count].color;
+                    Cyl(f, Paint(c, 0.6f, 0.3f), x, y, 0f, 0.035f, 0.2f, 10);
+                    Cyl(f, m.chrome, x, y + 0.2f, 0f, 0.025f, 0.04f, 8);
+                }
+            }
+        }
+
         // ================================================================== Volt Showroom
 
         public ShopLayout Showroom(Vector3 c, Vector3 front, Material accent)
         {
             var L = EnterableShop("showroom", "Volt Showroom", c, front, 32f, 22f, 7.5f, 0f, m.whitePaint, accent,
-                Mat("floor_polished", new Color(0.6f, 0.61f, 0.6f), 0.62f), m.whitePaint, 3f);
+                m.Floor("floor_tiles", new Color(0.97f, 0.97f, 0.97f), 0.62f), Mat("wall_showroom", new Color(0.95f, 0.95f, 0.94f), 0.15f), 3f);
             var S = new Fr { o = L.center, r = L.rotation };
             L.staffName = "Inès";
             L.greeting = "Bienvenue chez Volt ! Toutes nos trottinettes sont à l'essai sur le plateau tournant.";
@@ -564,7 +754,7 @@ namespace ElectricRide.City
             var stage = S.Sub(0f, -2.5f, 0f);
             Cyl(stage, Mat("stage_base", new Color(0.08f, 0.08f, 0.09f), 0.7f, 0.3f), 0f, 0f, 0f, 2.7f, 0.1f, 40);
             Vector3 ring = stage.P(0f, 0.105f, 0f);
-            b.Get(Neon(new Color(0.24f, 0.86f, 0.52f), 2.6f), ring, false).AddArcStrip(ring, 2.62f, 0f, 360f, 0.05f, 0.012f, 64);
+            FlatRing(Neon(new Color(0.24f, 0.86f, 0.52f), 2.6f), ring, 2.62f, 0.05f, 0.012f, 64);
             L.hasStage = true;
             L.stage = new Spot(stage.P(0f, 0.1f, 0f), S.r * Quaternion.Euler(0f, 210f, 0f));
             L.stageRadius = 2.4f;
@@ -577,7 +767,8 @@ namespace ElectricRide.City
             Box(back, Neon(Color.white, 2f), 0f, 0.72f, 0.06f, 10.6f, 0.03f, 0.02f, BoxFaces.PosZ, 1f, false);
 
             // display podiums: four along the back wall, two on the right side
-            string[] shown = { "breeze_9", "pulse_10", "ranger_10", "vortex_11", "titan_x", "metro_max" };
+            Wainscot(L, Mat("wall_panel_grey", new Color(0.2f, 0.21f, 0.23f), 0.4f), accent, 0.9f);
+            string[] shown = { "breeze_9", "pulse_10", "ranger_10", "vortex_11", "titan_x", "metro_max", "cityhop_10", "apex_dual" };
             var podiumTop = Mat("podium_top", new Color(0.9f, 0.9f, 0.9f), 0.7f);
             float[] backX = { -12.2f, -8f, 8f, 12.2f };
             for (int i = 0; i < 4; i++)
@@ -592,6 +783,37 @@ namespace ElectricRide.City
                 Podium(p, 1.4f, 2.3f, podiumTop);
                 L.displays.Add(new Spot(p.P(0f, 0.25f, 0f), p.r, shown[4 + i]));
             }
+            // two more beside the stage, angled to the entrance
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                var p = S.Sub(sx * 6.4f, -1.4f, sx * -34f);
+                Podium(p, 1.4f, 2.3f, podiumTop);
+                L.displays.Add(new Spot(p.P(0f, 0.25f, 0f), p.r, shown[sx < 0f ? 6 : 7]));
+            }
+            // a spec screen beside every podium
+            foreach (var d in L.displays)
+            {
+                Vector3 local = Quaternion.Inverse(L.rotation) * (d.position - L.center);
+                Quaternion yaw = Quaternion.Inverse(L.rotation) * d.rotation;
+                Vector3 side = yaw * new Vector3(0.95f, 0f, 0.55f);
+                SpecTotem(S.Sub(local.x + side.x, local.z + side.z, yaw.eulerAngles.y), accent);
+            }
+            // dark floor zone and a light ring over the stage
+            Vector3 zone = S.P(0f, 0.014f, -2.5f);
+            b.Get(Mat("stage_zone", new Color(0.1f, 0.1f, 0.11f), 0.75f), zone, false).AddDisc(zone, 4.2f, 4.2f, 48, 2f);
+            Vector3 halo = S.P(0f, L.ceiling - 0.7f, -2.5f);
+            FlatRing(MaterialLibrary.Emissive("stage_halo", Color.white, new Color(2.6f, 2.6f, 2.5f)), halo, 3.1f, 0.12f, 0.06f, 64);
+            for (int i = 0; i < 3; i++)
+            {
+                float a = i * 120f * Mathf.Deg2Rad;
+                Box(S, m.darkMetal, Mathf.Cos(a) * 3.1f, L.ceiling - 0.35f, -2.5f + Mathf.Sin(a) * 3.1f, 0.01f, 0.7f, 0.01f, BoxFaces.All, 1f, false);
+            }
+            // accessories island and posters
+            Gondola(S.Sub(5.5f, 5.2f, 90f), 2.6f, new[] { new Color(0.12f, 0.12f, 0.13f), new Color(0.24f, 0.86f, 0.52f), new Color(0.9f, 0.9f, 0.9f), new Color(0.15f, 0.35f, 0.75f) });
+            PosterOn(S.Sub(-hw + 0.33f, 5.2f, 90f), "poster_showroom", 0f, 2.6f, 0f, 1.3f);
+            PosterOn(S.Sub(hw - 0.33f, 5.4f, -90f), "poster_showroom", 0f, 2.6f, 0f, 1.3f);
+            Plant(S, -hw + 1f, -hd + 1f, 1.3f);
+            Plant(S, hw - 1f, -hd + 1f, 1.3f);
 
             // reception desk on the left of the entrance
             var desk = S.Sub(-9.5f, 4.2f, 0f);
@@ -607,6 +829,7 @@ namespace ElectricRide.City
                     HelmetModel(hwall, -1.75f + i * 0.87f, 0.25f + lv * 0.683f + 0.06f, 0f, helmets[(i + lv) % helmets.Length], 0f);
 
             // lounge with a sofa, a low table and plants on the right of the entrance
+            Rug(S, 10.5f, 6.6f, 4.2f, 3f, new Color(0.3f, 0.31f, 0.33f));
             Sofa(S.Sub(10.5f, 7.5f, 180f), Mat("sofa_leather", new Color(0.12f, 0.1f, 0.09f), 0.45f));
             LowTable(S.Sub(10.5f, 5.9f, 0f), 1.2f, 0.6f);
             Plant(S, 13.6f, 8.2f, 1.1f);
@@ -625,7 +848,7 @@ namespace ElectricRide.City
         public ShopLayout Atelier(Vector3 c, Vector3 front, Material accent)
         {
             var L = EnterableShop("atelier", "L'Atelier", c, front, 22f, 22f, 7f, -5f, m.concrete, accent,
-                Mat("floor_epoxy", new Color(0.33f, 0.35f, 0.37f), 0.58f), Mat("wall_atelier", new Color(0.86f, 0.86f, 0.84f), 0.15f), 3f);
+                m.Floor("floor_concrete", new Color(0.72f, 0.74f, 0.76f), 0.55f), Mat("wall_atelier", new Color(0.86f, 0.86f, 0.84f), 0.15f), 3f);
             var S = new Fr { o = L.center, r = L.rotation };
             L.staffName = "Malik";
             L.greeting = "Salut ! Une chute ? Montre-moi ta trottinette, on la remet à neuf.";
@@ -662,8 +885,24 @@ namespace ElectricRide.City
             var stripe = Mat("safety_yellow", new Color(0.95f, 0.75f, 0.05f), 0.3f);
             foreach (float x in new[] { -6.6f, -3.4f })
                 Box(S, stripe, x, 0.004f, 3.5f, 0.1f, 0.008f, 7f, BoxFaces.PosY, 1f, false);
-            // poster: opening hours
-            Picture(S.Sub(-hw + 0.33f, 5.5f, 90f), m.Sign("atelier"), 0f, 2.6f, 0f, 2.4f, 0.6f);
+            Wainscot(L, Mat("wall_panel_orange", new Color(0.85f, 0.42f, 0.1f), 0.35f), m.darkMetal, 1.1f);
+            Picture(S.Sub(-hw + 0.33f, 5.5f, 90f), m.Sign("atelier"), 0f, 2.9f, 0f, 2.4f, 0.6f);
+            PosterOn(S.Sub(hw - 0.33f, 3.6f, -90f), "poster_atelier", 0f, 2.5f, 0f, 1.2f);
+            Ducts(L, new[] { -4f, 4f }, Mat("duct_alu", new Color(0.7f, 0.72f, 0.74f), 0.55f, 0.8f));
+            var shade = Mat("lamp_shade_green", new Color(0.12f, 0.3f, 0.2f), 0.5f, 0.3f);
+            foreach (var lp in new[] { new Vector2(-5.5f, -3.5f), new Vector2(3.5f, -3.5f), new Vector2(-2f, -8.5f) })
+                HangingLamp(S, lp.x, lp.y, L.ceiling, 1.6f, shade);
+            // a second bench by the right wall with a scooter taken apart
+            var bench2 = S.Sub(hw - 0.75f, 7.2f, -90f);
+            Workbench(bench2, 3.2f);
+            Box(bench2, Mat("deck_grip_dark", new Color(0.05f, 0.05f, 0.06f), 0.3f), -0.4f, 1.0f, 0.05f, 1.0f, 0.06f, 0.2f);
+            Cyl(bench2, Mat("stem_alu", new Color(0.6f, 0.62f, 0.65f), 0.6f, 0.9f), 0.5f, 0.99f, 0.1f, 0.025f, 0.9f, 10, Quaternion.Euler(0f, 0f, 90f));
+            Tyre(bench2, 1.1f, 1.08f, 0.0f, 0.11f, false);
+            // batteries charging, new scooters in their boxes, a bench for the customers
+            BatteryRack(S.Sub(-hw + 0.55f, -6.5f, 90f), 3f);
+            CardboardStack(S.Sub(-8.2f, 8.5f, 15f), 3, new Color(0.9f, 0.45f, 0.1f));
+            Bench(S.Sub(8.2f, 9.2f, 180f), 1.8f);
+            Plant(S, 9.8f, 9.6f, 0.9f);
 
             L.AddLight(-4.5f, L.ceiling - 0.4f, -3f, new Color(1f, 1f, 0.98f));
             L.AddLight(4f, L.ceiling - 0.4f, -3f, new Color(1f, 1f, 0.98f));
@@ -677,7 +916,7 @@ namespace ElectricRide.City
         {
             var dark = Mat("wall_lab", new Color(0.07f, 0.07f, 0.08f), 0.35f);
             var L = EnterableShop("custom", "Custom Lab", c, front, 22f, 22f, 7f, 4.5f, Mat("lab_outer", new Color(0.13f, 0.13f, 0.15f), 0.4f), accent,
-                Mat("floor_lab", new Color(0.05f, 0.05f, 0.06f), 0.8f), dark, 3f);
+                m.Floor("floor_concrete", new Color(0.16f, 0.16f, 0.18f), 0.82f), dark, 3f);
             var S = new Fr { o = L.center, r = L.rotation };
             L.staffName = "Zoé";
             L.greeting = "Bienvenue au Lab ! Cadre, jantes, poignées, néons : on transforme ta trottinette.";
@@ -689,9 +928,9 @@ namespace ElectricRide.City
             var lift = S.Sub(0f, -2f, 0f);
             Cyl(lift, Mat("lift_steel", new Color(0.3f, 0.31f, 0.33f), 0.6f, 0.8f), 0f, 0f, 0f, 2.3f, 0.32f, 40);
             Vector3 ring = lift.P(0f, 0.33f, 0f);
-            b.Get(Neon(magenta, 3f), ring, false).AddArcStrip(ring, 2.24f, 0f, 360f, 0.06f, 0.012f, 64);
+            FlatRing(Neon(magenta, 3f), ring, 2.24f, 0.06f, 0.012f, 64);
             Vector3 ring2 = lift.P(0f, 0.01f, 0f);
-            b.Get(Neon(cyan, 2.4f), ring2, false).AddArcStrip(ring2, 2.6f, 0f, 360f, 0.05f, 0.01f, 64);
+            FlatRing(Neon(cyan, 2.4f), ring2, 2.6f, 0.05f, 0.01f, 64);
             L.hasStage = true;
             L.stage = new Spot(lift.P(0f, 0.32f, 0f), S.r * Quaternion.Euler(0f, 150f, 0f));
             L.stageRadius = 2.1f;
@@ -777,6 +1016,22 @@ namespace ElectricRide.City
                 Neonline(S, new Color(0.35f, 0.2f, 0.9f), new Vector3(i * 4f, 0.006f, -hd + 0.6f), new Vector3(i * 4f, 0.006f, hd - 1.5f), 0.02f);
             Plant(S, hw - 1f, hd - 1.2f, 1.1f);
 
+            // the big neon sign above the lift, posters, a lounge corner
+            Picture(S.Sub(0f, -hd + 0.33f, 0f), m.Sign("custom"), 0f, 3.6f, 0f, 6.4f, 1.6f);
+            PosterOn(S.Sub(-hw + 0.33f, 7.6f, 90f), "poster_custom", 0f, 2.6f, 0f, 1.2f);
+            Rug(S, -6.6f, 8.2f, 3.6f, 2.6f, new Color(0.25f, 0.12f, 0.35f));
+            Sofa(S.Sub(-6.6f, 9.3f, 180f), Mat("sofa_purple", new Color(0.22f, 0.1f, 0.3f), 0.4f));
+            LowTable(S.Sub(-6.6f, 7.9f, 0f), 1.1f, 0.55f);
+            SprayShelf(S.Sub(-3.0f, -hd + 0.5f, 0f), 2.2f);
+            // two finished builds on plinths by the right wall, near the entrance
+            foreach (var zz in new[] { 5.2f, 8.2f })
+            {
+                var plinth = S.Sub(hw - 1.9f, zz, -90f);
+                Podium(plinth, 1.2f, 2.1f, Mat("podium_black", new Color(0.05f, 0.05f, 0.06f), 0.85f));
+                L.displays.Add(new Spot(plinth.P(0f, 0.25f, 0f), plinth.r * Quaternion.Euler(0f, -18f, 0f), zz < 6f ? "build:vortex_11" : "build:pulse_10"));
+            }
+            Ducts(L, new[] { -5f, 5f }, Mat("duct_black", new Color(0.06f, 0.06f, 0.07f), 0.5f, 0.6f));
+
             L.AddLight(0f, L.ceiling - 0.4f, -2f, new Color(1f, 0.97f, 1f));
             L.AddLight(-6f, L.ceiling - 0.6f, 2f, new Color(0.85f, 0.55f, 1f));
             L.AddLight(6f, L.ceiling - 0.6f, -2f, new Color(0.5f, 0.85f, 1f));
@@ -789,7 +1044,7 @@ namespace ElectricRide.City
         public ShopLayout ClothesShop(Vector3 c, Vector3 front, Material wallMat, Material accent, IList<Color> tops, IList<Color> shoes, IList<Color> helmets)
         {
             var L = EnterableShop("clothes", "Urban Wear", c, front, 16f, 16f, 6.2f, 3f, wallMat, accent,
-                Mat("floor_oak", new Color(0.62f, 0.46f, 0.3f), 0.42f), Mat("wall_cream", new Color(0.93f, 0.91f, 0.86f), 0.12f), 1.6f);
+                m.Floor("floor_planks", new Color(1f, 0.97f, 0.94f), 0.42f), Mat("wall_cream", new Color(0.93f, 0.91f, 0.86f), 0.12f), 2.4f);
             var S = new Fr { o = L.center, r = L.rotation };
             L.staffName = "Sacha";
             L.greeting = "Salut ! Essaie ce que tu veux, le miroir est juste là.";
@@ -830,6 +1085,24 @@ namespace ElectricRide.City
                 Ball(S, bulb, x, L.ceiling - 1.25f, 0.6f, 0.13f, 10);
             }
             Plant(S, hw - 1f, hd - 1.2f, 1f);
+
+            // round rack on the rug, cubbies of folded tees by the window, a bench, posters
+            CircleRack(S.Sub(0.6f, 0.2f, 0f), 0.75f, tops);
+            var cub = S.Sub(-hw + 0.5f, 4.6f, 90f);
+            WallShelves(cub, 2.6f, 2.0f, 5, 0.4f, Mat("table_white_oak", new Color(0.78f, 0.68f, 0.52f), 0.3f), Mat("table_white_oak", new Color(0.78f, 0.68f, 0.52f), 0.3f));
+            int k = 0;
+            for (int lv = 0; lv < 5; lv++)
+            {
+                float y = 0.25f + lv * (2.0f - 0.35f) / 4f + 0.02f;
+                for (float x = -1.1f; x < 1.1f; x += 0.42f)
+                {
+                    Color cc = tops[k++ % tops.Count];
+                    for (int st = 0; st < 3; st++) Box(cub, Mat("fabric_" + Hex(cc), cc, 0.12f), x + 0.18f, y + 0.03f + st * 0.055f, 0f, 0.32f, 0.05f, 0.3f);
+                }
+            }
+            Bench(S.Sub(5.6f, 2.6f, 90f), 1.6f);
+            PosterOn(S.Sub(-hw + 0.33f, 1.6f, 90f), "poster_clothes", 0f, 2.9f, 0f, 1.1f);
+            PosterOn(S.Sub(1.6f, -hd + 0.33f, 0f), "poster_clothes", 0f, 3.6f, 0f, 0.9f);
 
             L.AddLight(-3f, L.ceiling - 0.4f, -0.5f, new Color(1f, 0.93f, 0.82f));
             L.AddLight(3f, L.ceiling - 0.4f, 0.5f, new Color(1f, 0.93f, 0.82f));
@@ -899,7 +1172,7 @@ namespace ElectricRide.City
         public ShopLayout PetShop(Vector3 c, Vector3 front, Material wallMat, Material accent)
         {
             var L = EnterableShop("pets", "Pattes & Co", c, front, 16f, 16f, 6.2f, -3f, wallMat, accent,
-                Mat("floor_tile_light", new Color(0.82f, 0.82f, 0.8f), 0.45f), Mat("wall_aqua", new Color(0.85f, 0.93f, 0.95f), 0.12f), 1.2f);
+                m.Floor("floor_tiles", new Color(0.93f, 0.96f, 0.97f), 0.45f), Mat("wall_aqua", new Color(0.85f, 0.93f, 0.95f), 0.12f), 2f);
             var S = new Fr { o = L.center, r = L.rotation };
             L.staffName = "Léa";
             L.greeting = "Coucou ! Ils attendent tous une famille, viens les voir dans l'enclos.";
@@ -975,6 +1248,9 @@ namespace ElectricRide.City
             for (int i = 0; i < 3; i++) PetBed(S.Sub(-hw + 1.2f, 1.2f, 0f).Sub(0f, 0f, 0f, i * 0.16f), 0.5f - i * 0.04f, bags[i]);
             Plant(S, hw - 1f, hd - 1.2f, 1f);
             Picture(S.Sub(-1.6f, -hd + 0.33f, 0f), m.Sign("pets"), 0f, 3.6f, 0f, 3.2f, 0.8f);
+            Wainscot(L, Mat("wall_panel_blue", new Color(0.12f, 0.45f, 0.75f), 0.35f), Mat("rail_white", new Color(0.95f, 0.95f, 0.94f), 0.4f), 0.95f);
+            PosterOn(S.Sub(hw - 0.33f, 3.2f, -90f), "poster_pets", 0f, 2.6f, 0f, 1.1f);
+            Gondola(S.Sub(0.8f, 3.2f, 0f), 2.2f, bags);
 
             L.AddLight(-2f, L.ceiling - 0.4f, -2f, new Color(1f, 0.96f, 0.9f));
             L.AddLight(3f, L.ceiling - 0.4f, 2f, new Color(1f, 0.96f, 0.9f));
@@ -987,7 +1263,7 @@ namespace ElectricRide.City
         public ShopLayout Depot(Vector3 c, Vector3 front, Material accent, Material boardPicture)
         {
             var L = EnterableShop("depot", "Dépôt Livraisons", c, front, 40f, 24f, 9f, -6f, m.concrete, accent,
-                Mat("floor_depot", new Color(0.42f, 0.43f, 0.44f), 0.35f), Mat("wall_depot", new Color(0.78f, 0.8f, 0.82f), 0.15f), 4f);
+                m.Floor("floor_concrete", new Color(0.66f, 0.68f, 0.7f), 0.45f), Mat("wall_depot", new Color(0.78f, 0.8f, 0.82f), 0.15f), 4f);
             var S = new Fr { o = L.center, r = L.rotation };
             L.staffName = "Karim";
             L.greeting = "Salut ! Des colis et des repas attendent, choisis ta course au comptoir.";
@@ -1046,6 +1322,23 @@ namespace ElectricRide.City
             foreach (float x in new[] { -hw + 6f, hw - 6f })
                 Box(S, stripe, x, 0.004f, 0f, 0.12f, 0.008f, L.depth - 4f, BoxFaces.PosY, 1f, false);
             L.workers.Add(new Spot(S.P(9.5f, 0f, -hd + 3.4f), S.r * Quaternion.Euler(0f, 180f, 0f), "worker"));
+            Wainscot(L, Mat("wall_panel_steel", new Color(0.25f, 0.32f, 0.4f), 0.4f), Mat("safety_yellow", new Color(0.95f, 0.75f, 0.05f), 0.3f), 1.2f);
+            Ducts(L, new[] { -10f, 0f, 10f }, Mat("duct_alu", new Color(0.7f, 0.72f, 0.74f), 0.55f, 0.8f));
+            var shade = Mat("lamp_shade_steel", new Color(0.3f, 0.33f, 0.36f), 0.5f, 0.6f);
+            for (int i = 0; i < 4; i++) HangingLamp(S, -15f + i * 10f, 3f, L.ceiling, 2.2f, shade);
+            // the delivery fleet charging by the right wall, top boxes on the back
+            var plug = MaterialLibrary.Emissive("charger_led", new Color(0.1f, 0.3f, 0.2f), new Color(0.3f, 1.4f, 0.7f));
+            for (int i = 0; i < 3; i++)
+            {
+                float z = 7.4f + i * 1.4f;
+                var spot = S.Sub(hw - 2.2f, z, -90f);
+                L.displays.Add(new Spot(spot.P(0f, 0f, 0f), spot.r, "fleet:volt_s1"));
+                Box(S, m.darkMetal, hw - 0.4f, 1.0f, z, 0.12f, 0.5f, 0.3f);
+                Box(S, plug, hw - 0.47f, 1.1f, z, 0.01f, 0.08f, 0.16f, BoxFaces.NegX, 1f, false);
+            }
+            Lockers(S.Sub(-hw + 0.6f, 8.6f, 90f), 7);
+            PosterOn(S.Sub(-7f, -hd + 0.33f, 0f), "poster_depot", 0f, 2.8f, 0f, 1.3f);
+            Bench(S.Sub(-15f, 7.6f, 0f), 2.2f);
 
             L.AddLight(-8f, L.ceiling - 0.4f, 0f, new Color(1f, 0.98f, 0.95f));
             L.AddLight(8f, L.ceiling - 0.4f, -2f, new Color(1f, 0.98f, 0.95f));

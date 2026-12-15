@@ -358,7 +358,7 @@ namespace ElectricRide.UI
         public void OpenRepair()
         {
             var profile = PlayerProfile.Ensure();
-            var c = OpenSide("L'ATELIER", "Après une chute, la trottinette perd en vitesse et en freinage");
+            var c = OpenSide("L'ATELIER", "Remise à neuf après les chutes");
             float y = -6f;
             // the most damaged first, six at most on screen
             var ids = new System.Collections.Generic.List<string>(profile.ownedScooters);
