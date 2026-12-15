@@ -1,18 +1,27 @@
 # Crédits et licences des ressources
 
-Le dépôt est public : seules des ressources créées pour le projet ou sous licence libre de redistribution (CC0 ou équivalent) peuvent y être ajoutées. Chaque ressource importée doit être listée ici avec sa source et sa licence.
+Le dépôt est public. On n'y ajoute que des ressources créées pour le projet ou sous une licence qui permet de les redistribuer (CC0, OFL ou équivalent). Chaque ressource importée est listée ici avec sa source et sa licence.
 
 | Ressource | Origine | Licence | Utilisation |
 | --- | --- | --- | --- |
-| Modèles des trottinettes, personnage, ville, mobilier | Générés par le code du projet | Propriété du projet | Toute la v0.1 |
-| Textures (asphalte, pavés, façades, pneus, feuillage, publicités) | Générées par le code du projet | Propriété du projet | Toute la v0.1 |
-| Sons (moteur, roulement, frein, carillon, ambiance) | Synthétisés par le code du projet | Propriété du projet | Toute la v0.1 |
-| Icône de l'application | Générée par `ProjectBootstrap` | Propriété du projet | Icône Android |
+| 14 modèles de trottinettes détaillés (`Scooters/Meshes/*.bytes`) | Modélisés par `tools/make_scooters.py` (Blender) | Propriété du projet | Toutes les trottinettes du jeu |
+| Ville, mobilier, feux tricolores, végétation | Générés par le code du projet | Propriété du projet | Ville |
+| Panneaux routiers, enseignes, icônes, image de chargement | `tools/make_art.py` et captures du jeu | Propriété du projet | Ville et interface |
+| Textures procédurales (asphalte, pavés, façades, plateau…) | Générées par le code du projet | Propriété du projet | Partout |
+| Sons (moteur, roulement, frein, ambiance, oiseaux) | Synthétisés par le code du projet | Propriété du projet | Audio |
+| Corps du personnage (maillage de base, squelette, poids) | MakeHuman, via les données de MPFB2 | CC0 1.0 | Personnage |
+| Animations (repos, marche, course, chute, relevé) | Base de données de capture de mouvement CMU (mocap.cs.cmu.edu) | Utilisation libre, citation demandée | Personnage |
+| Polices Montserrat et Anton | Google Fonts | SIL Open Font License 1.1 (`Fonts/OFL-*.txt`) | Interface, textes 3D |
 
-Sources retenues pour les phases suivantes (licences vérifiées le 14/12/2026) :
+Citation demandée par la CMU : *The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.*
 
-- Poly Haven — CC0 : textures PBR, ciels HDRI, quelques modèles.
-- ambientCG — CC0 : textures PBR.
-- Kenney — CC0 : kits de ville et mobilier.
+Les vraies marques de trottinettes servent seulement de références de proportions. Noms, logos et designs du jeu sont originaux. Le fichier `e-scooter.glb` fourni par l'auteur a servi d'inspiration et n'est pas dans le dépôt.
 
-Écartées pour le dépôt public : Quaternius (licence QAL, redistribution des fichiers interdite), Mixamo (fichiers non redistribuables), packs payants de l'Asset Store.
+## Écartées pour le dépôt public
+
+- Packs de l'Unity Asset Store, gratuits ou payants (« Human Basic Motions FREE », « 3D Realistic Terrain Free »…). La licence de l'Asset Store interdit de redistribuer les fichiers dans un dépôt public.
+- Quaternius (licence QAL : redistribution des fichiers interdite) et Mixamo (fichiers non redistribuables).
+
+## Utilisables plus tard (CC0)
+
+Poly Haven, ambientCG et Kenney. Ils ne sont pas accessibles depuis l'environnement de compilation actuel.
