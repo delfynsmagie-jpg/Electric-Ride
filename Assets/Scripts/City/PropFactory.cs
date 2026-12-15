@@ -209,7 +209,7 @@ namespace ElectricRide.City
             }
             b.Get(m.RoadSign(kind), p, false).AddPolygon(c, right, Vector3.up, size, sides, start, uvR);
             // grey back of the plate and the clamps on the pole
-            b.Get(m.darkMetal, p).AddPolygon(c - facing * 0.012f, -right, Vector3.up, size, sides, 180f - start - (sides == 28 ? 0f : 0f), uvR);
+            b.Get(m.metal, p).AddPolygon(c - facing * 0.012f, -right, Vector3.up, size, sides, 180f - start, uvR);
             metal.AddBox(c - facing * 0.03f + Vector3.up * 0.12f, new Vector3(0.09f, 0.03f, 0.05f), rot, Vector2.one);
             metal.AddBox(c - facing * 0.03f - Vector3.up * 0.12f, new Vector3(0.09f, 0.03f, 0.05f), rot, Vector2.one);
             AddCapsuleCollider(p, height, 0.06f);

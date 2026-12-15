@@ -347,7 +347,7 @@ namespace ElectricRide.City
                 props.RoadSign(new Vector3(9.9f, y, z), Vector3.back, "cycle");
                 props.RoadSign(new Vector3(-9.9f, y, z + 12f), Vector3.forward, "cycle");
             }
-            props.RoadSign(new Vector3(13.2f, y, -36.5f), Vector3.left, "parking");
+            props.RoadSign(new Vector3(13.4f, y, -24.5f), Vector3.back, "parking");
             props.RoadSign(new Vector3(AvenueSidewalkOuter + 0.8f, y, 146f), Vector3.right, "yield");
             props.RoadSign(new Vector3(-AvenueSidewalkOuter - 0.8f, y, -146f), Vector3.left, "yield");
             // bus shelter facing the avenue on the west sidewalk

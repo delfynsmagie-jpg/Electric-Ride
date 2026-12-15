@@ -131,10 +131,26 @@ namespace ElectricRide.Player
             var head = animator.GetBoneTransform(HumanBodyBones.Head);
             if (head == null) return;
             // built in the bind pose (T-pose, model upright) then attached to the head bone
-            var top = transform.position + Vector3.up * 1.78f;
-            float headTop = top.y;
+            // top of the skull measured on the skinned body itself (renderer bounds are padded)
+            float headTop = head.position.y + 0.19f;
+            Vector3 centre = head.position;
             foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                if (r.gameObject.name.StartsWith("Body")) headTop = r.bounds.max.y;
+            {
+                if (!r.gameObject.name.StartsWith("Body")) continue;
+                var baked = new Mesh();
+                r.BakeMesh(baked, true);
+                var verts = baked.vertices;
+                float best = float.MinValue;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    Vector3 w = r.transform.TransformPoint(verts[i]);
+                    // only the head: within 15 cm of the head bone horizontally
+                    if (new Vector2(w.x - head.position.x, w.z - head.position.z).sqrMagnitude > 0.0225f) continue;
+                    if (w.y > best) best = w.y;
+                }
+                if (best > head.position.y && best < head.position.y + 0.35f) headTop = best;
+                if (Application.isPlaying) Destroy(baked); else DestroyImmediate(baked);
+            }
             var shell = new MeshData();
             var prof = new List<Vector2>();
             for (int i = 0; i <= 8; i++)
@@ -149,7 +165,7 @@ namespace ElectricRide.Player
             foreach (float sx in new[] { -1f, 1f })
                 strap.AddBox(new Vector3(sx * 0.115f, -0.09f, 0.015f), new Vector3(0.012f, 0.09f, 0.02f), 1f);
             helmet = new GameObject("Helmet") { layer = GameLayers.Actors };
-            helmet.transform.position = new Vector3(transform.position.x, headTop - 0.13f, transform.position.z) + transform.forward * 0.005f;
+            helmet.transform.position = new Vector3(centre.x, headTop - 0.13f, centre.z) + transform.forward * 0.005f;
             helmet.transform.rotation = transform.rotation;
             var shellMat = MaterialLibrary.Lit("helmet_shell", new Color(0.06f, 0.07f, 0.08f), 0.82f, 0.2f);
             var accent = MaterialLibrary.Lit("helmet_accent", UIAccent, 0.6f);

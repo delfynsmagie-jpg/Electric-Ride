@@ -120,7 +120,8 @@ namespace ElectricRide.Scooter
         public float BatteryPercent => spec != null && spec.batteryWh > 0f ? 100f * BatteryWh / spec.batteryWh : 0f;
         public float TripMeters { get; private set; }
         public float RollDegrees { get; private set; }
-        public float PitchDegrees { get; private set; }
+        /// <summary>Nose up is positive (read from the transform, so it is valid even when parked).</summary>
+        public float PitchDegrees => Mathf.Asin(Mathf.Clamp(transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
         public bool IsWheelieActive { get; private set; }
         /// <summary>0..1, how far into the wheelie the rider is (drives the rider pose).</summary>
         public float WheelieAmount { get; private set; }
@@ -542,7 +543,6 @@ namespace ElectricRide.Scooter
             Vector3 refUp = Vector3.ProjectOnPlane(groundUp, fwd);
             if (refUp.sqrMagnitude < 1e-4f) refUp = Vector3.up;
             RollDegrees = Vector3.SignedAngle(refUp, t.up, fwd);
-            PitchDegrees = Mathf.Asin(Mathf.Clamp(fwd.y, -1f, 1f)) * Mathf.Rad2Deg;
 
             // moderate lean into the turn: a share of the physical lean, capped
             float yawRate = Vector3.Dot(Body.angularVelocity, groundUp);
