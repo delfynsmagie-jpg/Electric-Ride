@@ -218,12 +218,13 @@ jobs:
             Library-Windows-${{ hashFiles('Packages/manifest.json') }}-
             Library-Windows-
 
-      - name: Install Unity ${{ env.UNITY_VERSION }} with Windows build support
+      - name: Install Unity ${{ env.UNITY_VERSION }} with Windows build support (Mono)
         uses: buildalon/unity-setup@v3
         with:
           unity-version: ${{ env.UNITY_VERSION }}
           version-file: 'None'
-          build-targets: StandaloneWindows64
+          # on a Linux runner the Windows target is the "windows-mono" module
+          modules: windows-mono
           cache-installation: true
 
       - name: Activate the Unity Personal licence
