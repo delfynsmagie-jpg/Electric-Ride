@@ -48,7 +48,10 @@ namespace ElectricRide.EditorTools
                 c.lockRootHeightY = true;
                 c.lockRootPositionXZ = true;
                 c.keepOriginalOrientation = true;
-                c.keepOriginalPositionY = true;
+                // root height from the feet: the lowest foot stays on the ground (the CMU
+                // actor's hips are higher than the character's, which made it float)
+                c.keepOriginalPositionY = false;
+                c.heightFromFeet = true;
                 c.keepOriginalPositionXZ = true;
                 clips[i] = c;
             }

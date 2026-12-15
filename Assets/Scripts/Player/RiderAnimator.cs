@@ -37,7 +37,8 @@ namespace ElectricRide.Player
             if (prefab == null || controller == null) return false;
             var model = Instantiate(prefab, root, false);
             model.name = "Model";
-            model.transform.localPosition = Vector3.zero;
+            // the character controller keeps a small skin above the ground: compensate it
+            model.transform.localPosition = new Vector3(0f, -0.02f, 0f);
             model.transform.localRotation = Quaternion.identity;
             SetLayer(model.transform, GameLayers.Actors);
             var animator = model.GetComponent<Animator>();
