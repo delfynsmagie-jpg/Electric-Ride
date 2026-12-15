@@ -34,7 +34,8 @@ namespace ElectricRide.Tests
         [Test]
         public void TopSpeeds_StayInsideTheirCategoryBand()
         {
-            foreach (var s in Specs)
+            // the administrator's competition scooter is outside the showroom's bands
+            foreach (var s in ScooterCatalog.ShopModels(Specs))
             {
                 var band = ScooterCatalog.CategorySpeedRange(s.category);
                 Assert.That(s.topSpeedKmh, Is.InRange(band.x, band.y), s.id);
@@ -44,7 +45,7 @@ namespace ElectricRide.Tests
         [Test]
         public void Prices_GrowWithCategory()
         {
-            var specs = Specs;
+            var specs = ScooterCatalog.ShopModels(Specs);
             for (int c = 1; c < 5; c++)
             {
                 int maxLow = specs.Where(s => s.category == c).Max(s => s.price);

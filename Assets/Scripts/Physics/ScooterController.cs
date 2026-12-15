@@ -119,7 +119,31 @@ namespace ElectricRide.Scooter
         public float ForwardSpeed { get; private set; }
         public float SpeedKmh => Mathf.Abs(ForwardSpeed) * 3.6f;
         public float BatteryWh { get; private set; }
-        public float BatteryPercent => spec != null && spec.batteryWh > 0f ? 100f * BatteryWh / spec.batteryWh : 0f;
+        public float BatteryPercent => spec != null && CapacityWh > 0f ? 100f * BatteryWh / CapacityWh : 0f;
+
+        // ------------------------------------------------------------------ Custom Lab performance parts
+
+        /// <summary>Motor (power and torque), battery, brake and tyre gains; 1 = factory.</summary>
+        public float PowerGain { get; private set; } = 1f;
+        public float BatteryGain { get; private set; } = 1f;
+        public float BrakeGain { get; private set; } = 1f;
+        public float GripGain { get; private set; } = 1f;
+
+        /// <summary>Usable battery capacity (Wh), with the Custom Lab battery.</summary>
+        public float CapacityWh => spec != null ? spec.batteryWh * BatteryGain : 0f;
+
+        public float TyreGrip => spec != null ? spec.tireGrip * GripGain : 1f;
+
+        public void ApplyUpgrades(float power, float battery, float brakes, float grip)
+        {
+            float fill = CapacityWh > 0f ? BatteryWh / CapacityWh : 1f;
+            PowerGain = Mathf.Clamp(power, 1f, 1.5f);
+            BatteryGain = Mathf.Clamp(battery, 1f, 2f);
+            BrakeGain = Mathf.Clamp(brakes, 1f, 1.6f);
+            GripGain = Mathf.Clamp(grip, 1f, 1.3f);
+            // the charge level is kept when the pack gets bigger
+            BatteryWh = Mathf.Clamp01(fill) * CapacityWh;
+        }
         public float TripMeters { get; private set; }
         public float RollDegrees { get; private set; }
         /// <summary>Nose up is positive (read from the transform, so it is valid even when parked).</summary>
@@ -346,7 +370,7 @@ namespace ElectricRide.Scooter
             if (kinematic || !HasRider) Park();
         }
 
-        public void RefillBattery() => BatteryWh = spec != null ? spec.batteryWh : 0f;
+        public void RefillBattery() => BatteryWh = CapacityWh;
 
         public ScooterTuning GetTuning() => new ScooterTuning
         {
@@ -416,11 +440,11 @@ namespace ElectricRide.Scooter
             float battery = BatteryWh > 0f ? 1f : 0f;
             float motors = singleMotor && spec.drive == DriveLayout.Dual ? 0.5f : 1f;
             float drive = MotorModel.DriveForce(spec, throttle, Mathf.Max(0f, ForwardSpeed), CurrentLimitKmh / 3.6f, battery,
-                accelerationSetting * motors, powerSetting * motors);
+                accelerationSetting * motors * PowerGain, powerSetting * motors * PowerGain);
             if (powered && input.reverse && throttle < 0.05f && ForwardSpeed < 0.4f)
                 drive = -Mathf.Clamp01((1.2f + ForwardSpeed) / 0.4f) * 70f;
 
-            float brake = HasRider ? Mathf.Clamp01(input.brake) * spec.brakeForceN * BrakeEfficiency : 0f;
+            float brake = HasRider ? Mathf.Clamp01(input.brake) * spec.brakeForceN * BrakeGain * BrakeEfficiency : 0f;
             // gentle motor braking when coasting
             if (powered && throttle < 0.02f && brake <= 0f && ForwardSpeed > 1f)
                 brake = spec.brakeForceN * 0.04f * (1f + spec.regenStrength * regenSetting);
@@ -479,7 +503,9 @@ namespace ElectricRide.Scooter
             float elec = powered ? MotorModel.ElectricalPower(drive, speedAbs) : 0f;
             BatteryWh = Mathf.Max(0f, BatteryWh - elec * dt / 3600f);
             if (brake > 0f && speedAbs > 1f)
-                BatteryWh = Mathf.Min(spec.batteryWh, BatteryWh + spec.regenStrength * regenSetting * brake * speedAbs * 0.25f * dt / 3600f);
+                BatteryWh = Mathf.Min(CapacityWh, BatteryWh + spec.regenStrength * regenSetting * brake * speedAbs * 0.25f * dt / 3600f);
+            // the administrator's endless battery (menu admin)
+            if (HasRider && Core.AdminPowers.InfiniteBattery) BatteryWh = CapacityWh;
             if (Front.grounded || Rear.grounded) TripMeters += speedAbs * dt;
         }
 
@@ -524,7 +550,7 @@ namespace ElectricRide.Scooter
 
             // lateral grip: cancel the side slip, limited by the tyres
             float load = Front.load + Rear.load;
-            float maxLat = spec.tireGrip * load;
+            float maxLat = TyreGrip * load;
             float needed = -SideSlipSpeed * Body.mass / dt * 0.9f;
             float fLat = Mathf.Clamp(needed, -maxLat, maxLat);
             Body.AddForceAtPosition(side * fLat, com, ForceMode.Force);
@@ -700,7 +726,7 @@ namespace ElectricRide.Scooter
             Vector3 pv = Body.GetPointVelocity(w.contactPoint);
             float vLong = Vector3.Dot(pv, wheelFwd);
             float massShare = Body.mass * 0.5f;
-            float maxF = spec.tireGrip * w.load;
+            float maxF = TyreGrip * w.load;
 
             // drive minus brakes and rolling resistance (never reversing the wheel)
             float resist = brakeForce + spec.rollingResistance * w.load;

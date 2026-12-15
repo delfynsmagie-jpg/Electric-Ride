@@ -80,6 +80,22 @@ namespace ElectricRide.Tests
             {
                 var a = ScooterMeshAsset.Load(s.id);
                 int tris0 = 0, tris1 = 0;
+                // what is on screen at once: the fixed parts plus, for each Custom Lab slot,
+                // its heaviest option (only one option of a slot is shown)
+                var heaviest = new System.Collections.Generic.Dictionary<string, int>();
+                foreach (var p in a.parts)
+                {
+                    if (!ScooterParts.ParseVariant(p.name, out var slot, out _)) continue;
+                    int t = 0;
+                    for (int sub = 0; sub < p.mesh.subMeshCount; sub++) t += p.mesh.GetTriangles(sub).Length / 3;
+                    string key = slot + "_" + p.lod + (p.name.StartsWith("rear_") ? "_rear" : "");
+                    heaviest.TryGetValue(key, out int prevMax);
+                    heaviest[key] = Mathf.Max(prevMax, t);
+                }
+                foreach (var kv in heaviest)
+                {
+                    if (kv.Key.Contains("_0")) tris0 += kv.Value; else tris1 += kv.Value;
+                }
                 foreach (var p in a.parts)
                 {
                     var v = p.mesh.vertices;
@@ -95,10 +111,12 @@ namespace ElectricRide.Tests
                             total++;
                             if (Vector3.Dot(face, n[t[i]] + n[t[i + 1]] + n[t[i + 2]]) > 0f) agree++;
                         }
+                        if (ScooterParts.ParseVariant(p.name, out _, out _)) continue;
                         if (p.lod == 0) tris0 += t.Length / 3; else tris1 += t.Length / 3;
                     }
                     Assert.Greater(agree, total * 0.97f, s.id + " " + p.name + " winding matches the normals");
                 }
+                Debug.Log($"[Test] {s.id}: at most {tris0} triangles close up, {tris1} far away");
                 Assert.Less(tris0, 70000, s.id + " close-up triangle budget");
                 Assert.Less(tris1, 22000, s.id + " distant triangle budget");
             }

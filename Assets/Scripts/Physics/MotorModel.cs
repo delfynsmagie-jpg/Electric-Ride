@@ -72,7 +72,7 @@ namespace ElectricRide.Dynamics
         {
             float total = spec.massKg + riderMassKg;
             float v = 0.1f;
-            for (int i = 0; i < 4000; i++)
+            for (int i = 0; i < 6000; i++)
             {
                 float net = DriveForce(spec, 1f, v, 0f) - AeroDrag(spec, v) - RollingResistance(spec, total);
                 if (net <= 0f) break;

@@ -283,8 +283,41 @@ namespace ElectricRide.EditorTools
             var custom = profile.GetCustomization("volt_s1");
             custom.rims = 4; custom.grips = 2; custom.accent = 1;
             profile.SetCustomization(custom);
-            menus.OpenCustomLab();
+            menus.OpenCustomLab(0, 0);
             RenderUI(cam, dir, "36_custom_lab", menus.GetComponent<Canvas>(), showcase);
+            // real parts on the model: rim design, mirrors, windscreen, phone mount, top case
+            custom = profile.GetCustomization("volt_s1");
+            custom.rimDesign = 3; custom.mirrors = 1; custom.windscreen = 1; custom.phoneMount = 1; custom.rear = 1;
+            profile.SetCustomization(custom);
+            if (ShopDirector.Current != null) ShopDirector.Current.RefreshStage("custom");
+            menus.OpenCustomLab(1, 4);
+            RenderUI(cam, dir, "36b_custom_lab_pieces", menus.GetComponent<Canvas>(), showcase);
+            // turned and zoomed by hand, on the performance page
+            menus.OrbitTurn(75f, 10f);
+            menus.OrbitZoomBy(0.62f);
+            menus.OpenCustomLab(2, 0);
+            RenderUI(cam, dir, "36c_custom_lab_performances_zoom", menus.GetComponent<Canvas>(), showcase);
+            menus.Close();
+
+            // the owner's screens (with the tests' code: the real one is not in the project)
+            OwnerAccess.UseTestVault("000102030405060708090a0b0c0d0e0f", "ee256cb1b83f073c9ec14c4ecc9e787d290e95ab11374192c8278a9bdfed880b", 1000);
+            OwnerAccess.Lock();
+            menus.OpenOwnerCode();
+            RenderUI(cam, dir, "50_acces_proprietaire", menus.GetComponent<Canvas>(), null);
+            OwnerAccess.TryUnlock("test-code 42");
+            AdminActions.GrantAdminScooter(profile);
+            string[] adminShots = { "51_admin_ressources", "52_admin_trottinettes", "53_admin_pouvoirs", "54_admin_teleportation" };
+            for (int i = 0; i < adminShots.Length; i++)
+            {
+                menus.OpenAdmin(i);
+                RenderUI(cam, dir, adminShots[i], menus.GetComponent<Canvas>(), null);
+            }
+            menus.OpenPhone();
+            RenderUI(cam, dir, "55_telephone_admin", menus.GetComponent<Canvas>(), null);
+            menus.Close();
+            OwnerAccess.Lock();
+            OwnerAccess.UseRealVault();
+            AdminActions.RevokeFrom(profile);
             menus.OpenPetShop();
             RenderUI(cam, dir, "41_animalerie_adoption", menus.GetComponent<Canvas>(), showcase);
             profile.SetCustomization(ScooterCustomization.Factory("volt_s1"));
@@ -365,6 +398,27 @@ namespace ElectricRide.EditorTools
             Shot(cam, dir, "49_burn", burner.transform.position + new Vector3(-2.6f, 1.3f, -3.2f), burner.transform.position + new Vector3(-0.4f, 0.6f, 0f), 50f);
             UnityEngine.Object.DestroyImmediate(burnRider.gameObject);
             UnityEngine.Object.DestroyImmediate(burner.gameObject);
+
+            // the administrator's competition scooter, then a Storm GT with Custom Lab parts
+            Vector3 studio3 = new Vector3(5.5f, 0f, -82f);
+            var gp = ScooterFactory.Create(ScooterCatalog.Get(ScooterCatalog.AdminId), studio3, Quaternion.Euler(0f, 145f, 0f), true, false);
+            gp.SetPower(true);
+            RefreshScooter(gp, true);
+            Shot(cam, dir, "56_sovereign_gp", studio3 + new Vector3(1.45f, 0.8f, -0.75f), studio3 + new Vector3(0f, 0.52f, 0f), 42f);
+            Shot(cam, dir, "57_sovereign_gp_cote", studio3 + new Vector3(-2.2f, 0.65f, -0.35f), studio3 + new Vector3(0f, 0.55f, 0f), 42f);
+            Shot(cam, dir, "57b_sovereign_gp_avant", studio3 + new Vector3(-0.9f, 0.75f, -1.45f), studio3 + new Vector3(0f, 0.6f, 0f), 40f);
+            var gpRider = PlayerController.Create(gp.transform.position, gp.transform.rotation, ClothesCatalog.For(null));
+            Mount(gpRider, gp);
+            Shot(cam, dir, "58_sovereign_gp_pilote", studio3 + new Vector3(2.2f, 1.3f, -1.6f), studio3 + new Vector3(0f, 0.9f, 0f), 46f);
+            UnityEngine.Object.DestroyImmediate(gpRider.gameObject);
+            UnityEngine.Object.DestroyImmediate(gp.gameObject);
+            var kit = ScooterCustomization.Factory("storm_gt");
+            kit.rimDesign = 1; kit.mirrors = 2; kit.windscreen = 2; kit.phoneMount = 1; kit.rear = 2; kit.rims = 3;
+            Vector3 studio4 = new Vector3(5.5f, 0f, -94f);
+            var equipped = ScooterFactory.CreateDisplay(ScooterCatalog.Get("storm_gt"), studio4, Quaternion.Euler(0f, 145f, 0f), kit, true);
+            RefreshScooter(equipped, true);
+            Shot(cam, dir, "59_pieces_storm_gt", studio4 + new Vector3(1.5f, 0.95f, -0.8f), studio4 + new Vector3(0f, 0.6f, 0f), 44f);
+            UnityEngine.Object.DestroyImmediate(equipped.gameObject);
 
             board.Abandon();
             UnityEngine.Object.DestroyImmediate(board.gameObject);

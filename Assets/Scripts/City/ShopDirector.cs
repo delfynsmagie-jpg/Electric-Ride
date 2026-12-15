@@ -40,6 +40,8 @@ namespace ElectricRide.City
             public ScooterController onStage;
             public string stageId;
             public bool rotateStage;
+            /// <summary>The player turns the turntable with a finger (no automatic rotation).</summary>
+            public bool userControl;
             public RiderAnimator staff;
             public Interactable counter;
             public bool active;
@@ -150,15 +152,16 @@ namespace ElectricRide.City
                 var disc = new GameObject("Stage").transform;
                 disc.SetParent(s.root.transform, false);
                 disc.SetPositionAndRotation(L.stage.position, L.stage.rotation);
-                if (L.id == "showroom")
+                if (L.id == "showroom" || L.id == "custom")
                 {
-                    // the turntable disc itself (the base is part of the city mesh)
+                    // the white turntable disc (the base is part of the city mesh); in the
+                    // Custom Lab it sits on the lift
                     var md = new MeshData();
-                    md.AddCylinder(Vector3.zero, L.stageRadius, 0.06f, 48, Quaternion.identity);
+                    md.AddCylinder(Vector3.zero, L.stageRadius - (L.id == "custom" ? 0.12f : 0f), DiscHeight, 56, Quaternion.identity);
                     var go = new GameObject("Disc");
                     go.transform.SetParent(disc, false);
                     go.AddComponent<MeshFilter>().sharedMesh = md.ToMesh("TurntableDisc");
-                    go.AddComponent<MeshRenderer>().sharedMaterial = MaterialLibrary.Lit("turntable_top", new Color(0.13f, 0.13f, 0.14f), 0.85f, 0.3f);
+                    go.AddComponent<MeshRenderer>().sharedMaterial = TurntableMaterial;
                     s.rotateStage = true;
                 }
                 s.stage = disc;
@@ -429,10 +432,32 @@ namespace ElectricRide.City
             var spec = ScooterCatalog.Get(specId);
             if (spec == null) return;
             if (s.onStage != null) Kill(s.onStage.gameObject);
-            var display = ScooterFactory.CreateDisplay(spec, s.stage.position + Vector3.up * 0.06f, s.stage.rotation, look, true);
+            var display = ScooterFactory.CreateDisplay(spec, s.stage.position + Vector3.up * DiscHeight, s.stage.rotation, look, true);
             display.transform.SetParent(s.stage, true);
             s.onStage = display;
             s.stageId = specId;
+        }
+
+        /// <summary>Height of the turntable discs (the models stand on top).</summary>
+        public const float DiscHeight = 0.06f;
+
+        public static Material TurntableMaterial => MaterialLibrary.Lit("turntable_white", new Color(0.93f, 0.93f, 0.94f), 0.78f, 0.05f);
+
+        /// <summary>Yaw of a stage (degrees), for the finger controls.</summary>
+        public float StageYaw(string shopId)
+        {
+            var s = Get(shopId);
+            return s != null && s.stage != null ? s.stage.eulerAngles.y : 0f;
+        }
+
+        /// <summary>Turns a stage by hand: the automatic rotation stops while the panel is open.</summary>
+        public void SetStageYaw(string shopId, float yaw)
+        {
+            var s = Get(shopId);
+            if (s == null || s.stage == null) return;
+            s.userControl = true;
+            if (presenting == s) presenting = null;
+            s.stage.rotation = Quaternion.Euler(0f, yaw, 0f);
         }
 
         /// <summary>The Custom Lab lift shows the player's scooter in service, with its paint.</summary>
@@ -442,7 +467,7 @@ namespace ElectricRide.City
             var profile = PlayerProfile.Ensure();
             var spec = ScooterCatalog.Get(profile.currentScooter) ?? ScooterCatalog.Starter;
             if (s.onStage != null) Kill(s.onStage.gameObject);
-            s.onStage = ScooterFactory.CreateDisplay(spec, s.stage.position, s.stage.rotation, null, true);
+            s.onStage = ScooterFactory.CreateDisplay(spec, s.stage.position + Vector3.up * DiscHeight, s.stage.rotation, null, true);
             s.onStage.transform.SetParent(s.stage, true);
             s.stageId = spec.id;
         }
@@ -455,7 +480,7 @@ namespace ElectricRide.City
             var spec = ScooterCatalog.Get(specId);
             if (spec == null) return;
             if (s.onStage != null) Kill(s.onStage.gameObject);
-            s.onStage = ScooterFactory.CreateDisplay(spec, s.stage.position, s.stage.rotation, null, true);
+            s.onStage = ScooterFactory.CreateDisplay(spec, s.stage.position + Vector3.up * DiscHeight, s.stage.rotation, null, true);
             s.onStage.transform.SetParent(s.stage, true);
             s.stageId = spec.id;
         }
@@ -560,7 +585,8 @@ namespace ElectricRide.City
                     if (s.doorLeft != null) s.doorLeft.position = s.doorLeftClosed - s.doorSlide * e;
                     if (s.doorRight != null) s.doorRight.position = s.doorRightClosed + s.doorSlide * e;
                 }
-                if (s.rotateStage && s.stage != null)
+                if (s.userControl && !ThirdPersonCamera.InShowcase) s.userControl = false;
+                if (s.rotateStage && s.stage != null && !s.userControl)
                 {
                     if (presenting == s && ThirdPersonCamera.InShowcase)
                     {

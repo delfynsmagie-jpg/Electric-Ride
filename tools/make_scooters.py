@@ -101,7 +101,7 @@ def load_catalog():
             stem=pos[17].split(".")[1], f_travel=_num(pos[18]), r_travel=_num(pos[19]),
             body=_color(pos[23]), accent=_color(pos[24]), deck=_color(pos[25]),
             offroad=kw.get("offroad") == "true", dual_lights=kw.get("dualLights") == "true",
-            turn=kw.get("turn") == "true",
+            turn=kw.get("turn") == "true", admin=kw.get("admin") == "true",
         )
         s["deck_t"] = 0.045 + (0.09 - 0.045) * (cat - 1) / 4.0
         s["deck_l"] = s["wb"] - s["wheel_r"] * 2.0 - 0.07
@@ -142,6 +142,11 @@ MATERIALS = {
     # own slots so the Custom Lab can repaint them: wheel rims and spokes, handlebar grips
     "rim": ((0.62, 0.63, 0.65), 1.0, 0.32, 0),
     "grip": ((0.03, 0.03, 0.032), 0.0, 0.7, 0),
+    "gold": ((0.83, 0.6, 0.2), 1.0, 0.25, 0),
+    "carbon": ((0.045, 0.045, 0.05), 0.3, 0.3, 0),
+    "visor": ((0.12, 0.14, 0.16), 0.0, 0.05, 0),
+    "mirror": ((0.85, 0.87, 0.9), 1.0, 0.04, 0),
+    "phone_screen": ((0.02, 0.04, 0.07), 0.0, 0.1, 0),
 }
 
 
@@ -159,6 +164,9 @@ def make_materials(spec):
             c = spec["accent"] if spec["cat"] >= 3 else (0.05, 0.05, 0.055)
         elif name == "spring":
             c = spec["accent"]
+        elif name == "rim" and spec.get("admin"):
+            c = MATERIALS["gold"][0]
+            met, rough = 1.0, 0.25
         elif name == "rim" and spec["cat"] >= 3:
             c = (0.025, 0.025, 0.028)
         bsdf.inputs["Base Color"].default_value = (c[0], c[1], c[2], 1)
@@ -460,6 +468,41 @@ def text_mesh(name, text, size, center, facing="+X", depth=0.0008, font_path=Non
     return out
 
 
+def solidify(obj, thickness, offset=-1.0):
+    """Gives an open shell a thickness, so it is seen from both sides."""
+    vl = bpy.context.view_layer
+    for o in vl.objects:
+        o.select_set(False)
+    vl.objects.active = obj
+    obj.select_set(True)
+    mod = obj.modifiers.new("solid", "SOLIDIFY")
+    mod.thickness = thickness
+    mod.offset = offset
+    mod.use_even_offset = True
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    obj.select_set(False)
+    return obj
+
+
+def grid_surface(name, rows, cols, point):
+    """Quad grid through point(i, j) for i in 0..rows, j in 0..cols."""
+    bm = bmesh.new()
+    vs = [[bm.verts.new(point(i, j)) for j in range(cols + 1)] for i in range(rows + 1)]
+    for i in range(rows):
+        for j in range(cols):
+            bm.faces.new((vs[i][j], vs[i][j + 1], vs[i + 1][j + 1], vs[i + 1][j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return mesh_obj(name, bm)
+
+
+def oriented_lathe(name, profile, segments, pos, direction):
+    """A small lathe (lamp, mirror head) built around +Z and turned to face a direction."""
+    o = lathe(name, profile, segments, (0, 0, 0), "Z", cap=False)
+    m = Matrix.Translation(Vector(pos)) @ Vector((0, 0, 1)).rotation_difference(Vector(direction).normalized()).to_matrix().to_4x4()
+    o.data.transform(m)
+    return o
+
+
 def join(objs, name):
     objs = [o for o in objs if o is not None]
     if len(objs) == 1:
@@ -486,6 +529,9 @@ def transform(obj, m):
 
 def tread_pattern(spec):
     """Returns (bands, segments, groove(i_angle, j_band) -> bool) for the tread heightfield."""
+    if spec.get("admin"):
+        # racing slick: smooth, two thin circumferential grooves
+        return 10, 160, lambda i, j: j in (3, 6)
     if spec["offroad"] or spec["cat"] >= 4:
         lugs, per = (22, 5) if spec["cat"] < 5 else (24, 5)
         bands, segs = 10, lugs * per
@@ -646,37 +692,14 @@ def build_wheel(B, name, center, hub_motor, front):
         bolt = join(bolts, name + "_bolts")
         finish(bolt, 0)
         B.add(bolt, "steel", lod=0)
-        # rim to motor: short split spokes
-        spokes = []
-        n = 6 if s["cat"] <= 2 else 10
-        for k in range(n):
-            a = 2 * math.pi * k / n
-            d = Vector((0, math.cos(a), math.sin(a)))
-            t = Vector((0, -math.sin(a), math.cos(a)))
-            p0, p1 = c + d * (hr - 0.003), c + d * (rim_r - 0.01)
-            spokes.append(box(name + "_spoke", (w * 0.5, (p1 - p0).length, 0.011),
-                              (p0 + p1) / 2, Matrix((Vector((1, 0, 0)), d, t)).transposed()))
-        sp = join(spokes, name + "_spokes")
-        finish(sp, 0.0015)
-        B.add(sp, "rim")
+        r_in = hr - 0.003
     else:
         # lightweight front hub with 5 twin spokes
         hub = lathe(name + "_hub", [(0.008, -w * 0.4), (0.026, -w * 0.4), (0.03, -w * 0.3), (0.03, w * 0.3),
                                      (0.026, w * 0.4), (0.008, w * 0.4)], 32, center, "X", cap=True)
         finish(hub, 0.001)
         B.add(hub, "alu")
-        spokes = []
-        for k in range(5):
-            for off in (-0.09, 0.09):
-                a = 2 * math.pi * k / 5 + off
-                d = Vector((0, math.cos(a), math.sin(a)))
-                t = Vector((0, -math.sin(a), math.cos(a)))
-                p0, p1 = c + d * 0.026, c + d * (rim_r - 0.01)
-                spokes.append(box(name + "_spoke", (w * 0.22, (p1 - p0).length, 0.008),
-                                  (p0 + p1) / 2, Matrix((Vector((1, 0, 0)), d, t)).transposed()))
-        sp = join(spokes, name + "_spokes")
-        finish(sp, 0.0015)
-        B.add(sp, "rim")
+        r_in = 0.026
     # axle nuts
     nuts = [cylinder(name + "_nut", 0.009, 0.01, c + Vector((sx * (w * 0.5 + 0.006), 0, 0)), "X", 6) for sx in (-1, 1)]
     nut = join(nuts, name + "_nuts")
@@ -686,7 +709,106 @@ def build_wheel(B, name, center, hub_motor, front):
     disc_r = min(rim_r * 0.95, r * 0.6)
     x = -(w * 0.5 + 0.007)
     build_disc(B, name, c + Vector((x, 0, 0)), disc_r, s["cat"])
-    return objs
+    return dict(c=c, w=w, rim_r=rim_r, r_in=r_in, motor=hub_motor, cat=s["cat"])
+
+
+RIM_DESIGNS = 4     # 0 = factory, 1 = star, 2 = fine spokes, 3 = turbine (Custom Lab)
+
+
+def _ring_poly(c, pts_polar):
+    """[(radius, angle)] around the wheel centre -> [(y, z)] for extrude_profile."""
+    return [(c.y + rr * math.cos(a), c.z + rr * math.sin(a)) for (rr, a) in pts_polar]
+
+
+def build_spokes(B, name, info, design):
+    """Spokes between the hub (or the hub motor) and the rim, in one of the Custom Lab designs."""
+    c, w, rim_r, r_in, motor = info["c"], info["w"], info["rim_r"], info["r_in"], info["motor"]
+    R = rim_r - 0.008                    # sinks into the rim barrel
+    xw = w * (0.25 if motor else 0.12)   # half width across the wheel
+    objs, lows = [], []
+    if design == 0:
+        # factory: short split spokes on hub motors, 5 twin spokes on a plain hub
+        if motor:
+            n = 6 if info["cat"] <= 2 else 10
+            for k in range(n):
+                a = 2 * math.pi * k / n
+                d = Vector((0, math.cos(a), math.sin(a)))
+                t = Vector((0, -math.sin(a), math.cos(a)))
+                p0, p1 = c + d * r_in, c + d * (rim_r - 0.01)
+                objs.append(box(name + "_spoke", (w * 0.5, (p1 - p0).length, 0.011),
+                                (p0 + p1) / 2, Matrix((Vector((1, 0, 0)), d, t)).transposed()))
+        else:
+            for k in range(5):
+                for off in (-0.09, 0.09):
+                    a = 2 * math.pi * k / 5 + off
+                    d = Vector((0, math.cos(a), math.sin(a)))
+                    t = Vector((0, -math.sin(a), math.cos(a)))
+                    p0, p1 = c + d * r_in, c + d * (rim_r - 0.01)
+                    objs.append(box(name + "_spoke", (w * 0.22, (p1 - p0).length, 0.008),
+                                    (p0 + p1) / 2, Matrix((Vector((1, 0, 0)), d, t)).transposed()))
+        sp = join(objs, name + "_spokes")
+        finish(sp, 0.0015)
+        B.add(sp, "rim")
+        return
+    if design == 1:
+        # star: five wide Y spokes splitting before the rim
+        hw_t, hw_a, spread = 0.1 * R, 0.05 * R, math.radians(15)
+        r_mid = r_in + (R - r_in) * (0.42 if not motor else 0.3)
+        r_c = r_mid + (R - r_mid) * 0.35
+        for k in range(5):
+            a0 = 2 * math.pi * k / 5
+            poly = [(r_in, a0 - hw_t / r_in), (r_mid, a0 - hw_t / r_mid),
+                    (R, a0 - spread - hw_a / R), (R, a0 - spread + hw_a / R), (r_c, a0),
+                    (R, a0 + spread - hw_a / R), (R, a0 + spread + hw_a / R),
+                    (r_mid, a0 + hw_t / r_mid), (r_in, a0 + hw_t / r_in)]
+            o = extrude_profile(name + "_star", _ring_poly(c, poly), c.x - xw, c.x + xw)
+            finish(o, min(0.002, xw * 0.2), segments=2, angle_limit=30)
+            objs.append(o)
+            lo = extrude_profile(name + "_star1", _ring_poly(c, poly), c.x - xw, c.x + xw)
+            finish(lo, 0, smooth_angle=30)
+            lows.append(lo)
+    elif design == 2:
+        # fine spokes laced tangentially, alternating sides
+        n = 16
+        for k in range(n):
+            a = 2 * math.pi * k / n
+            lean = 0.32 if k % 2 == 0 else -0.32
+            side = (1 if (k // 2) % 2 == 0 else -1) * xw * 0.55
+            p0 = c + Vector((side, math.cos(a) * r_in, math.sin(a) * r_in))
+            p1 = c + Vector((side * 0.3, math.cos(a + lean) * R, math.sin(a + lean) * R))
+            o = oriented_cylinder(name + "_wire", p0, p1, 0.0026 if not motor else 0.0032, 8)
+            finish(o, 0)
+            objs.append(o)
+            nip = oriented_cylinder(name + "_nipple", p1 - (p1 - p0).normalized() * 0.008, p1, 0.0042, 8)
+            finish(nip, 0)
+            objs.append(nip)
+    else:
+        # turbine: seven curved blades
+        n, sweep, steps = 7, 0.75, 9
+        for k in range(n):
+            a0 = 2 * math.pi * k / n
+            left, right = [], []
+            for i in range(steps + 1):
+                t = i / steps
+                rr = r_in + (R - r_in) * t
+                a = a0 + sweep * (t ** 1.3)
+                hw = (0.11 - 0.05 * t) * R
+                left.append((rr, a - hw / rr))
+                right.append((rr, a + hw / rr))
+            o = extrude_profile(name + "_blade", _ring_poly(c, left + list(reversed(right))), c.x - xw * 0.85, c.x + xw * 0.85)
+            finish(o, min(0.0018, xw * 0.2), segments=2, angle_limit=30)
+            objs.append(o)
+            lo = extrude_profile(name + "_blade1", _ring_poly(c, left + list(reversed(right))), c.x - xw * 0.85, c.x + xw * 0.85)
+            finish(lo, 0, smooth_angle=30)
+            lows.append(lo)
+    sp = join(objs, name + "_spokes")
+    if lows:
+        # bevelled close up; the distant version keeps the plain outline (decimating thin
+        # bevelled blades would flip faces)
+        B.add(sp, "rim", lod=0)
+        B.add(join(lows, name + "_spokes1"), "rim", lod=1)
+    else:
+        B.add(sp, "rim")
 
 
 def build_disc(B, name, c, R, cat):
@@ -797,6 +919,9 @@ def build_scooter(s):
     rear_susp, front_susp = s["rear_susp"], s["front_susp"]
     deck_front, deck_rear = dl / 2, -dl / 2
     bottom = dh - dt
+    race = bool(s.get("admin"))
+    dark = "carbon" if race else "black"
+    kick_end = None
 
     # ------------------------------------------------------------------ body
     B.part("body")
@@ -823,7 +948,7 @@ def build_scooter(s):
         # battery belly and under-glow
         belly = extrude_plan("belly", rounded_rect(dw * 0.82, dl * 0.8, 0.025, 5, 0, -0.01), bottom - 0.03 - 0.01 * t01, bottom + 0.002)
         finish(belly, 0.006, segments=3)
-        B.add(belly, "black")
+        B.add(belly, dark)
         for sx in (-1, 1):
             g = box("glow", (0.004, dl * 0.68, 0.004), (sx * dw * 0.36, -0.01, bottom - 0.032 - 0.01 * t01))
             B.add(g, "glow")
@@ -892,7 +1017,7 @@ def build_scooter(s):
     fender = lathe("rfender", fprof, 28, fender_c, "X", angle0=fa0, angle1=fa1)
     # lathe angle 0 = +Y (forward), 90 = up: fender from the top-front round to the back
     finish(fender, 0.0015, smooth_angle=40)
-    B.add(fender, "paint" if fam != "sport" else "black")
+    B.add(fender, "paint" if fam != "sport" else dark)
     ta = math.radians(160)
     tail_p = fender_c + Vector((0, math.cos(ta), math.sin(ta))) * (fender_r + 0.006)
     tail = box("tail", (fw * 0.7, 0.012, 0.022), tail_p, Matrix.Rotation(-(math.pi - ta), 3, "X"))
@@ -935,6 +1060,7 @@ def build_scooter(s):
         finish(mt, 0.006, segments=2)
         B.add(mt, "black")
         B.meta["spring_top"] = to_unity(top)
+        kick_end = (y1 + 0.02, kz - 0.006)
         B.meta["spring_bottom"] = (0.0, 0.02, 0.06)
 
     # ------------------------------------------------------------------ kickstand (left side)
@@ -1153,6 +1279,8 @@ def build_scooter(s):
         br = box("lbr", (0.025, 0.035, 0.02), hp - fwd * 0.03, Matrix((right, fwd, axis)).transposed())
         finish(br, 0.004)
         B.add(br, "black")
+    elif race:
+        hp = build_race_front(B, s, A, right, fwd, axis, crown_d, bar_d, lamp, light_dir)
     else:
         for sx in (-1, 1):
             p = A(bar_d - 0.11) + fwd * 0.06 + right * sx * 0.055
@@ -1196,6 +1324,9 @@ def build_scooter(s):
                       @ Matrix((right, fwd, axis)).transposed().to_4x4() @ Matrix.Rotation(math.pi / 2, 4, "Y") @ Matrix.Rotation(-math.pi / 2, 4, "Y") @ Matrix.Rotation(math.pi / 2, 4, "Y"))
     B.add(tx, "accent", lod=0)
 
+    # Custom Lab accessories carried by the handlebar
+    build_steer_accessories(B, s, hubF, steer_axes, A, right, fwd, axis, half, gl, gy, gz, bar_d, tube, fam, race)
+
     # ------------------------------------------------------------------ front wheel parts
     B.part("fork_lower", hubF, steer_axes)
     for sx in (-1, 1):
@@ -1220,7 +1351,7 @@ def build_scooter(s):
               (ffr, ffw / 2), (ffr - 0.003, ffw / 2), (ffr + 0.001, 0), (ffr - 0.003, -ffw / 2)]
     ffender = lathe("ffender", fprof2, 24, hubF, "X", angle0=math.radians(30), angle1=math.radians(150))
     finish(ffender, 0.0015, smooth_angle=40)
-    B.add(ffender, "paint" if fam != "sport" else "black")
+    B.add(ffender, "paint" if fam != "sport" else dark)
     for sx in (-1, 1):
         rf = box("frefl", (0.003, 0.03, 0.012), hubF + Vector((sx * (legx + 0.008), 0.0, r * 0.5)))
         finish(rf, 0.001)
@@ -1228,13 +1359,19 @@ def build_scooter(s):
     disc_r = min((r - r * (0.46 if s["offroad"] else 0.40)) * 0.95, r * 0.6)
     build_caliper(B, "fcal", hubF, disc_r, w, cat, True)
     B.part("front_wheel", hubF)
-    build_wheel(B, "fw", hubF, s["drive"] in ("Front", "Dual"), True)
+    fw_info = build_wheel(B, "fw", hubF, s["drive"] in ("Front", "Dual"), True)
+    for k in range(RIM_DESIGNS):
+        B.part("front_spokes_%d" % k, hubF)
+        build_spokes(B, "fs%d" % k, fw_info, k)
 
     # ------------------------------------------------------------------ rear wheel parts
     B.part("rear_static", hubR)
     build_caliper(B, "rcal", hubR, disc_r, w, cat, False)
     B.part("rear_wheel", hubR)
-    build_wheel(B, "rw", hubR, s["drive"] in ("Rear", "Dual"), False)
+    rw_info = build_wheel(B, "rw", hubR, s["drive"] in ("Rear", "Dual"), False)
+    for k in range(RIM_DESIGNS):
+        B.part("rear_spokes_%d" % k, hubR)
+        build_spokes(B, "rs%d" % k, rw_info, k)
     if rear_susp:
         piv = Vector((0, deck_rear + 0.06, dh - dt - 0.005))
         B.part("rear_arm")
@@ -1273,7 +1410,272 @@ def build_scooter(s):
         res = cylinder("reservoir", 0.008, L * 0.45, (0.02, 0, L * 0.7), "Z", 14)
         finish(res, 0.0015)
         B.add(res, "accent")
+    build_rear_accessories(B, s, hubR, deck_rear, dh, dw, r, legx, rear_susp, kick_end)
     return B
+
+
+RACE_FAIRING = [(0.072, 0.0), (0.1, 0.06), (0.124, 0.18), (0.134, 0.34), (0.128, 0.5), (0.106, 0.65), (0.074, 0.79),
+                (0.036, 0.93), (0.0, 1.0)]
+RACE_LAT = 0.9       # a little narrower than it is deep
+
+
+def _fairing_radius(f):
+    pts = RACE_FAIRING
+    f = max(0.0, min(1.0, f))
+    for (r0, a0), (r1, a1) in zip(pts, pts[1:]):
+        if a0 <= f <= a1:
+            t = (f - a0) / max(1e-6, a1 - a0)
+            return r0 + (r1 - r0) * t
+    return 0.0
+
+
+def build_race_front(B, s, A, right, fwd, axis, crown_d, bar_d, lamp, light_dir):
+    """The competition nose: a fairing around the fork, twin headlights, a tinted visor, ADMIN lettering."""
+    s_base = crown_d + 0.035
+    L = (bar_d - 0.07) - s_base
+    frame = Matrix((right, fwd, axis)).transposed().to_4x4()
+    # lathe around +Z: angle 0 = +X -> turned to face forward, the lateral half squashed
+    shape = Matrix.Rotation(math.pi / 2, 4, "Z") @ Matrix.Scale(RACE_LAT, 4, Vector((0, 1, 0)))
+    prof = [(rr, f * L) for (rr, f) in RACE_FAIRING]
+    fair = lathe("rfair", prof, 40, (0, 0, 0), "Z", angle0=math.radians(-108), angle1=math.radians(108))
+    fair.data.transform(Matrix.Translation(A(s_base)) @ frame @ shape)
+    solidify(fair, 0.004)
+    finish(fair, 0, smooth_angle=60)
+    B.add(fair, "paint")
+    # gold band around the nose
+    f0, f1 = 0.1, 0.122
+    band = lathe("rband", [(_fairing_radius(f0) + 0.0012, f0 * L), (_fairing_radius(f1) + 0.0012, f1 * L)], 40, (0, 0, 0), "Z",
+                 angle0=math.radians(-108), angle1=math.radians(108))
+    band.data.transform(Matrix.Translation(A(s_base)) @ frame @ shape)
+    solidify(band, 0.0012)
+    finish(band, 0, smooth_angle=60)
+    B.add(band, "accent")
+    # twin headlights set into the nose
+    fl = 0.4
+    s_l, r_l = s_base + fl * L, _fairing_radius(fl)
+    for sx in (-1, 1):
+        lat = 0.054
+        sin_t = min(0.95, lat / (RACE_LAT * r_l))
+        f_surf = r_l * math.sqrt(1 - sin_t * sin_t)
+        lamp(A(s_l) + fwd * (f_surf + 0.003) + right * sx * lat, 0.031, light_dir, 0.035)
+    hp = A(s_l) + fwd * (r_l + 0.004)
+    # tinted visor rising from the nose to just above the bar
+    s_v0, s_v1 = s_base + 0.66 * L, bar_d + 0.1
+    rows, cols = 10, 12
+
+    def visor_pt(i, j):
+        t = i / rows
+        u = j / cols * 2 - 1
+        if t > 0.55:
+            half_w = 0.092 * (0.38 + 0.62 * math.sqrt(max(0.0, 1 - ((t - 0.55) / 0.45) ** 2)))
+        else:
+            half_w = 0.092
+        lat = u * half_w
+        f = 0.108 * (1 - t) + 0.052 * t - 2.0 * lat * lat
+        return A(s_v0 + (s_v1 - s_v0) * t) + fwd * f + right * lat
+    vis = grid_surface("visor", rows, cols, visor_pt)
+    solidify(vis, 0.003)
+    finish(vis, 0, smooth_angle=60)
+    B.add(vis, "visor")
+    # ADMIN on both sides, wrapped onto the fairing
+    s_t = s_base + 0.22 * L
+    origin = A(s_base)
+    for sx in (-1, 1):
+        tx = text_mesh("admin", "ADMIN", 0.03, (0, 0, 0), "+X" if sx > 0 else "-X", depth=0.0009, font_path=FONT)
+        tx.data.transform(Matrix.Translation(A(s_t) + fwd * 0.012) @ frame)
+        for v in tx.data.vertices:
+            d = v.co - origin
+            lat, f, sa = d.dot(right), d.dot(fwd), d.dot(axis)
+            rr = _fairing_radius(sa / L)
+            surf = RACE_LAT * math.sqrt(max(0.0, rr * rr - f * f))
+            v.co = origin + right * (sx * (surf + 0.002) + lat) + fwd * f + axis * sa
+        B.add(tx, "accent", lod=0)
+    return hp
+
+
+# =============================================================================== Custom Lab accessories
+# Each accessory is its own part (shown or hidden by the game). Index 0 of a slot is "none".
+
+def build_steer_accessories(B, s, hubF, steer_axes, A, right, fwd, axis, half, gl, gy, gz, bar_d, tube, fam, race):
+    cat = s["cat"]
+
+    # ---- mirrors 1: round mirrors on stalks, clamped next to the brake perches
+    B.part("acc_mirrors_1", hubF, steer_axes)
+    for sx in (-1, 1):
+        base = Vector((sx * (half - gl - 0.012), gy + 0.006, gz + 0.016))
+        clamp = cylinder("mclamp", 0.0085, 0.016, base + Vector((0, 0, -0.004)), "Z", 14)
+        finish(clamp, 0.0015)
+        B.add(clamp, "black")
+        p1 = base + Vector((sx * 0.03, -0.01, 0.09))
+        p2 = base + Vector((sx * 0.08, -0.02, 0.165))
+        stalk = curve_tube("mstalk", [base, p1, p2], 0.0055, 8, 3)
+        finish(stalk, 0, smooth_angle=60)
+        B.add(stalk, "black")
+        head_c = p2 + Vector((sx * 0.012, -0.006, 0.012))
+        facing = Vector((-sx * 0.12, -1.0, 0.1))
+        R = 0.038
+        shell = oriented_lathe("mshell", [(0.0, 0.02), (R * 0.75, 0.02), (R, 0.008), (R * 1.02, 0.0), (R * 0.94, -0.002)], 28,
+                               head_c, -facing)
+        finish(shell, 0, smooth_angle=50)
+        B.add(shell, "black")
+        glass = oriented_lathe("mglass", [(R * 0.93, 0.0), (0.0, 0.0008)], 28, head_c + facing.normalized() * 0.0015, facing)
+        finish(glass, 0, smooth_angle=60)
+        B.add(glass, "mirror")
+
+    # ---- mirrors 2: bar-end mirrors hanging outside the grips
+    B.part("acc_mirrors_2", hubF, steer_axes)
+    for sx in (-1, 1):
+        x0 = half + (0.02 if s["turn"] else 0.006)
+        a0 = Vector((sx * x0, gy, gz))
+        a1 = Vector((sx * (half + 0.055), gy - 0.008, gz - 0.02))
+        arm = curve_tube("barm", [a0, (a0 + a1) / 2 + Vector((0, 0, 0.004)), a1], 0.0065, 6, 3)
+        finish(arm, 0, smooth_angle=60)
+        B.add(arm, "black")
+        hc = Vector((sx * (half + 0.085), gy - 0.012, gz - 0.036))
+        head = box("bhead", (0.085, 0.016, 0.05), hc)
+        finish(head, 0.007, segments=3)
+        B.add(head, "black")
+        gl_ = box("bglass", (0.072, 0.002, 0.04), hc + Vector((0, -0.0085, 0)))
+        finish(gl_, 0.003, segments=2)
+        B.add(gl_, "mirror")
+
+    # ---- windscreens (the competition model has its own visor)
+    if not race:
+        f0 = 0.118 if fam == "sport" else 0.082
+        for k, (s0, s1, half_w, lean, curve) in ((1, (bar_d - 0.13, bar_d + 0.1, 0.11, 0.035, 2.2)),
+                                                 (2, (bar_d - 0.2, bar_d + 0.3, 0.165, 0.07, 1.6))):
+            B.part("acc_screen_%d" % k, hubF, steer_axes)
+            rows, cols = 10, 14
+
+            def pt(i, j, s0=s0, s1=s1, half_w=half_w, lean=lean, curve=curve):
+                t = i / rows
+                u = j / cols * 2 - 1
+                w_t = half_w * (0.45 + 0.55 * math.sqrt(max(0.0, 1 - ((t - 0.6) / 0.4) ** 2))) if t > 0.6 else half_w * (0.9 + 0.1 * t / 0.6)
+                lat = u * w_t
+                f = f0 - lean * t - curve * lat * lat
+                return A(s0 + (s1 - s0) * t) + fwd * f + right * lat
+            scr = grid_surface("wscreen", rows, cols, pt)
+            solidify(scr, 0.003)
+            finish(scr, 0, smooth_angle=60)
+            B.add(scr, "visor")
+            # two brackets from the stem to the screen, and a black trim along the lower edge
+            sb = s0 + 0.035
+            for sx in (-1, 1):
+                stem_x = 0.035 if fam == "sport" else 0.0
+                p0 = A(sb) + right * sx * (stem_x + 0.012) + fwd * (tube * (0.62 if fam == "sport" else 0.9))
+                p1 = A(sb) + right * sx * 0.05 + fwd * (f0 - lean * 0.15 - curve * 0.0025 - 0.002)
+                br = oriented_cylinder("wbracket", p0, p1, 0.0045, 10)
+                finish(br, 0.0006)
+                B.add(br, "black")
+            trim_pts = [pt(0, j) - fwd * 0.0015 for j in range(0, cols + 1, 2)]
+            trim = curve_tube("wtrim", trim_pts, 0.003, 4, 2)
+            finish(trim, 0, smooth_angle=60)
+            B.add(trim, "black")
+
+    # ---- phone mount on the back of the stem, below the bar
+    B.part("acc_phone_1", hubF, steer_axes)
+    s_p = bar_d - (0.24 if fam == "vbar" else 0.2)
+    back = -fwd
+    if fam == "sport":
+        clamp = box("pclamp", (0.11, 0.03, 0.028), A(s_p) + back * 0.012, Matrix((right, fwd, axis)).transposed())
+        finish(clamp, 0.006, segments=2)
+        B.add(clamp, "black")
+        root = A(s_p) + back * 0.03
+    else:
+        ring = oriented_cylinder("pring", A(s_p - 0.012), A(s_p + 0.012), tube + 0.006, 20)
+        finish(ring, 0.002)
+        B.add(ring, "black")
+        root = A(s_p) + back * (tube + 0.008)
+    n = Vector((0, -0.92, 0.38)).normalized()          # the screen faces the rider
+    up = Vector((0, 0.38, 0.92)).normalized()
+    pc = root + back * 0.05 + Vector((0, 0, 0.01))
+    arm = oriented_cylinder("parm", root, pc + n * 0.004, 0.0065, 12)
+    finish(arm, 0.001)
+    B.add(arm, "black")
+    rot = Matrix((Vector((1, 0, 0)), up, -n)).transposed()   # local X right, Y up the phone, Z into the phone
+    cradle = box("pcradle", (0.084, 0.162, 0.012), pc - n * 0.002, rot)
+    finish(cradle, 0.005, segments=2)
+    B.add(cradle, "black")
+    body = box("pbody", (0.074, 0.152, 0.009), pc + n * 0.006, rot)
+    finish(body, 0.006, segments=3)
+    B.add(body, "plastic")
+    scr = screen_quad("pscreen", pc + n * 0.0107, Vector((1, 0, 0)), up, 0.066, 0.142)
+    B.add(scr, "phone_screen")
+    for sx in (-1, 1):
+        claw = box("pclaw", (0.008, 0.03, 0.016), pc + Vector((sx * 0.043, 0, 0)) + n * 0.004, rot)
+        finish(claw, 0.003, segments=2)
+        B.add(claw, "accent")
+
+
+def build_rear_accessories(B, s, hubR, deck_rear, dh, dw, r, legx, rear_susp, kick_end):
+    """Top case (1) and rear wing (2), mounted on the deck tail (or the raised foot plate)."""
+    lift = s["r_travel"] * 0.85 if rear_susp else 0.0
+    if kick_end is not None:
+        mount_y, mount_z = kick_end
+    else:
+        mount_y, mount_z = deck_rear - 0.02, dh - 0.004
+
+    # ---- top case on a rack
+    B.part("acc_rear_1")
+    z0 = 2 * r + 0.055 + lift
+    cy = hubR.y - 0.03
+    W, D, H = 0.34, 0.3, 0.26
+    shell = box("tcase", (W, D, H), (0, cy, z0 + H / 2))
+    finish(shell, 0.03, segments=4, angle_limit=40)
+    B.add(shell, "plastic")
+    lid = box("tlid", (W + 0.004, D + 0.004, 0.014), (0, cy, z0 + H * 0.7))
+    finish(lid, 0.006, segments=2)
+    B.add(lid, "accent")
+    refl = box("trefl", (0.13, 0.004, 0.035), (0, cy - D / 2 - 0.001, z0 + H * 0.42))
+    finish(refl, 0.002)
+    B.add(refl, "reflector")
+    latch = box("tlatch", (0.05, 0.012, 0.03), (0, cy - D / 2 - 0.004, z0 + H * 0.7))
+    finish(latch, 0.003)
+    B.add(latch, "steel")
+    for sx in (-1, 1):
+        tx = text_mesh("tcase_txt", "ELECTRIC RIDE", 0.026, (sx * (W / 2 + 0.0008), cy, z0 + H * 0.4),
+                       "+X" if sx > 0 else "-X", font_path=FONT)
+        B.add(tx, "accent", lod=0)
+    plate = box("rack", (0.26, 0.26, 0.012), (0, cy, z0 - 0.006))
+    finish(plate, 0.003)
+    B.add(plate, "black")
+    for sx in (-1, 1):
+        st = oriented_cylinder("rstrut", Vector((sx * 0.1, cy + 0.12, z0 - 0.01)), Vector((sx * dw * 0.3, mount_y, mount_z)), 0.0065, 10)
+        finish(st, 0.001)
+        B.add(st, "black")
+        if not rear_susp:
+            st2 = oriented_cylinder("rstrut2", Vector((sx * 0.11, cy - 0.11, z0 - 0.01)), Vector((sx * (legx + 0.006), hubR.y - 0.01, r + 0.03)), 0.0065, 10)
+            finish(st2, 0.001)
+            B.add(st2, "black")
+
+    # ---- rear wing on two uprights
+    B.part("acc_rear_2")
+    zw = 2 * r + 0.1 + lift
+    span = max(dw + 0.1, 0.32)
+    le_y = hubR.y + 0.04
+    aoa = math.radians(-12)
+    foil = [(0.0, 0.0), (-0.01, 0.006), (-0.03, 0.009), (-0.07, 0.008), (-0.13, 0.002),
+            (-0.13, -0.0015), (-0.07, -0.004), (-0.03, -0.005), (-0.01, -0.004)]
+    pts = []
+    for (y, z) in foil:
+        yy = y * math.cos(aoa) + z * math.sin(aoa)
+        zz = -y * math.sin(aoa) + z * math.cos(aoa)
+        pts.append((le_y + yy, zw + zz))
+    wing = extrude_profile("wing", pts, -span / 2, span / 2)
+    finish(wing, 0.0015, segments=2, angle_limit=30)
+    B.add(wing, "carbon")
+    for sx in (-1, 1):
+        ep = extrude_profile("endplate", [(le_y + 0.012, zw - 0.018), (le_y + 0.012, zw + 0.012), (le_y - 0.135, zw + 0.042),
+                                          (le_y - 0.142, zw - 0.02)], sx * span / 2, sx * (span / 2 + 0.004))
+        finish(ep, 0.0015, segments=2)
+        B.add(ep, "carbon")
+        edge = box("epedge", (0.0045, 0.12, 0.006), (sx * (span / 2 + 0.002), le_y - 0.065, zw + 0.03),
+                   Matrix.Rotation(math.atan2(0.03, 0.147), 3, "X"))
+        finish(edge, 0.001)
+        B.add(edge, "accent")
+        up_ = oriented_cylinder("wpost", Vector((sx * 0.07, mount_y, mount_z)), Vector((sx * 0.07, le_y - 0.05, zw - 0.006)), 0.008, 12)
+        finish(up_, 0.0015)
+        B.add(up_, "black")
 
 
 def steer_local(p, origin, axes):
@@ -1330,9 +1732,11 @@ def collect_part(part, decimate=None, lod=0):
             use.data = obj.data.copy()
             link(use)
             n_faces = len(use.data.polygons)
-            if n_faces > 200:
+            # accessories are many small pieces: simplify them too in the distant version
+            limit = 60 if part.name.startswith("acc_") else 200
+            if n_faces > limit:
                 mod = use.modifiers.new("dec", "DECIMATE")
-                mod.ratio = decimate
+                mod.ratio = decimate if n_faces > 200 else max(decimate, 0.35)
                 mod.use_collapse_triangulate = True
         mat = obj.data.materials[0].name if obj.data.materials else "paint"
         tris = evaluated_triangles(use)

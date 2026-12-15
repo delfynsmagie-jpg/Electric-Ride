@@ -19,6 +19,8 @@ namespace ElectricRide.Scooter
         [Range(1, 5)] public int category = 1;
         [TextArea] public string description = "";
         public int price;
+        [Tooltip("Only the game's administrator owns it: never sold, never shown in the showroom.")]
+        public bool adminOnly;
 
         [Header("Performance")]
         [Tooltip("Gameplay top speed (km/h).")] public float topSpeedKmh = 25f;

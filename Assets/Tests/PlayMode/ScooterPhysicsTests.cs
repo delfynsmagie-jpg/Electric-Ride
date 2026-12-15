@@ -253,7 +253,7 @@ namespace ElectricRide.Tests
         }
 
         [UnityTest]
-        public IEnumerator PerformanceModels_ReachTheirTopSpeed([Values("pulse_10", "storm_gt", "titan_x", "overdrive_zero")] string id)
+        public IEnumerator PerformanceModels_ReachTheirTopSpeed([Values("pulse_10", "storm_gt", "titan_x", "overdrive_zero", "sovereign_gp")] string id)
         {
             yield return null;
             var s = Spawn(id);

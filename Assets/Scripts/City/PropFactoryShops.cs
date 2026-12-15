@@ -916,7 +916,7 @@ namespace ElectricRide.City
 
             // the turntable in the middle: static base, the rotating disc is added at runtime
             var stage = S.Sub(0f, -2.5f, 0f);
-            Cyl(stage, Mat("stage_base", new Color(0.08f, 0.08f, 0.09f), 0.7f, 0.3f), 0f, 0f, 0f, 2.7f, 0.1f, 40);
+            Cyl(stage, Mat("stage_base", new Color(0.86f, 0.86f, 0.87f), 0.7f, 0.05f), 0f, 0f, 0f, 2.7f, 0.1f, 40);
             Vector3 ring = stage.P(0f, 0.105f, 0f);
             FlatRing(Neon(new Color(0.24f, 0.86f, 0.52f), 2.6f), ring, 2.62f, 0.05f, 0.012f, 64);
             L.hasStage = true;

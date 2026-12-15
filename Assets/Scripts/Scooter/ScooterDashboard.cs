@@ -175,7 +175,7 @@ namespace ElectricRide.Scooter
             batteryArc.fillAmount = 0.72f * Mathf.Clamp01(bat / 100f);
             batteryArc.color = bat > 20f ? Blue : new Color(1f, 0.35f, 0.25f);
             float km = c.EstimatedRangeKm;
-            rangeArc.fillAmount = 0.72f * Mathf.Clamp01(km / Mathf.Max(1f, c.spec.batteryWh / 12f));
+            rangeArc.fillAmount = 0.72f * Mathf.Clamp01(km / Mathf.Max(1f, c.CapacityWh / 12f));
             UpdateMap();
 
             timer -= dt;

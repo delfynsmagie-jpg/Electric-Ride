@@ -1020,6 +1020,7 @@ APP_COLORS = {
     "profile": ((0.72, 0.5, 1.0), (0.45, 0.25, 0.85)),
     "shops": ((1.0, 0.42, 0.6), (0.85, 0.18, 0.38)),
     "settings": ((0.62, 0.66, 0.72), (0.32, 0.35, 0.42)),
+    "admin": ((0.2, 0.17, 0.1), (0.05, 0.045, 0.04)),
 }
 
 
@@ -1084,6 +1085,24 @@ def app_icon(fname, kind, size=192):
         c.set_source_rgb(*bottom)
         c.arc(0.36, 0.48, 0.035, 0, 2 * math.pi); c.fill()
         c.arc(0.64, 0.48, 0.035, 0, 2 * math.pi); c.fill()
+    elif kind == "admin":
+        # gold crown with three jewels (only on the owner's phone)
+        gold = cairo.LinearGradient(0, 0.15, 0, 0.9)
+        gold.add_color_stop_rgb(0, 1.0, 0.86, 0.42)
+        gold.add_color_stop_rgb(1, 0.83, 0.55, 0.12)
+        c.set_source(gold)
+        c.move_to(0.08, 0.3); c.line_to(0.3, 0.55); c.line_to(0.5, 0.18); c.line_to(0.7, 0.55); c.line_to(0.92, 0.3)
+        c.line_to(0.82, 0.76); c.line_to(0.18, 0.76); c.close_path()
+        c.fill()
+        rounded(c, 0.16, 0.8, 0.68, 0.1, 0.03)
+        c.fill()
+        for (x, y) in ((0.08, 0.28), (0.5, 0.15), (0.92, 0.28)):
+            c.arc(x, y, 0.06, 0, 2 * math.pi)
+            c.fill()
+        c.set_source_rgb(0.1, 0.08, 0.05)
+        for x in (0.32, 0.5, 0.68):
+            c.arc(x, 0.66, 0.04, 0, 2 * math.pi)
+            c.fill()
     elif kind == "settings":
         c.translate(0.5, 0.5)
         for i in range(8):

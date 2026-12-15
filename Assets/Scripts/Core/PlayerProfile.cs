@@ -97,6 +97,8 @@ namespace ElectricRide.Core
             if (shoes == null) shoes = "";
             if (helmet == null) helmet = "";
             if (!ownedScooters.Contains("volt_s1")) ownedScooters.Insert(0, "volt_s1");
+            // the administrator's scooter only stays on a device unlocked with the owner code
+            if (!OwnerAccess.IsOwner) ownedScooters.RemoveAll(ScooterCatalog.IsAdminOnly);
             if (string.IsNullOrEmpty(currentScooter) || !ownedScooters.Contains(currentScooter)) currentScooter = "volt_s1";
             level = Mathf.Max(1, LevelForXp(xp));
             money = Mathf.Max(0, money);
@@ -163,7 +165,7 @@ namespace ElectricRide.Core
         /// <summary>Buys a scooter at the showroom; false when it is owned already or too expensive.</summary>
         public bool BuyScooter(ScooterSpec spec)
         {
-            if (spec == null || ownedScooters.Contains(spec.id)) return false;
+            if (spec == null || spec.adminOnly || ownedScooters.Contains(spec.id)) return false;
             if (!TrySpend(spec.price)) return false;
             ownedScooters.Add(spec.id);
             return true;

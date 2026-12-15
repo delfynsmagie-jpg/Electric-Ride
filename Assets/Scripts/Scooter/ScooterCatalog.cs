@@ -10,12 +10,18 @@ namespace ElectricRide.Scooter
     public static class ScooterCatalog
     {
         public const string StarterId = "volt_s1";
+        /// <summary>The administrator's competition scooter (menu admin only).</summary>
+        public const string AdminId = "sovereign_gp";
         public const string ResourceFolder = "ElectricRide/Scooters";
 
         static List<ScooterSpec> all;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => all = null;
+        static void ResetStatics()
+        {
+            all = null;
+            shop = null;
+        }
 
         public static IReadOnlyList<ScooterSpec> All
         {
@@ -25,10 +31,32 @@ namespace ElectricRide.Scooter
                 {
                     var loaded = Resources.LoadAll<ScooterSpec>(ResourceFolder);
                     all = loaded != null && loaded.Length > 0 ? new List<ScooterSpec>(loaded) : CreateDefaults();
-                    all.Sort((a, b) => a.price.CompareTo(b.price));
+                    all.Sort((a, b) => a.adminOnly != b.adminOnly ? a.adminOnly.CompareTo(b.adminOnly) : a.price.CompareTo(b.price));
+                    shop = all.FindAll(s => !s.adminOnly);
                 }
                 return all;
             }
+        }
+
+        static List<ScooterSpec> shop;
+
+        /// <summary>The models sold at the showroom (everything except the administrator's).</summary>
+        public static IReadOnlyList<ScooterSpec> Shop
+        {
+            get
+            {
+                if (all == null) _ = All;
+                return shop;
+            }
+        }
+
+        /// <summary>Same filter for a list built by hand (tests, editor).</summary>
+        public static List<ScooterSpec> ShopModels(List<ScooterSpec> list) => list.FindAll(s => !s.adminOnly);
+
+        public static bool IsAdminOnly(string id)
+        {
+            var s = Get(id);
+            return s != null && s.adminOnly;
         }
 
         public static ScooterSpec Get(string id)
@@ -122,6 +150,12 @@ namespace ElectricRide.Scooter
                     0.17f, 0.12f, 1.26f, 0.29f, 0.28f, 1.24f, 0.7f, StemStyle.Sport, 0.14f, 0.13f,
                     1450f, 0.6f, 1.2f, new Color(0.05f, 0.05f, 0.06f), new Color(0.95f, 0.1f, 0.6f), Black,
                     "Le modèle ultime de la collection.", dualLights: true, turn: true, cda: 0.38f),
+                // ---------------- the administrator's competition scooter (never sold) ----------------
+                Make("sovereign_gp", "Sovereign GP", 5, 0, 180f, 34000f, 92f, DriveLayout.Dual, 58f, 5000f,
+                    0.165f, 0.13f, 1.3f, 0.24f, 0.27f, 1.14f, 0.64f, StemStyle.Sport, 0.13f, 0.12f,
+                    1700f, 0.62f, 1.3f, new Color(0.035f, 0.035f, 0.04f), new Color(0.93f, 0.68f, 0.18f), Black,
+                    "La trottinette de compétition de l'administrateur : carénage, slicks, 180 km/h. Introuvable en boutique.",
+                    dualLights: true, turn: true, cda: 0.32f, admin: true),
             };
             return list;
         }
@@ -130,7 +164,7 @@ namespace ElectricRide.Scooter
             DriveLayout drive, float massKg, float wh, float wheelR, float tireW, float wheelbase, float deckH, float deckW,
             float barH, float barW, StemStyle stem, float fTravel, float rTravel, float brakeN, float frontShare, float grip,
             Color body, Color accent, Color deck, string desc, bool offroad = false, bool dualLights = false, bool turn = false,
-            float cda = 0.45f)
+            float cda = 0.45f, bool admin = false)
         {
             var s = ScriptableObject.CreateInstance<ScooterSpec>();
             s.name = name;
@@ -175,6 +209,16 @@ namespace ElectricRide.Scooter
             s.accentColor = accent;
             s.deckColor = deck;
             s.motorPitch = Mathf.Lerp(1.15f, 0.75f, (cat - 1) / 4f);
+            s.adminOnly = admin;
+            if (admin)
+            {
+                // racing set-up: quick steering lock at low speed, very stable at speed
+                s.highSpeedSteerAngle = 2f;
+                s.maxLeanAngle = 42f;
+                s.wheelieAngle = 14f;
+                s.regenStrength = 0.3f;
+                s.motorPitch = 0.68f;
+            }
             return s;
         }
     }

@@ -28,6 +28,8 @@ namespace ElectricRide.UI
             public ScooterController scooter;
             public PlayerController player;
             public Action close, openProfile, openSettings;
+            /// <summary>Set only on the owner's phone: adds the Admin app.</summary>
+            public Action openAdmin;
             /// <summary>App to show straight away ("scooter", "map"...), null for the home screen.</summary>
             public string startApp;
         }
@@ -42,8 +44,11 @@ namespace ElectricRide.UI
             public float toastTimer;
         }
 
-        static readonly string[] Apps = { "scooter", "missions", "map", "shops", "profile", "settings" };
-        static readonly string[] AppNames = { "Trottinette", "Missions", "Carte", "Boutiques", "Profil", "Réglages" };
+        static readonly string[] Apps = { "scooter", "missions", "map", "shops", "profile", "settings", "admin" };
+        static readonly string[] AppNames = { "Trottinette", "Missions", "Carte", "Boutiques", "Profil", "Réglages", "Admin" };
+
+        /// <summary>Apps on this phone's home screen (the Admin app only on the owner's).</summary>
+        static int AppCount(Context ctx) => ctx.openAdmin != null ? Apps.Length : Apps.Length - 1;
 
         public static void Build(RectTransform card, Context ctx)
         {
@@ -92,7 +97,7 @@ namespace ElectricRide.UI
             toastRt.gameObject.SetActive(false);
 
             int start = Array.IndexOf(Apps, ctx.startApp);
-            if (start >= 0) OpenApp(phone, start);
+            if (start >= 0 && Apps[start] != "admin") OpenApp(phone, start);
 
             var updater = screen.gameObject.AddComponent<PhoneUpdater>();
             updater.tick = () =>
@@ -167,7 +172,7 @@ namespace ElectricRide.UI
             phone.ticks.Add(() => clock.text = DateTime.Now.ToString("HH:mm"));
 
             const float Icon = 132f, ColW = 172f, RowH = 210f;
-            for (int i = 0; i < Apps.Length; i++)
+            for (int i = 0; i < AppCount(phone.ctx); i++)
             {
                 int col = i % 3, row = i / 3;
                 var cell = UIFactory.NewRect("App_" + Apps[i], home, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
@@ -178,7 +183,8 @@ namespace ElectricRide.UI
                 Label(cell, AppNames[i], 21, Color.white, new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(ColW, 30f), FontStyle.Bold);
                 var btn = iconRt.gameObject.AddComponent<HoldButton>();
                 int index = i;
-                btn.Pressed += () => OpenApp(phone, index);
+                if (Apps[i] == "admin") btn.Pressed += () => phone.ctx.openAdmin?.Invoke();
+                else btn.Pressed += () => OpenApp(phone, index);
             }
         }
 

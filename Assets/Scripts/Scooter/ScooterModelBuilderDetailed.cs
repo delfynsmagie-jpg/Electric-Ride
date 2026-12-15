@@ -122,6 +122,16 @@ namespace ElectricRide.Scooter
                 visuals.rearSpringLength = 0.12f;
             }
 
+            // Custom Lab parts: every variant is built, the chosen one is shown
+            var partSlots = root.gameObject.AddComponent<ScooterPartSlots>();
+            AttachVariants(parts, asset, partSlots, "front_spokes_", fSpin);
+            AttachVariants(parts, asset, partSlots, "rear_spokes_", rSpin);
+            AttachVariants(parts, asset, partSlots, "acc_mirrors_", steer);
+            AttachVariants(parts, asset, partSlots, "acc_screen_", steer);
+            AttachVariants(parts, asset, partSlots, "acc_phone_", steer);
+            AttachVariants(parts, asset, partSlots, "acc_rear_", vis);
+            partSlots.Apply(look);
+
             // close-up detail and a lighter distant version
             var group = vis.gameObject.AddComponent<LODGroup>();
             group.SetLODs(new[]
@@ -141,6 +151,18 @@ namespace ElectricRide.Scooter
             visuals.footFront = ctrl.footFront;
             visuals.footRear = ctrl.footRear;
             return true;
+        }
+
+        static void AttachVariants(PartAttacher parts, ScooterMeshAsset asset, ScooterPartSlots slots, string prefix, Transform parent)
+        {
+            for (int k = 0; k < 8; k++)
+            {
+                string name = prefix + k;
+                if (!asset.Has(name) || !ScooterParts.ParseVariant(name, out var slot, out var index)) continue;
+                var holder = NewNode(name, parent, Vector3.zero, Quaternion.identity);
+                parts.Attach(name, holder);
+                slots.entries.Add(new ScooterPartSlots.Entry { slot = slot, index = index, node = holder.gameObject });
+            }
         }
 
         /// <summary>
@@ -165,6 +187,8 @@ namespace ElectricRide.Scooter
                 r.sharedMaterials = list;
             }
             visuals.headlightOnColor = look.warmLight ? new Color(5f, 4.1f, 2.6f) : new Color(5f, 5f, 4.6f);
+            var partSlots = ctrl.GetComponent<ScooterPartSlots>();
+            if (partSlots != null) partSlots.Apply(look);
             visuals.Evaluate(0f, true);
         }
 
@@ -261,6 +285,11 @@ namespace ElectricRide.Scooter
                 map["disc"] = MaterialLibrary.Lit("scd_disc", new Color(0.78f, 0.78f, 0.8f), 0.82f, 0.95f);
                 map["chrome"] = MaterialLibrary.Lit("scd_chrome", new Color(0.86f, 0.86f, 0.88f), 0.93f, 1f);
                 map["cable"] = MaterialLibrary.Lit("scd_cable", new Color(0.02f, 0.02f, 0.022f), 0.45f);
+                map["gold"] = MaterialLibrary.Lit("scd_gold", new Color(0.83f, 0.6f, 0.2f), 0.82f, 1f);
+                map["carbon"] = MaterialLibrary.Lit("scd_carbon", new Color(1f, 1f, 1f), 0.78f, 0.2f, ProceduralTextures.Carbon(), new Vector2(6f, 6f));
+                map["visor"] = MaterialLibrary.Glass("scd_visor", new Color(0.1f, 0.12f, 0.15f, 0.42f));
+                map["mirror"] = map["chrome"];
+                map["phone_screen"] = MaterialLibrary.Emissive("scd_phone", new Color(0.03f, 0.05f, 0.08f), new Color(0.05f, 0.11f, 0.2f));
                 map["caliper"] = look.caliper.HasValue
                     ? MaterialLibrary.Lit("scd_caliper_" + Hex(look.caliper.Value.color), look.caliper.Value.color, 0.62f, 0.35f)
                     : s.category >= 3 ? map["accent"] : MaterialLibrary.Lit("scd_caliper", new Color(0.06f, 0.06f, 0.065f), 0.5f, 0.4f);
@@ -275,7 +304,7 @@ namespace ElectricRide.Scooter
                     bool shiny = look.rim.Value.name == "Chrome";
                     map["rim"] = MaterialLibrary.Lit("scd_rim_" + Hex(rc), rc, shiny ? 0.93f : 0.72f, 0.9f);
                 }
-                else map["rim"] = s.category <= 2 ? map["alu"] : map["black"];
+                else map["rim"] = s.adminOnly ? map["gold"] : s.category <= 2 ? map["alu"] : map["black"];
                 map["grip"] = look.grip.HasValue
                     ? MaterialLibrary.Lit("scd_gripc_" + Hex(look.grip.Value.color), look.grip.Value.color, look.grip.Value.name.StartsWith("Cuir") ? 0.42f : 0.3f)
                     : map["rubber"];

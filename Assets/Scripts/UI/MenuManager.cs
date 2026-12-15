@@ -209,7 +209,9 @@ namespace ElectricRide.UI
                 top.text = Mathf.RoundToInt(profile.topSpeedKmh) + " km/h";
                 int minutes = (int)(profile.rideSeconds / 60.0);
                 time.text = minutes >= 60 ? $"{minutes / 60} h {minutes % 60:00}" : $"{minutes} min";
-                coll.text = $"{profile.ownedScooters.Count} / {ScooterCatalog.All.Count}";
+                int ownedOnSale = 0;
+                foreach (var sp in ScooterCatalog.Shop) if (profile.ownedScooters.Contains(sp.id)) ownedOnSale++;
+                coll.text = $"{ownedOnSale} / {ScooterCatalog.Shop.Count}";
             };
             refresh();
         }
@@ -256,6 +258,11 @@ namespace ElectricRide.UI
                 300f, 64f, i => { s.vibration = i == 1; s.Save(); });
             var ver = UIFactory.NewRect("Version", c, new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-130f, 52f), new Vector2(600f, 36f));
             UIFactory.Label(ver, "Electric Ride v" + Application.version + " · " + SystemInfo.deviceModel, 20, UIFactory.TextDim, TextAnchor.MiddleRight, FontStyle.Normal);
+            // five quick taps on the version: the owner's code panel
+            UIFactory.AddImage(ver, null, new Color(0f, 0f, 0f, 0f));
+            ver.gameObject.AddComponent<HoldButton>().Pressed += CountVersionTap;
+            if (OwnerAccess.IsOwner)
+                Widgets.Button(c, "MENU ADMIN", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(40f, 30f), new Vector2(320f, 70f), AdminGoldDark, OpenAdmin, 24);
         }
 
         static void SliderRow(RectTransform c, string label, ref float y, float step, float x, float w, float value, Action<float> set)
@@ -431,6 +438,7 @@ namespace ElectricRide.UI
                 player = player,
                 close = Close,
                 openProfile = OpenProfile,
+                openAdmin = OwnerAccess.IsOwner ? (Action)OpenAdmin : null,
                 openSettings = OpenSettings,
                 startApp = app
             });

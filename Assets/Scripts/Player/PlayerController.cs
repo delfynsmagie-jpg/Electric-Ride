@@ -158,6 +158,12 @@ namespace ElectricRide.Player
                 if (restTimer > 0.6f) Stamina = Mathf.Min(1f, Stamina + dt / Mathf.Max(0.5f, sprintRecovery));
             }
             if (Exhausted && Stamina >= 0.25f) Exhausted = false;
+            // the administrator's endless energy (menu admin)
+            if (AdminPowers.InfiniteEnergy)
+            {
+                Stamina = 1f;
+                Exhausted = false;
+            }
         }
 
         ScooterController FindNearbyScooter()
@@ -356,7 +362,8 @@ namespace ElectricRide.Player
             s.Crashed -= OnScooterCrash;
             crashedScooter = s;
             // the fall damages the scooter; it stays damaged until it is repaired at the workshop
-            s.ApplyDamage(impact);
+            // (not the administrator's when "Indestructible" is on)
+            if (!AdminPowers.Indestructible) s.ApplyDamage(impact);
             var profile = PlayerProfile.Ensure();
             profile.SetCondition(s.spec.id, s.Condition);
             profile.Save();

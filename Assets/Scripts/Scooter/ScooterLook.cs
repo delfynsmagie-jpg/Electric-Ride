@@ -21,6 +21,10 @@ namespace ElectricRide.Scooter
         public int calipers;    // ScooterLook.CaliperColors
         public int springs;     // ScooterLook.SpringColors
         public int led;         // ScooterLook.LedColors (0 = the accent colour)
+        // Custom Lab parts that change the model (ScooterParts, 0 = factory / none)
+        public int rimDesign, mirrors, windscreen, phoneMount, rear;
+        // performance parts (ScooterParts.PerfLevels, 0 = factory)
+        public int motor, battery, brakes, tyres;
 
         public static ScooterCustomization Factory(string id) => new ScooterCustomization { id = id, body = -1, accent = -1, deck = -1, underglow = true };
     }
@@ -33,6 +37,20 @@ namespace ElectricRide.Scooter
         /// <summary>Custom Lab parts; null = the factory part.</summary>
         public Paint? rim, grip, caliper, spring;
         public Color led;
+        /// <summary>Model parts (ScooterParts), 0 = factory or none.</summary>
+        public int rimDesign, mirrors, windscreen, phoneMount, rear;
+
+        public int Part(ScooterParts.Slot slot)
+        {
+            switch (slot)
+            {
+                case ScooterParts.Slot.Rims: return rimDesign;
+                case ScooterParts.Slot.Mirrors: return mirrors;
+                case ScooterParts.Slot.Screen: return windscreen;
+                case ScooterParts.Slot.Phone: return phoneMount;
+                default: return rear;
+            }
+        }
 
         public struct Paint
         {
@@ -164,7 +182,12 @@ namespace ElectricRide.Scooter
                 caliper = Pick(CaliperColors, c.calipers),
                 spring = Pick(SpringColors, c.springs),
                 led = c.led >= 1 && c.led <= LedColors.Length ? LedColors[c.led - 1].color
-                    : (c.accent >= 0 && c.accent < AccentPaints.Length ? AccentPaints[c.accent].color : s.accentColor)
+                    : (c.accent >= 0 && c.accent < AccentPaints.Length ? AccentPaints[c.accent].color : s.accentColor),
+                rimDesign = Mathf.Clamp(c.rimDesign, 0, ScooterParts.RimDesigns.Length - 1),
+                mirrors = Mathf.Clamp(c.mirrors, 0, ScooterParts.Mirrors.Length - 1),
+                windscreen = Mathf.Clamp(c.windscreen, 0, ScooterParts.Screens.Length - 1),
+                phoneMount = Mathf.Clamp(c.phoneMount, 0, ScooterParts.Phones.Length - 1),
+                rear = Mathf.Clamp(c.rear, 0, ScooterParts.Rears.Length - 1),
             };
         }
 

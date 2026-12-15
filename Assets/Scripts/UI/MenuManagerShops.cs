@@ -25,7 +25,7 @@ namespace ElectricRide.UI
 
         Text walletText;
         string showroomPick, labScooter;
-        int showroomCategory = -1, labPart, clothesSlot;
+        int showroomCategory = -1, labPart, labMode, labPiece, labPerf, clothesSlot;
         string clothesPreview;
 
         /// <summary>Shop panel on the right of the screen (the game is paused behind it).</summary>
@@ -102,8 +102,8 @@ namespace ElectricRide.UI
         public void OpenShowroom()
         {
             var profile = PlayerProfile.Ensure();
-            var catalog = ScooterCatalog.All;
-            if (string.IsNullOrEmpty(showroomPick) || ScooterCatalog.Get(showroomPick) == null)
+            var catalog = ScooterCatalog.Shop;
+            if (string.IsNullOrEmpty(showroomPick) || ScooterCatalog.Get(showroomPick) == null || ScooterCatalog.IsAdminOnly(showroomPick))
             {
                 // start on the next model to buy, else the one in service
                 showroomPick = profile.currentScooter;
@@ -112,17 +112,26 @@ namespace ElectricRide.UI
             }
             var spec = ScooterCatalog.Get(showroomPick) ?? ScooterCatalog.Starter;
             if (showroomCategory < 0) showroomCategory = spec.category - 1;
+            if (showroomOpen) onClose = null;
             var c = OpenSide("VOLT SHOWROOM", "Ton modèle tourne sur le plateau");
+            bool firstOpen = !showroomOpen;
+            if (firstOpen) orbit = null;
+            showroomOpen = true;
+            onClose = () => { showroomOpen = false; orbit = null; };
             var director = ShopDirector.Current;
             if (director != null)
             {
+                bool changed = director.Get("showroom") != null && director.Get("showroom").stageId != spec.id;
                 director.ShowOnStage("showroom", spec.id);
                 if (director.StageView("showroom", out var cam, out var target))
                 {
-                    ThirdPersonCamera.Showcase(cam, target, 44f);
-                    director.Present("showroom", cam);
+                    EnsureOrbit("showroom");
+                    ApplyOrbit();
+                    // a new model is presented side on; a model already turned by hand stays as it is
+                    if (firstOpen || changed) director.Present("showroom", cam);
                 }
             }
+            AddOrbitControls(c);
 
             int maxCat = 1;
             foreach (var sp in catalog) maxCat = Mathf.Max(maxCat, sp.category);
@@ -132,7 +141,7 @@ namespace ElectricRide.UI
                 740f, 56f, i =>
                 {
                     showroomCategory = i;
-                    foreach (var sp in ScooterCatalog.All)
+                    foreach (var sp in ScooterCatalog.Shop)
                         if (sp.category == i + 1) { showroomPick = sp.id; break; }
                     OpenShowroom();
                 }, 19);
@@ -224,128 +233,6 @@ namespace ElectricRide.UI
         }
 
         // ================================================================== Custom Lab
-
-        static readonly string[] LabParts = { "CADRE", "ACCENTS", "PLATEAU", "JANTES", "POIGNÉES", "ÉTRIERS", "RESSORTS", "NÉONS", "PHARE" };
-
-        public void OpenCustomLab()
-        {
-            var profile = PlayerProfile.Ensure();
-            if (string.IsNullOrEmpty(labScooter) || !profile.ownedScooters.Contains(labScooter)) labScooter = profile.currentScooter;
-            var spec = ScooterCatalog.Get(labScooter) ?? ScooterCatalog.Starter;
-            var c = OpenSide("CUSTOM LAB", "En direct sur le pont élévateur");
-            var director = ShopDirector.Current;
-            if (director != null)
-            {
-                var lab = director.Get("custom");
-                if (lab != null && lab.stageId != spec.id) director.ShowOnLift(spec.id);
-                if (director.StageView("custom", out var cam, out var target)) ThirdPersonCamera.Showcase(cam, target, 46f);
-            }
-
-            // which scooter: previous / next among the ones owned
-            var owned = profile.ownedScooters;
-            int idx = Mathf.Max(0, owned.IndexOf(spec.id));
-            var selector = UIFactory.NewRect("Selector", c, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(740f, 62f));
-            UIFactory.AddImage(selector, UIFactory.RoundedSmall, UIFactory.CardLight, false);
-            Line(selector, spec.displayName + (spec.id == profile.currentScooter ? "  ·  en service" : ""), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
-                new Vector2(520f, 44f), 25, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
-            if (owned.Count > 1)
-            {
-                Widgets.Button(selector, "<", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(70f, 50f), ButtonGrey,
-                    () => { labScooter = owned[(idx - 1 + owned.Count) % owned.Count]; OpenCustomLab(); }, 30);
-                Widgets.Button(selector, ">", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-8f, 0f), new Vector2(70f, 50f), ButtonGrey,
-                    () => { labScooter = owned[(idx + 1) % owned.Count]; OpenCustomLab(); }, 30);
-            }
-
-            // parts: 3 x 3 tabs
-            for (int i = 0; i < LabParts.Length; i++)
-            {
-                int col = i % 3, row = i / 3;
-                bool on = i == labPart;
-                var tab = UIFactory.NewRect("Part" + i, c, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2((col - 1) * 248f, -82f - row * 58f), new Vector2(240f, 50f));
-                var bg = UIFactory.AddImage(tab, UIFactory.RoundedSmall, on ? new Color(0.55f, 0.18f, 0.85f, 0.9f) : UIFactory.CardLight);
-                Line(tab, LabParts[i], new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(230f, 40f), 19, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
-                int pick = i;
-                if (!on) Tap(tab, bg, () => { labPart = pick; OpenCustomLab(); });
-            }
-
-            var custom = profile.GetCustomization(spec.id);
-            float top = -270f;
-            Action<ScooterCustomization, int, string> apply = (next, price, what) =>
-            {
-                if (price > 0 && !profile.TrySpend(price))
-                {
-                    if (hud != null) hud.ShowToast("Pas assez d'argent : il faut " + PlayerProfile.FormatMoney(price) + ".");
-                    OpenCustomLab();
-                    return;
-                }
-                profile.SetCustomization(next);
-                profile.Save();
-                if (ShopDirector.Current != null) ShopDirector.Current.RefreshStage("custom");
-                foreach (var sc in UnityEngine.Object.FindObjectsByType<ScooterController>(FindObjectsSortMode.None))
-                    if (sc.spec != null && sc.spec.id == next.id && sc.enabled) ScooterModelBuilder.ApplyLook(sc);
-                OpenCustomLab();
-            };
-
-            switch (labPart)
-            {
-                case 0:
-                    Swatches(c, top, ScooterLook.BodyPaints, custom.body + 1, spec.bodyColor, "Usine", i => { var n = custom; n.body = i - 1; apply(n, i > 0 ? ScooterLook.BodyPaints[i - 1].price : 0, "cadre"); });
-                    break;
-                case 1:
-                    Swatches(c, top, ScooterLook.AccentPaints, custom.accent + 1, spec.accentColor, "Usine", i => { var n = custom; n.accent = i - 1; apply(n, i > 0 ? ScooterLook.AccentPaints[i - 1].price : 0, "accents"); });
-                    break;
-                case 2:
-                    Swatches(c, top, ScooterLook.DeckTapes, custom.deck + 1, spec.deckColor, "Usine", i => { var n = custom; n.deck = i - 1; apply(n, i > 0 ? ScooterLook.DeckTapes[i - 1].price : 0, "plateau"); });
-                    break;
-                case 3:
-                    Swatches(c, top, ScooterLook.RimFinishes, custom.rims, spec.category <= 2 ? new Color(0.64f, 0.65f, 0.68f) : new Color(0.03f, 0.03f, 0.035f), "Usine",
-                        i => { var n = custom; n.rims = i; apply(n, i > 0 ? ScooterLook.RimFinishes[i - 1].price : 0, "jantes"); });
-                    break;
-                case 4:
-                    Swatches(c, top, ScooterLook.GripColors, custom.grips, new Color(0.03f, 0.03f, 0.032f), "Usine",
-                        i => { var n = custom; n.grips = i; apply(n, i > 0 ? ScooterLook.GripColors[i - 1].price : 0, "poignées"); });
-                    break;
-                case 5:
-                    Swatches(c, top, ScooterLook.CaliperColors, custom.calipers, spec.category >= 3 ? spec.accentColor : new Color(0.06f, 0.06f, 0.065f), "Usine",
-                        i => { var n = custom; n.calipers = i; apply(n, i > 0 ? ScooterLook.CaliperColors[i - 1].price : 0, "étriers"); });
-                    break;
-                case 6:
-                    if (!spec.visibleFrontSpring && !spec.visibleRearSpring)
-                        Line(c, "Ce modèle n'a pas de ressorts apparents : les suspensions se changent sur les catégories 2 et plus.", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                            new Vector2(0f, top), new Vector2(700f, 80f), 21, UIFactory.TextDim, TextAnchor.MiddleCenter);
-                    else
-                        Swatches(c, top, ScooterLook.SpringColors, custom.springs, ScooterLook.From(spec, custom).accent, "Accent",
-                            i => { var n = custom; n.springs = i; apply(n, i > 0 ? ScooterLook.SpringColors[i - 1].price : 0, "ressorts"); });
-                    break;
-                case 7:
-                    if (spec.category < 2)
-                    {
-                        Line(c, "Les néons sous le plateau se montent sur les catégories 2 et plus.", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                            new Vector2(0f, top), new Vector2(700f, 80f), 21, UIFactory.TextDim, TextAnchor.MiddleCenter);
-                        break;
-                    }
-                    new Widgets.Segmented(c, new[] { "NÉONS ÉTEINTS", "NÉONS ALLUMÉS · " + ScooterLook.UnderglowPrice + " €" }, custom.underglow ? 1 : 0,
-                        new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top), 740f, 56f, i =>
-                        {
-                            var n = custom; n.underglow = i == 1;
-                            apply(n, n.underglow && !custom.underglow ? ScooterLook.UnderglowPrice : 0, "néons");
-                        }, 19);
-                    Swatches(c, top - 80f, ScooterLook.LedColors, custom.led, ScooterLook.From(spec, custom).accent, "Accent",
-                        i => { var n = custom; n.led = i; apply(n, i > 0 ? ScooterLook.LedColors[i - 1].price : 0, "couleur des néons"); });
-                    break;
-                default:
-                    new Widgets.Segmented(c, new[] { "BLANC FROID · usine", "BLANC CHAUD · " + ScooterLook.WarmLightPrice + " €" }, custom.warmLight ? 1 : 0,
-                        new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, top), 740f, 56f, i =>
-                        {
-                            var n = custom; n.warmLight = i == 1;
-                            apply(n, n.warmLight && !custom.warmLight ? ScooterLook.WarmLightPrice : 0, "phare");
-                        }, 19);
-                    Line(c, "Le phare chaud éclaire jaune comme une ampoule, le froid comme une LED blanche.", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                        new Vector2(0f, top - 90f), new Vector2(700f, 60f), 20, UIFactory.TextDim, TextAnchor.MiddleCenter);
-                    break;
-            }
-            Status(c, "Chaque pièce est payée à la pose. Les pièces d'usine sont gratuites.", false);
-        }
 
         /// <summary>Colour swatches: the factory option first (free), then the catalogue with names and prices.</summary>
         void Swatches(RectTransform c, float top, ScooterLook.Paint[] list, int current, Color factory, string factoryName, Action<int> pick)

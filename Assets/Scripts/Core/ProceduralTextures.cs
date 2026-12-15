@@ -349,6 +349,33 @@ namespace ElectricRide.Core
             return Finish(tex, px);
         }
 
+        static Texture2D carbon;
+
+        /// <summary>2x2 twill carbon weave (cached: one texture for the whole game).</summary>
+        public static Texture2D Carbon()
+        {
+            if (carbon != null) return carbon;
+            const int size = 64, cell = 8;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "Carbon", wrapMode = TextureWrapMode.Repeat };
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int cx = x / cell, cy = y / cell;
+                bool warp = ((cx + cy) & 3) < 2;
+                float u = warp ? (x % cell + 0.5f) / cell : (y % cell + 0.5f) / cell;
+                // each tow is a rounded bundle: bright in the middle, dark at its edges
+                float tow = Mathf.Sin(u * Mathf.PI);
+                float v = 0.05f + 0.11f * tow * (warp ? 1f : 0.72f);
+                byte b = (byte)(Mathf.Clamp01(v) * 255f);
+                px[y * size + x] = new Color32(b, b, (byte)Mathf.Min(255, b + 3), 255);
+            }
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            carbon = tex;
+            return tex;
+        }
+
         public static Texture2D DeckGrip(int size = 128)
         {
             return Noisy(new Color(0.05f, 0.05f, 0.055f), new Color(0.13f, 0.13f, 0.14f), 41, 32, size, "Grip");

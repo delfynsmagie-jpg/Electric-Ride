@@ -14,7 +14,7 @@ namespace ElectricRide.Core
     /// settings, then builds the city step by step, the player's scooter (with the settings
     /// saved from the phone app), the player, the camera, the HUD and the menus.
     /// </summary>
-    public sealed class GameBootstrap : MonoBehaviour
+    public sealed partial class GameBootstrap : MonoBehaviour
     {
         public int citySeed = 1234;
 
@@ -22,14 +22,19 @@ namespace ElectricRide.Core
         public ScooterController StarterScooter { get; private set; }
         public Camera MainCamera { get; private set; }
         public bool Ready { get; private set; }
+        public MenuManager Menus { get; private set; }
 
         CityBuilder.Result city;
         ReflectionProbe probe;
         AudioSource ambience;
         LoadingScreen loading;
 
+        /// <summary>The running game (null in tests that build parts of it by hand).</summary>
+        public static GameBootstrap Current { get; private set; }
+
         void Awake()
         {
+            Current = this;
             Screen.orientation = ScreenOrientation.AutoRotation;
             Screen.autorotateToPortrait = false;
             Screen.autorotateToPortraitUpsideDown = false;
@@ -70,6 +75,7 @@ namespace ElectricRide.Core
             var spec = ScooterCatalog.Get(profile.currentScooter) ?? ScooterCatalog.Starter;
             StarterScooter = ScooterFactory.Create(spec, city.scooterSpawn, city.scooterRotation);
             StarterScooter.ApplyTuning(profile.GetTuning(spec.id));
+            ScooterParts.ApplyUpgrades(StarterScooter);
             StarterScooter.SetCondition(profile.GetCondition(spec.id));
             Player = PlayerController.Create(city.playerSpawn, city.playerRotation, ClothesCatalog.For(profile));
 
@@ -83,6 +89,7 @@ namespace ElectricRide.Core
 
             var hud = GameHUD.Create(Player, Application.version);
             MenuManager.ScooterSelected += SwapScooter;
+            OwnerAccess.Changed += OnOwnerChanged;
             var menus = MenuManager.Create(hud, Player, () =>
             {
                 if (Player.CurrentScooter != null) return Player.CurrentScooter;
@@ -94,6 +101,7 @@ namespace ElectricRide.Core
             // GPS beacon, delivery jobs and the counters where the player talks to the staff
             City.WaypointBeacon.Create(Player);
             Missions.MissionBoard.Create(city, Player, citySeed + 17);
+            Menus = menus;
             CreateShops(menus, hud);
 
             ambience = new GameObject("CityAmbience").AddComponent<AudioSource>();
@@ -164,6 +172,7 @@ namespace ElectricRide.Core
             if (StarterScooter != null) Destroy(StarterScooter.gameObject);
             StarterScooter = ScooterFactory.Create(spec, pos + Vector3.up * 0.05f, rot);
             StarterScooter.ApplyTuning(PlayerProfile.Ensure().GetTuning(spec.id));
+            ScooterParts.ApplyUpgrades(StarterScooter);
             StarterScooter.SetCondition(PlayerProfile.Ensure().GetCondition(spec.id));
         }
 
