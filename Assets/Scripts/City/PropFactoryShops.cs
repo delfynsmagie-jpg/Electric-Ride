@@ -36,6 +36,17 @@ namespace ElectricRide.City
             b.Get(mat, c, shadows).AddBox(c, new Vector3(sx, sy, sz), rot, new Vector2(uv, uv), faces);
         }
 
+        /// <summary>
+        /// Flat picture facing +Z with its texture mapped once across it (signs, posters,
+        /// prints). Box() maps textures by the metre, which suits tiling surfaces only.
+        /// </summary>
+        void Face(Fr f, Material mat, float x, float y, float z, float w, float h, float yaw = 0f)
+        {
+            Vector3 c = f.P(x, y, z);
+            Quaternion rot = yaw != 0f ? f.r * Quaternion.Euler(0f, yaw, 0f) : f.r;
+            b.Get(mat, c, false).AddBox(c, new Vector3(w, h, 0.002f), rot, new Vector2(w, h), BoxFaces.PosZ);
+        }
+
         void BoxR(Fr f, Material mat, float x, float y, float z, float sx, float sy, float sz, Quaternion local, bool shadows = true)
         {
             Vector3 c = f.P(x, y, z);
@@ -160,7 +171,7 @@ namespace ElectricRide.City
             float signW = Mathf.Min(width - 1f, fasciaH * 0.85f * 4f);
             float signH = signW / 4f;
             var sign = m.Sign(id);
-            Box(S, sign, 0f, glassH + 0.22f + fasciaH * 0.5f, hd + 0.215f, signW, signH, 0.02f, BoxFaces.PosZ, 1f, false);
+            Face(S, sign, 0f, glassH + 0.22f + fasciaH * 0.5f, hd + 0.215f, signW, signH);
             // rooftop sign
             Vector3 up = Vector3.up;
             float roofY = height + 0.2f + signH * 0.6f;
@@ -168,7 +179,7 @@ namespace ElectricRide.City
             foreach (float s in new[] { -0.35f, 0.35f })
                 Box(S, m.darkMetal, s * signW, roofY - signH * 0.3f, hd - 0.8f, 0.1f, signH * 0.6f, 0.1f);
             Box(S, m.shopFrame, 0f, roofY, hd - 0.86f, signW * 1.2f + 0.2f, signH * 1.2f + 0.2f, 0.1f);
-            Box(S, sign, 0f, roofY, hd - 0.8f, signW * 1.2f, signH * 1.2f, 0.02f, BoxFaces.PosZ, 1f, false);
+            Face(S, sign, 0f, roofY, hd - 0.79f, signW * 1.2f, signH * 1.2f);
             // canopy over the door
             var canopy = S.Sub(doorX, hd + 1.0f, 0f, L.doorHeight + 0.55f);
             BoxR(canopy, m.darkMetal, 0f, 0f, 0f, doorW + 2.4f, 0.08f, 2f, Quaternion.Euler(8f, 0f, 0f));
@@ -176,7 +187,7 @@ namespace ElectricRide.City
             float tx = doorX > 0f ? -hw + 1.2f : hw - 1.2f;
             var totem = S.Sub(tx, hd + 3.2f, 0f);
             Box(totem, m.darkMetal, 0f, 1.4f, 0f, 1.2f, 2.8f, 0.3f);
-            Box(totem, sign, 0f, 2.45f, 0.16f, 1.12f, 0.28f, 0.02f, BoxFaces.PosZ, 1f, false);
+            Face(totem, sign, 0f, 2.45f, 0.16f, 1.12f, 0.28f);
             Box(totem, accentMat, 0f, 1.2f, 0.16f, 1.0f, 1.6f, 0.02f, BoxFaces.PosZ);
             Col(totem, 0f, 1.4f, 0f, 1.2f, 2.8f, 0.3f);
 
@@ -571,7 +582,7 @@ namespace ElectricRide.City
         void Picture(Fr f, Material mat, float x, float y, float z, float w, float h)
         {
             Box(f, m.darkMetal, x, y, z - 0.015f, w + 0.08f, h + 0.08f, 0.03f);
-            Box(f, mat, x, y, z + 0.002f, w, h, 0.002f, BoxFaces.PosZ, 1f, false);
+            Face(f, mat, x, y, z + 0.003f, w, h);
         }
 
         // ================================================================== more furniture
@@ -765,7 +776,7 @@ namespace ElectricRide.City
                         float yaw = ((i * 5 + j * 11 + k * 3) % 5 - 2) * 0.8f;
                         float x = (i - (across - 1) * 0.5f) * (bw + 0.03f) + jx, y = bh * 0.5f + j * (bh + 0.004f), z = -k * (bd + 0.02f);
                         Box(f, card, x, y, z, bw, bh, bd, BoxFaces.All, 1f, true, yaw);
-                        if (k == 0) Box(f, print, x, y, z + bd * 0.5f + 0.002f, bw - 0.02f, bh - 0.02f, 0.002f, BoxFaces.PosZ, 1f, false, yaw);
+                        if (k == 0) Face(f, print, x, y, z + bd * 0.5f + 0.003f, bw - 0.02f, bh - 0.02f, yaw);
                     }
             Col(f, 0f, high * bh * 0.5f, -(deep - 1) * (bd + 0.02f) * 0.5f, across * (bw + 0.03f), high * bh, deep * (bd + 0.02f));
         }
@@ -792,7 +803,7 @@ namespace ElectricRide.City
         {
             Box(f, Mat("hook_plate", new Color(0.1f, 0.1f, 0.11f), 0.55f), 0f, y + 0.55f, 0.01f, 1.5f, 1.35f, 0.02f, BoxFaces.PosZ);
             Box(f, Neon(light, 2.2f), 0f, y + 1.24f, 0.025f, 1.4f, 0.025f, 0.01f, BoxFaces.PosZ | BoxFaces.NegY, 1f, false);
-            foreach (float s in new[] { -0.32f, 0.3f })
+            foreach (float s in new[] { -0.25f, 0.25f })
             {
                 Box(f, m.chrome, s, y + 0.1f, 0.24f, 0.035f, 0.035f, 0.46f);
                 Box(f, m.chrome, s, y + 0.14f, 0.46f, 0.035f, 0.08f, 0.035f);
@@ -1044,7 +1055,7 @@ namespace ElectricRide.City
             StandingBoard(S.Sub(-7.6f, 3.6f, 0f), "board_attente");
             foreach (var x in new[] { 6.7f, 8.0f })
                 L.displays.Add(new Spot(S.P(x, 0f, 2.7f), S.r * Quaternion.Euler(0f, 10f, 0f), x < 7f ? "tagready:breeze_9" : "tagready:vortex_11"));
-            StandingBoard(S.Sub(5.2f, 2.5f, 20f), "board_pretes");
+            StandingBoard(S.Sub(9.1f, 4.1f, -15f), "board_pretes");
 
             // long workbench under the pegboard along the back wall
             Workbench(S.Sub(-2f, -hd + 0.72f, 0f), 7.5f);

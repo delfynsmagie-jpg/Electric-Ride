@@ -111,7 +111,35 @@ namespace ElectricRide.Tests
                 if (minimum.TryGetValue(id, out int min)) Assert.GreaterOrEqual(n, min, id + ": not enough scooters inside");
                 Assert.That(shop.layout.ceiling, Is.InRange(3.5f, 6.5f), id + ": ceiling height");
                 if (id == "atelier") Assert.AreEqual(5, tags, "atelier: three waiting and two ready scooters carry a tag");
+
+                // displays stay where the shop put them: up on the repair stands and wall racks
+                int raised = 0, hung = 0;
+                foreach (var sc in shop.root.GetComponentsInChildren<ScooterController>(true))
+                {
+                    float y = sc.transform.position.y - shop.layout.center.y;
+                    if (y > 0.3f) raised++;
+                    if (y > 1.0f) hung++;
+                }
+                if (id == "atelier") Assert.AreEqual(3, raised, "atelier: three scooters up on the repair stands");
+                if (id == "showroom") Assert.AreEqual(4, hung, "showroom: four scooters on the wall racks");
+                if (id == "custom") Assert.AreEqual(2, hung, "custom lab: two builds on the wall racks");
             }
+
+            // shop signs, posters and boards show their whole picture once (texture
+            // coordinates 0..1), not the corner of it repeated by the metre
+            int pictures = 0;
+            foreach (var mf in city.root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var r = mf.GetComponent<MeshRenderer>();
+                if (r == null || r.sharedMaterial == null || mf.sharedMesh == null) continue;
+                string n = r.sharedMaterial.name;
+                if (!(n.StartsWith("sign_") || n.StartsWith("picture_") || n.StartsWith("poster_"))) continue;
+                pictures++;
+                foreach (var uv in mf.sharedMesh.uv)
+                    Assert.That(uv.x >= -0.001f && uv.x <= 1.001f && uv.y >= -0.001f && uv.y <= 1.001f,
+                        n + ": texture coordinates " + uv + " outside the picture");
+            }
+            Assert.Greater(pictures, 10, "shop signs and posters are drawn");
             director.ShowOnStage("showroom", "apex_dual");
             yield return null;
             Assert.AreEqual("apex_dual", showroom.stageId);

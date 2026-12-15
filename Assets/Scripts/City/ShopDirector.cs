@@ -324,7 +324,11 @@ namespace ElectricRide.City
                 look.led = recipes[r, 5];
                 ClampLook(ref look);
             }
-            var s = ScooterFactory.CreateDisplay(spec, spot.position, spot.rotation, look, repair || paint || wall);
+            // on a repair stand or a wall rack the deck rests on the arms (spot = top of the arms)
+            Vector3 pos = spot.position;
+            if (repair) pos.y += 0.05f - spec.deckHeight;
+            if (wall) pos.y += 0.09f - spec.deckHeight;
+            var s = ScooterFactory.CreateDisplay(spec, pos, spot.rotation, look, repair || paint || wall);
             s.transform.SetParent(parent, true);
             if (fleet) AddTopBox(s);
             if (tagWait || tagReady) AddTag(s, tagReady);

@@ -91,6 +91,14 @@ namespace ElectricRide.Scooter
             try { ctrl = Create(spec, position, rotation, true, false); }
             finally { ScooterLook.Override = null; }
             ctrl.gameObject.name = "Display_" + spec.id;
+            // Create() parks the scooter, which drops it onto the first floor found below:
+            // a display stays exactly where the shop put it (repair stand, wall rack, lift)
+            ctrl.transform.SetPositionAndRotation(position, rotation);
+            if (ctrl.Body != null)
+            {
+                ctrl.Body.position = position;
+                ctrl.Body.rotation = rotation;
+            }
             var visuals = ctrl.GetComponent<ScooterVisuals>();
             if (visuals != null)
             {
