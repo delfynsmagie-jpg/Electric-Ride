@@ -30,6 +30,20 @@ namespace ElectricRide.City
             return MaterialLibrary.Emissive("sign_" + id, Color.white, new Color(0.85f, 0.85f, 0.85f), tex);
         }
 
+        /// <summary>Road sign face (texture drawn by tools/make_art.py).</summary>
+        public Material RoadSign(string kind)
+        {
+            return MaterialLibrary.Lit("road_" + kind, Color.white, 0.45f, 0.1f, Art("road_" + kind));
+        }
+
+        /// <summary>Traffic light lamps of the two phases (A: avenue, B: cross streets), animated by TrafficLightCycle.</summary>
+        public static Material TrafficLamp(char phase, int lamp)
+        {
+            Color[] baseCol = { new Color(0.35f, 0.03f, 0.03f), new Color(0.35f, 0.22f, 0.02f), new Color(0.03f, 0.3f, 0.12f) };
+            string[] names = { "red", "amber", "green" };
+            return MaterialLibrary.Emissive("city_lamp_" + phase + "_" + names[lamp], baseCol[lamp], Color.black);
+        }
+
         /// <summary>Lit interior seen through a shop window.</summary>
         public Material Interior(string id)
         {

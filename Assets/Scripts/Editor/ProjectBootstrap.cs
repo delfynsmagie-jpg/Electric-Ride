@@ -359,6 +359,7 @@ namespace ElectricRide.EditorTools
             var controller = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(RiderController);
             controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
             controller.AddParameter("Riding", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Crash", AnimatorControllerParameterType.Trigger);
             var layers = controller.layers;
             layers[0].iKPass = true;
             controller.layers = layers;
@@ -389,6 +390,29 @@ namespace ElectricRide.EditorTools
             toLoco.AddCondition(UnityEditor.Animations.AnimatorConditionMode.IfNot, 0f, "Riding");
             toLoco.hasExitTime = false;
             toLoco.duration = 0.3f;
+            // crash: thrown off the scooter, lands face down, gets back up
+            if (clips.TryGetValue("Fall", out var fall) && clips.TryGetValue("GetUp", out var getUp))
+            {
+                var fallState = sm.AddState("Fall");
+                fallState.motion = fall;
+                var getUpState = sm.AddState("GetUp");
+                getUpState.motion = getUp;
+                getUpState.speed = 1.35f;
+                var crash = sm.AddAnyStateTransition(fallState);
+                crash.AddCondition(UnityEditor.Animations.AnimatorConditionMode.If, 0f, "Crash");
+                crash.hasExitTime = false;
+                crash.duration = 0.12f;
+                crash.canTransitionToSelf = false;
+                var rise = fallState.AddTransition(getUpState);
+                rise.hasExitTime = true;
+                rise.exitTime = 1f;
+                rise.duration = 0.45f;
+                var back = getUpState.AddTransition(loco);
+                back.hasExitTime = true;
+                back.exitTime = 0.94f;
+                back.duration = 0.3f;
+            }
+            else Debug.LogWarning("[Bootstrap] no Fall/GetUp clips: crashes will not be animated");
             EditorUtility.SetDirty(controller);
             AssetDatabase.SaveAssets();
             Debug.Log("[Bootstrap] rider controller created");

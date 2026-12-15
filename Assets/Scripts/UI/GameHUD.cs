@@ -97,6 +97,10 @@ namespace ElectricRide.UI
             joystick.baseRect = baseRt;
             joystick.knob = knob;
             joystick.radius = 120f;
+#if UNITY_STANDALONE
+            // computer: keyboard, mouse or gamepad, no on-screen stick
+            baseRt.gameObject.SetActive(false);
+#endif
 
             // driving buttons (bottom right): brake and wheelie only, throttle is on the joystick
             drivingGroup = UIFactory.Stretch("Driving", safe);
@@ -228,6 +232,7 @@ namespace ElectricRide.UI
             if (kb != null)
             {
                 Vector2 k = Vector2.zero;
+                // physical keys: WASD on QWERTY is ZQSD on a French AZERTY keyboard
                 if (kb.wKey.isPressed || kb.upArrowKey.isPressed) k.y += 1f;
                 if (kb.sKey.isPressed || kb.downArrowKey.isPressed) k.y -= 1f;
                 if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) k.x += 1f;
@@ -238,6 +243,29 @@ namespace ElectricRide.UI
                 whl |= kb.qKey.isPressed;
                 if (kb.eKey.wasPressedThisFrame) InputHub.RequestInteract();
                 if (kb.mKey.wasPressedThisFrame) CycleMode();
+                if (kb.gKey.wasPressedThisFrame) GarageRequested?.Invoke();
+                if (kb.tabKey.wasPressedThisFrame) PhoneRequested?.Invoke();
+            }
+            // PC: hold the right mouse button to look around
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.rightButton.isPressed) InputHub.AddLook(mouse.delta.ReadValue());
+            // gamepad: left stick, RT throttle, LT brake, A get on/off, X wheelie, Y ride mode, right stick camera
+            var pad = Gamepad.current;
+            if (pad != null)
+            {
+                Vector2 ls = pad.leftStick.ReadValue();
+                float rt = pad.rightTrigger.ReadValue(), lt = pad.leftTrigger.ReadValue();
+                if (move.sqrMagnitude < 0.01f)
+                {
+                    if (ls.sqrMagnitude > 0.02f) move = ls;
+                    if (rt > 0.05f) move.y = Mathf.Max(move.y, 0.15f + 0.55f * rt);
+                }
+                brk |= lt > 0.3f;
+                whl |= pad.buttonWest.isPressed;
+                if (pad.buttonSouth.wasPressedThisFrame) InputHub.RequestInteract();
+                if (pad.buttonNorth.wasPressedThisFrame) CycleMode();
+                Vector2 rs = pad.rightStick.ReadValue();
+                if (rs.sqrMagnitude > 0.02f) InputHub.AddLook(rs * 900f * Time.unscaledDeltaTime);
             }
 #endif
             InputHub.Move = move;
@@ -261,7 +289,12 @@ namespace ElectricRide.UI
             if (hintText != null)
             {
                 hintTimer -= Time.deltaTime;
+#if UNITY_STANDALONE
+                if (riding) hintText.text = "Z/W accélérer · S freiner · Q/D tourner · A wheeling · E descendre · G garage";
+                else if (hintTimer > 9.5f) hintText.text = "Approche-toi de la trottinette et appuie sur E · clic droit pour regarder";
+#else
                 if (riding) hintText.text = "Joystick : avant = accélérer · arrière = freiner · côtés = tourner";
+#endif
                 bool show = hintTimer > 0f || (onFoot && player.NearbyScooter == null && Time.timeSinceLevelLoad < 40f);
                 hintText.enabled = show;
             }

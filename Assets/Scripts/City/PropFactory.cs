@@ -163,27 +163,59 @@ namespace ElectricRide.City
             }
         }
 
-        public void TrafficLight(Vector3 p, Vector3 facing, bool green)
+        /// <summary>
+        /// Three-lamp traffic light with hoods and a white-bordered back plate. The lamps use
+        /// the shared materials of a phase ('A' avenue, 'B' cross streets) that TrafficLightCycle drives.
+        /// </summary>
+        public void TrafficLight(Vector3 p, Vector3 facing, char phase)
         {
             var d = b.Get(m.darkMetal, p);
-            d.AddCylinder(p, 0.09f, 3.4f, 8, Quaternion.identity, false, false);
+            d.AddCylinder(p, 0.075f, 3.3f, 10, Quaternion.identity, false, false);
+            d.AddCylinder(p, 0.13f, 0.25f, 10, Quaternion.identity, true, false);
             var rot = Quaternion.LookRotation(facing, Vector3.up);
-            Vector3 head = p + Vector3.up * 3.0f + facing * 0.15f;
-            d.AddBox(head, new Vector3(0.32f, 0.9f, 0.25f), rot, Vector2.one);
-            Vector3 face = head + facing * 0.13f;
-            b.Get(green ? m.trafficAmber : m.trafficRed, p, false).AddBox(face + Vector3.up * 0.27f, new Vector3(0.18f, 0.18f, 0.02f), rot, Vector2.one);
-            b.Get(m.trafficAmber, p, false).AddBox(face, new Vector3(0.18f, 0.18f, 0.02f), rot, Vector2.one);
-            b.Get(green ? m.trafficGreen : m.trafficAmber, p, false).AddBox(face - Vector3.up * 0.27f, new Vector3(0.18f, 0.18f, 0.02f), rot, Vector2.one);
-            AddCapsuleCollider(p, 3.4f, 0.12f);
+            Vector3 right = rot * Vector3.right;
+            Vector3 head = p + Vector3.up * 2.85f + facing * 0.17f;
+            d.AddBox(head, new Vector3(0.3f, 0.86f, 0.22f), rot, Vector2.one);
+            // back plate with a white border (visibility)
+            b.Get(m.markingWhite, p, false).AddBox(head - facing * 0.115f, new Vector3(0.44f, 1.0f, 0.012f), rot, Vector2.one);
+            d.AddBox(head - facing * 0.105f, new Vector3(0.4f, 0.96f, 0.012f), rot, Vector2.one);
+            for (int lamp = 0; lamp < 3; lamp++)
+            {
+                Vector3 c = head + facing * 0.112f + Vector3.up * (0.27f - lamp * 0.27f);
+                b.Get(CityMaterials.TrafficLamp(phase, lamp), p, false).AddCylinder(c - facing * 0.01f, 0.085f, 0.012f, 16, rot * Quaternion.Euler(90f, 0f, 0f), true, false);
+                // hood over the lamp
+                d.AddBox(c + facing * 0.07f + Vector3.up * 0.09f, new Vector3(0.21f, 0.012f, 0.15f), rot * Quaternion.Euler(-12f, 0f, 0f), Vector2.one);
+                d.AddBox(c + facing * 0.07f + right * 0.1f + Vector3.up * 0.03f, new Vector3(0.012f, 0.12f, 0.13f), rot, Vector2.one);
+                d.AddBox(c + facing * 0.07f - right * 0.1f + Vector3.up * 0.03f, new Vector3(0.012f, 0.12f, 0.13f), rot, Vector2.one);
+            }
+            AddCapsuleCollider(p, 3.3f, 0.12f);
         }
 
-        public void SignPost(Vector3 p, Vector3 facing)
+        /// <summary>Road sign on a pole: limit30, cycle, stop, yield or parking.</summary>
+        public void RoadSign(Vector3 p, Vector3 facing, string kind, float height = 2.25f)
         {
-            b.Get(m.metal, p).AddCylinder(p, 0.04f, 2.6f, 6, Quaternion.identity, false, false);
+            var metal = b.Get(m.metal, p);
+            metal.AddCylinder(p, 0.035f, height + 0.25f, 8, Quaternion.identity, true, false);
             var rot = Quaternion.LookRotation(facing, Vector3.up);
-            b.Get(m.signBlue, p).AddCylinder(p + Vector3.up * 2.35f + facing * 0.03f, 0.3f, 0.02f, 16, rot * Quaternion.Euler(90f, 0f, 0f));
-            b.Get(m.markingWhite, p, false).AddBox(p + Vector3.up * 2.35f + facing * 0.055f, new Vector3(0.36f, 0.08f, 0.01f), rot, Vector2.one);
+            Vector3 right = Vector3.Cross(facing, Vector3.up).normalized;   // the plate faces +facing
+            Vector3 c = p + Vector3.up * height + facing * 0.045f;
+            int sides = 28;
+            float start = 0f, size = 0.34f, uvR = 0.5f;
+            switch (kind)
+            {
+                case "stop": sides = 8; start = 22.5f; size = 0.36f; break;
+                case "yield": sides = 3; start = 270f; size = 0.44f; c += Vector3.up * 0.06f; break;
+                case "parking": sides = 4; start = 45f; size = 0.3f * 1.4142f; uvR = 0.7071f; break;
+            }
+            b.Get(m.RoadSign(kind), p, false).AddPolygon(c, right, Vector3.up, size, sides, start, uvR);
+            // grey back of the plate and the clamps on the pole
+            b.Get(m.darkMetal, p).AddPolygon(c - facing * 0.012f, -right, Vector3.up, size, sides, 180f - start - (sides == 28 ? 0f : 0f), uvR);
+            metal.AddBox(c - facing * 0.03f + Vector3.up * 0.12f, new Vector3(0.09f, 0.03f, 0.05f), rot, Vector2.one);
+            metal.AddBox(c - facing * 0.03f - Vector3.up * 0.12f, new Vector3(0.09f, 0.03f, 0.05f), rot, Vector2.one);
+            AddCapsuleCollider(p, height, 0.06f);
         }
+
+        public void SignPost(Vector3 p, Vector3 facing) => RoadSign(p, facing, "stop");
 
         public void BusShelter(Vector3 p, float yaw)
         {

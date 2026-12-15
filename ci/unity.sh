@@ -7,7 +7,7 @@ GRAPHICS=0
 if [ "${1:-}" = "--graphics" ]; then GRAPHICS=1; shift; fi
 mkdir -p Logs
 LOG="Logs/$NAME.log"
-ARGS=(-batchmode -projectPath "$GITHUB_WORKSPACE" -buildTarget Android -logFile "$LOG")
+ARGS=(-batchmode -projectPath "$GITHUB_WORKSPACE" -buildTarget "${UNITY_BUILD_TARGET:-Android}" -logFile "$LOG")
 if [ $GRAPHICS -eq 1 ]; then
   xvfb-run -a -s "-screen 0 1920x1080x24" "$UNITY_EDITOR_PATH" "${ARGS[@]}" -force-glcore "$@"
 else

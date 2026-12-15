@@ -37,6 +37,8 @@ namespace ElectricRide.Core
             PlayerPrefs.SetInt(PrefKey, (int)level);
             Application.targetFrameRate = level == GraphicsLevel.Low ? 30 : 60;
             QualitySettings.vSyncCount = 0;
+            // detailed models switch to their light version sooner on modest devices
+            QualitySettings.lodBias = level == GraphicsLevel.Low ? 0.55f : level == GraphicsLevel.Medium ? 0.8f : level == GraphicsLevel.High ? 1f : 1.6f;
             var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             if (urp == null) return;
             switch (level)

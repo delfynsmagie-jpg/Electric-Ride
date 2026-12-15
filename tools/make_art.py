@@ -710,9 +710,88 @@ def ui_icon(fname, kind, size=128):
     s.write_to_png(os.path.join(OUT, fname))
 
 
+def road_sign(fname, kind, size=256):
+    """Original road signs. The drawing fills the polygon used by the game mesh:
+    circle / octagon / triangle / square inscribed in the unit square (y down here)."""
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    c = cairo.Context(s)
+    c.scale(size, size)
+    c.set_source_rgb(0.75, 0.76, 0.78)          # metal outside the sign shape
+    c.paint()
+
+    def poly(n, start_deg, r=0.5):
+        c.new_path()
+        for k in range(n):
+            a = math.radians(start_deg + 360.0 * k / n)
+            c.line_to(0.5 + r * math.cos(a), 0.5 - r * math.sin(a))
+        c.close_path()
+
+    def center_text(t, y, sz, rgb, family="Montserrat"):
+        font(c, family, cairo.FONT_WEIGHT_BOLD)
+        c.set_font_size(sz)
+        c.set_source_rgb(*rgb)
+        c.move_to(0.5 - text_w(c, t) / 2, y)
+        c.show_text(t)
+    if kind == "limit30":
+        c.arc(0.5, 0.5, 0.5, 0, 2 * math.pi)
+        c.set_source_rgb(0.8, 0.07, 0.09)
+        c.fill()
+        c.arc(0.5, 0.5, 0.38, 0, 2 * math.pi)
+        c.set_source_rgb(0.97, 0.97, 0.96)
+        c.fill()
+        center_text("30", 0.66, 0.44, (0.05, 0.05, 0.06))
+    elif kind == "cycle":
+        c.arc(0.5, 0.5, 0.5, 0, 2 * math.pi)
+        c.set_source_rgb(0.07, 0.3, 0.72)
+        c.fill()
+        c.arc(0.5, 0.5, 0.465, 0, 2 * math.pi)
+        c.set_source_rgb(0.97, 0.97, 0.96)
+        c.set_line_width(0.02)
+        c.stroke()
+        c.save()
+        c.translate(0.2, 0.22)
+        c.scale(0.6, 0.6)
+        c.set_source_rgb(0.97, 0.97, 0.96)
+        icon_scooter(c)
+        c.restore()
+    elif kind == "stop":
+        poly(8, 22.5)
+        c.set_source_rgb(0.97, 0.97, 0.96)
+        c.fill()
+        poly(8, 22.5, 0.46)
+        c.set_source_rgb(0.78, 0.06, 0.08)
+        c.fill()
+        center_text("STOP", 0.6, 0.27, (0.97, 0.97, 0.96))
+    elif kind == "yield":
+        poly(3, 270)
+        c.set_source_rgb(0.8, 0.07, 0.09)
+        c.fill()
+        poly(3, 270, 0.3)
+        c.set_source_rgb(0.97, 0.97, 0.96)
+        c.fill()
+    elif kind == "parking":
+        poly(4, 45, 0.7071)
+        c.set_source_rgb(0.07, 0.3, 0.72)
+        c.fill()
+        rounded(c, 0.05, 0.05, 0.9, 0.9, 0.06)
+        c.set_source_rgb(0.97, 0.97, 0.96)
+        c.set_line_width(0.025)
+        c.stroke()
+        center_text("P", 0.56, 0.48, (0.97, 0.97, 0.96))
+        c.save()
+        c.translate(0.3, 0.6)
+        c.scale(0.4, 0.4)
+        c.set_source_rgb(0.97, 0.97, 0.96)
+        icon_scooter(c)
+        c.restore()
+    s.write_to_png(os.path.join(OUT, fname))
+
+
 if __name__ == "__main__":
     for k in ("profile", "settings", "phone", "close", "coin", "battery", "garage"):
         ui_icon("ui_" + k + ".png", k)
+    for k in ("limit30", "cycle", "stop", "yield", "parking"):
+        road_sign("road_" + k + ".png", k)
     sign("sign_showroom.png", "VOLT SHOWROOM", "Trottinettes électriques", "#3ddc85", "scooter")
     sign("sign_atelier.png", "L'ATELIER", "Réparation · Personnalisation", "#ff8a1f", "wrench")
     sign("sign_clothes.png", "URBAN WEAR", "Vêtements · Équipement", "#ff4f8b", "shirt")

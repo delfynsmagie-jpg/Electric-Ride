@@ -650,6 +650,10 @@ CLIPS = [
     ("111/111_28.bvh", "Idle", 120, 840),
     ("007/07_01.bvh", "Walk", 40, 172),
     ("009/09_01.bvh", "Run", 20, 108),
+    # crash: thrown forward, landing face down (90_16 "fall on face")
+    ("090/90_16.bvh", "Fall", 348, 520),
+    # getting up from lying face down (111_06 "get up from floor", second half)
+    ("111/111_06.bvh", "GetUp", 800, 1300),
 ]
 scene = bpy.context.scene
 scene.render.fps = 30

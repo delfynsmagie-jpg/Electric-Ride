@@ -75,6 +75,7 @@ namespace ElectricRide.City
             b = new MeshBatcher(80f);
             landmarks = new List<Landmark>();
             var root = new GameObject("City");
+            root.AddComponent<TrafficLightCycle>();
             root.isStatic = true;
             colliders = new GameObject("Colliders").transform;
             colliders.SetParent(root.transform, false);
@@ -331,11 +332,24 @@ namespace ElectricRide.City
                         // bollards along the kerb of the cross street corner
                         for (int k = 0; k < 3; k++)
                             props.Bollard(new Vector3(sx * (AvenueSidewalkOuter + 0.8f + k * 1.5f), y, zc + side * (CrossHalfRoad + 0.35f)));
-                        props.TrafficLight(new Vector3(sx * 9.6f, y, zEdge + side * 0.4f), side * Vector3.forward, true);
+                        props.TrafficLight(new Vector3(sx * 9.6f, y, zEdge + side * 0.4f), side * Vector3.forward, 'A');
                     }
-                    props.SignPost(new Vector3(sx * 13.5f, y, zc - sx * (CrossHalfRoad + 1f)), -sx * Vector3.right);
+                    // the cross street gets its own lights, on the phase opposite to the avenue
+                    props.TrafficLight(new Vector3(sx * (AvenueSidewalkOuter + 1.1f), y, zc + sx * (CrossHalfRoad + 0.7f)), sx * Vector3.right, 'B');
                 }
             }
+            // road signs: 30 zone at the avenue ends, scooter lanes, scooter parking
+            props.RoadSign(new Vector3(9.9f, y, -HalfLength + 24f), Vector3.back, "limit30");
+            props.RoadSign(new Vector3(-9.9f, y, HalfLength - 24f), Vector3.forward, "limit30");
+            for (float z = -HalfLength + 60f; z < HalfLength - 40f; z += 70f)
+            {
+                if (Mathf.Abs(z - CrossStreets[0]) < 14f || Mathf.Abs(z - CrossStreets[1]) < 14f) continue;
+                props.RoadSign(new Vector3(9.9f, y, z), Vector3.back, "cycle");
+                props.RoadSign(new Vector3(-9.9f, y, z + 12f), Vector3.forward, "cycle");
+            }
+            props.RoadSign(new Vector3(13.2f, y, -36.5f), Vector3.left, "parking");
+            props.RoadSign(new Vector3(AvenueSidewalkOuter + 0.8f, y, 146f), Vector3.right, "yield");
+            props.RoadSign(new Vector3(-AvenueSidewalkOuter - 0.8f, y, -146f), Vector3.left, "yield");
             // bus shelter facing the avenue on the west sidewalk
             props.BusShelter(new Vector3(-12.6f, y, 40f), 90f);
             props.BusShelter(new Vector3(12.6f, y, -140f), -90f);

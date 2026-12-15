@@ -20,5 +20,8 @@ namespace ElectricRide.Player
 
         /// <summary>Advances the animation; public so edit-mode tools can pose the character.</summary>
         public abstract void Evaluate(float dt);
+
+        /// <summary>Plays the fall and the getting up; returns how long it lasts (s).</summary>
+        public virtual float PlayCrash() => 1.2f;
     }
 }

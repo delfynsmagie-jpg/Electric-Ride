@@ -42,8 +42,9 @@ namespace ElectricRide.EditorTools
                 int bar = n.LastIndexOf('|');
                 if (bar >= 0) n = n.Substring(bar + 1);
                 c.name = n;
-                c.loopTime = true;
-                c.loopPose = true;
+                bool once = n == "Fall" || n == "GetUp";
+                c.loopTime = !once;
+                c.loopPose = !once;
                 c.lockRootRotation = true;
                 c.lockRootHeightY = true;
                 c.lockRootPositionXZ = true;

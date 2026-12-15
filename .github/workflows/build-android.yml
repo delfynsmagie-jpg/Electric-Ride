@@ -161,7 +161,8 @@ jobs:
           {
             echo "Version de test 0.2.${{ github.run_number }} générée automatiquement."
             echo
-            echo "Installe le fichier .apk sur ton téléphone Android (autorise les sources inconnues)."
+            echo "Android : installe le fichier .apk sur ton téléphone (autorise les sources inconnues)."
+            echo "Windows : le fichier .zip est ajouté quelques minutes plus tard ; décompresse-le puis lance ElectricRide.exe."
             echo
             echo "Tests EditMode : ${{ steps.editmode.outcome }} · Tests PlayMode : ${{ steps.playmode.outcome }} · Captures : ${{ steps.screenshots.outcome }}"
             echo
@@ -186,3 +187,80 @@ jobs:
           git commit -m "ci: pin Unity package versions [skip ci]" || exit 0
           git pull --rebase origin main || true
           git push origin HEAD:main || true
+
+  windows:
+    # Windows 64-bit version, built after the APK on a fresh runner (an error here never
+    # blocks the Android release). The zip is added to the same GitHub release.
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      UNITY_BUILD_TARGET: Win64
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell || true
+
+      - uses: actions/checkout@v4
+
+      - name: Check the Unity secrets (format only, values never printed)
+        env:
+          U: ${{ secrets.UNITY_USERNAME }}
+          P: ${{ secrets.UNITY_PASSWORD }}
+        run: python3 ci/check_credentials.py
+
+      - name: Restore Unity Library cache
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Windows-${{ hashFiles('Packages/manifest.json') }}-${{ hashFiles('Assets/**/*.cs', 'Assets/**/*.asmdef') }}
+          restore-keys: |
+            Library-Windows-${{ hashFiles('Packages/manifest.json') }}-
+            Library-Windows-
+
+      - name: Install Unity ${{ env.UNITY_VERSION }} with Windows build support
+        uses: buildalon/unity-setup@v3
+        with:
+          unity-version: ${{ env.UNITY_VERSION }}
+          version-file: 'None'
+          build-targets: StandaloneWindows64
+          cache-installation: true
+
+      - name: Activate the Unity Personal licence
+        uses: buildalon/activate-unity-license@v3
+        with:
+          license: 'personal'
+
+      - name: Resolve packages (first run only)
+        run: bash ci/resolve-packages.sh
+
+      - name: Bootstrap project
+        run: bash ci/unity.sh bootstrap-win -executeMethod ElectricRide.EditorTools.ProjectBootstrap.Run -quit
+
+      - name: Build Windows
+        env:
+          ER_VERSION: 0.2.${{ github.run_number }}
+          ER_BUILD_DIR: Builds/Windows
+        run: bash ci/unity.sh build-win -executeMethod ElectricRide.EditorTools.WindowsBuilder.Build -quit
+
+      - name: Zip
+        run: |
+          cd Builds/Windows
+          rm -rf ElectricRide/*_BurstDebugInformation_DoNotShip ElectricRide/*_BackUpThisFolder_ButDontShipItWithYourGame
+          zip -q -r "ElectricRide-Windows-0.2.${{ github.run_number }}.zip" ElectricRide
+          ls -la
+
+      - name: Add the Windows zip to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.${{ github.run_number }}
+          prerelease: true
+          files: Builds/Windows/*.zip
+
+      - name: Upload the Windows build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-logs
+          path: Logs/
+          if-no-files-found: ignore

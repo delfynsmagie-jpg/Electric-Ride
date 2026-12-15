@@ -26,24 +26,28 @@ namespace ElectricRide.City
         /// <summary>Renders the map over two frames (the camera is enabled for exactly one frame).</summary>
         public static IEnumerator Render(CityBuilder.Result city, int size = 1024)
         {
-            var map = Prepare(city, size, out var cam);
+            var map = Prepare(city, size);
             // the camera renders with the next frame, then it is removed
             yield return null;
             yield return null;
-            Finish(map, cam);
+            Finish(map);
         }
 
         /// <summary>Immediate version for editor tools (screenshots).</summary>
         public static CityMap RenderNow(CityBuilder.Result city, int size = 1024)
         {
-            var map = Prepare(city, size, out var cam);
-            cam.Render();
-            Finish(map, cam);
+            var map = Prepare(city, size);
+            map.camera.Render();
+            Finish(map);
             return map;
         }
 
-        static void Finish(CityMap map, Camera cam)
+        Camera camera;   // only while rendering
+
+        static void Finish(CityMap map)
         {
+            var cam = map.camera;
+            map.camera = null;
             cam.enabled = false;
             cam.targetTexture = null;
             if (Application.isPlaying) Object.Destroy(cam.gameObject);
@@ -51,7 +55,7 @@ namespace ElectricRide.City
             Current = map;
         }
 
-        static CityMap Prepare(CityBuilder.Result city, int size, out Camera cam)
+        static CityMap Prepare(CityBuilder.Result city, int size)
         {
             var map = new CityMap();
             var b = city.bounds;
@@ -62,7 +66,8 @@ namespace ElectricRide.City
             map.texture.Create();
 
             var go = new GameObject("MapCamera");
-            cam = go.AddComponent<Camera>();
+            var cam = go.AddComponent<Camera>();
+            map.camera = cam;
             cam.orthographic = true;
             cam.orthographicSize = half;
             cam.aspect = 1f;

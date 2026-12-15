@@ -21,6 +21,8 @@ namespace ElectricRide.Player
 
         static readonly int SpeedId = Animator.StringToHash("Speed");
         static readonly int RidingId = Animator.StringToHash("Riding");
+        static readonly int CrashId = Animator.StringToHash("Crash");
+        float braking;
 
         Animator animator;
         GameObject helmet;
@@ -272,6 +274,9 @@ namespace ElectricRide.Player
             float wheelie = scooter.WheelieAmount;
             float dt = Application.isPlaying ? Time.deltaTime : 0.05f;
             float targetLean = Mathf.Clamp(scooter.LongitudinalAcceleration * 1.3f, -8f, 9f);
+            // braking: weight back, arms braced, knees a little more bent
+            float brakeTarget = scooter.IsBraking ? Mathf.Clamp01(scooter.SpeedKmh / 12f) : 0f;
+            braking = Mathf.MoveTowards(braking, brakeTarget, dt * 4f);
             // in a manual the torso stays close to vertical (a little behind it) while the deck tilts
             targetLean = Mathf.Lerp(targetLean, -16f + scooter.PitchDegrees * 0.9f, wheelie);
             riderLean = Mathf.Lerp(riderLean, targetLean, Mathf.Clamp01(dt * 5f));
@@ -285,7 +290,7 @@ namespace ElectricRide.Player
             Vector3 deckMid = (scooter.footFront.position + scooter.footRear.position) * 0.5f;
             Vector3 body = animator.bodyPosition;
             Vector3 along = Vector3.Project(body - deckMid, up);
-            Vector3 target = deckMid + along - up * (0.07f + 0.05f * wheelie) - fwd * (0.02f + 0.08f * wheelie);
+            Vector3 target = deckMid + along - up * (0.07f + 0.05f * wheelie + 0.035f * braking) - fwd * (0.02f + 0.08f * wheelie + 0.06f * braking);
             animator.bodyPosition = Vector3.Lerp(body, target, w);
 
             // feet on the deck, front foot straight, rear foot turned out
@@ -309,6 +314,24 @@ namespace ElectricRide.Player
                 animator.SetIKHintPosition(AvatarIKHint.RightElbow, chest + right * 0.5f - up * 0.25f - fwd * 0.1f);
             }
             animator.SetLookAtPosition(animator.bodyPosition + up * 0.6f + fwd * 8f);
+        }
+
+        public override float PlayCrash()
+        {
+            if (animator == null || animator.runtimeAnimatorController == null) return 1.2f;
+            float fall = 0f, getUp = 0f;
+            foreach (var clip in animator.runtimeAnimatorController.animationClips)
+            {
+                if (clip == null) continue;
+                if (clip.name == "Fall") fall = clip.length;
+                else if (clip.name == "GetUp") getUp = clip.length;
+            }
+            if (fall <= 0f) return 1.2f;
+            riding = false;
+            rideWeight = 0f;
+            animator.SetBool(RidingId, false);
+            animator.SetTrigger(CrashId);
+            return fall + getUp / 1.35f;
         }
 
         void LateUpdate()

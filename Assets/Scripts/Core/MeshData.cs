@@ -51,6 +51,31 @@ namespace ElectricRide.Core
             Triangles.Add(a); Triangles.Add(c); Triangles.Add(d);
         }
 
+        /// <summary>
+        /// Flat regular polygon (sign plate) facing along right x up, with planar UVs so a
+        /// square texture maps onto the inscribed shape. uvRadius = 0.5 for a circle.
+        /// </summary>
+        public void AddPolygon(Vector3 center, Vector3 right, Vector3 up, float radius, int sides, float startDeg, float uvRadius = 0.5f)
+        {
+            Vector3 n = Vector3.Cross(up, right).normalized;    // towards the viewer
+            int c = AddVertex(center, n, new Vector2(0.5f, 0.5f));
+            int first = -1, prev = -1;
+            for (int k = 0; k <= sides; k++)
+            {
+                float a = (startDeg + 360f * k / sides) * Mathf.Deg2Rad;
+                float cs = Mathf.Cos(a), sn = Mathf.Sin(a);
+                int v = k < sides
+                    ? AddVertex(center + (right * cs + up * sn) * radius, n, new Vector2(0.5f + cs * uvRadius, 0.5f + sn * uvRadius))
+                    : first;
+                if (k == 0) first = v;
+                else
+                {
+                    Triangles.Add(c); Triangles.Add(v); Triangles.Add(prev);
+                }
+                prev = v;
+            }
+        }
+
         /// <summary>Horizontal quad facing up, from min to max on XZ at height y.</summary>
         public void AddGroundQuad(float x0, float z0, float x1, float z1, float y, float uvScale = 1f)
         {

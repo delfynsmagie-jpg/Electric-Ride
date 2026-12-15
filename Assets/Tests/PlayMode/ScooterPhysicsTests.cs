@@ -435,6 +435,47 @@ namespace ElectricRide.Tests
         }
 
         [UnityTest]
+        public IEnumerator HittingAWall_ThrowsTheRiderOff_WhoGetsBackUp()
+        {
+            Ground();
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.transform.position = new Vector3(0f, 1f, 30f);
+            wall.transform.localScale = new Vector3(8f, 2f, 1f);
+            spawned.Add(wall);
+            var s = ScooterFactory.Create(ScooterCatalog.Get("storm_gt"), new Vector3(0f, 0f, 1f), Quaternion.identity, true, false);
+            spawned.Add(s.gameObject);
+            var p = PlayerController.Create(new Vector3(0.8f, 0.05f, -0.4f), Quaternion.identity, Outfit.Default);
+            spawned.Add(p.gameObject);
+            yield return null;
+            yield return null;
+            InputHub.RequestInteract();
+            yield return new WaitForSeconds(1.5f);
+            Assert.AreEqual(PlayerState.Riding, p.State);
+            float impact = 0f, topKmh = 0f;
+            p.Crashed += v => impact = v;
+            InputHub.Move = new Vector2(0f, 1f);
+            float t = 0f;
+            while (p.State == PlayerState.Riding && t < 10f)
+            {
+                topKmh = Mathf.Max(topKmh, s.SpeedKmh);
+                t += Time.deltaTime;
+                yield return null;
+            }
+            InputHub.Move = Vector2.zero;
+            Debug.Log($"[Test] crash: {topKmh:0} km/h before the wall, impact {impact:0.0} m/s, state {p.State}");
+            Assert.AreEqual(PlayerState.Fallen, p.State, "the rider is thrown off");
+            Assert.IsFalse(s.HasRider);
+            Assert.Greater(impact, 5f);
+            float wait = 0f;
+            while (p.State == PlayerState.Fallen && wait < 9f) { wait += Time.deltaTime; yield return null; }
+            Debug.Log($"[Test] back on foot after {wait:0.0} s");
+            Assert.AreEqual(PlayerState.OnFoot, p.State, "gets back up");
+            var animator = p.GetComponentInChildren<Animator>();
+            Vector3 head = animator.GetBoneTransform(HumanBodyBones.Head).position;
+            Assert.Greater(head.y, 1.3f, "standing again");
+        }
+
+        [UnityTest]
         public IEnumerator City_Builds_WithAFreeSpawnPoint()
         {
             var result = CityBuilder.Build(1234);

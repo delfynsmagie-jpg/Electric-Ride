@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace ElectricRide.Player
 {
-    public enum PlayerState { OnFoot, Mounting, Riding, Dismounting }
+    public enum PlayerState { OnFoot, Mounting, Riding, Dismounting, Fallen }
 
     /// <summary>
     /// On-foot movement (walk/run relative to the camera), detection of nearby scooters,
@@ -58,6 +58,7 @@ namespace ElectricRide.Player
                 case PlayerState.Mounting: UpdateMounting(dt); break;
                 case PlayerState.Riding: UpdateRiding(); break;
                 case PlayerState.Dismounting: UpdateDismounting(dt); break;
+                case PlayerState.Fallen: UpdateFallen(dt); break;
             }
         }
 
@@ -120,6 +121,7 @@ namespace ElectricRide.Player
             if (s == null || s.riderAnchor == null) return;
             CurrentScooter = s;
             NearbyScooter = null;
+            s.Crashed += OnScooterCrash;
             cc.enabled = false;
             transform.SetParent(s.riderAnchor, true);
             transitionFromLocal = transform.localPosition;
@@ -244,9 +246,69 @@ namespace ElectricRide.Player
             return basePos + side * 0.65f;
         }
 
+        // ------------------------------------------------------------------ crash
+
+        Vector3 crashVelocity;
+        float crashTimer;
+        ScooterController crashedScooter;
+
+        /// <summary>Thrown off the scooter: momentum carries the rider, who falls and gets back up.</summary>
+        void OnScooterCrash(float impact)
+        {
+            var s = CurrentScooter;
+            if (s == null || State != PlayerState.Riding) return;
+            s.Crashed -= OnScooterCrash;
+            crashedScooter = s;
+            Vector3 v = s.Body != null ? s.Body.linearVelocity : Vector3.zero;
+            s.SetRider(false);
+            transform.SetParent(null, true);
+            Vector3 fwd = Vector3.ProjectOnPlane(s.transform.forward, Vector3.up);
+            if (fwd.sqrMagnitude < 1e-4f) fwd = transform.forward;
+            transform.rotation = Quaternion.LookRotation(fwd.normalized, Vector3.up);
+            crashVelocity = Vector3.ProjectOnPlane(v, Vector3.up) * 0.55f;
+            cc.enabled = true;
+            verticalVelocity = 0f;
+            CurrentScooter = null;
+            State = PlayerState.Fallen;
+            crashTimer = anim != null ? anim.PlayCrash() : 1.2f;
+            if (GameSettings.Ensure().vibration) Vibrate();
+            Crashed?.Invoke(impact);
+        }
+
+        /// <summary>Raised after the player has been thrown off (impact speed in m/s).</summary>
+        public event System.Action<float> Crashed;
+
+        static void Vibrate()
+        {
+#if UNITY_ANDROID || UNITY_IOS
+            Handheld.Vibrate();
+#endif
+        }
+
+        void UpdateFallen(float dt)
+        {
+            // slide to a stop on the ground
+            float speed = crashVelocity.magnitude;
+            if (speed > 0f) crashVelocity *= Mathf.Max(0f, speed - 6f * dt) / speed;
+            verticalVelocity = cc.isGrounded ? -1f : verticalVelocity - 9.81f * dt;
+            cc.Move((crashVelocity + Vector3.up * verticalVelocity) * dt);
+            crashTimer -= dt;
+            if (crashedScooter != null && crashTimer < 2.2f && !crashedScooter.Body.isKinematic)
+            {
+                crashedScooter.Park();
+                crashedScooter = null;
+            }
+            if (crashTimer <= 0f)
+            {
+                if (crashedScooter != null) { crashedScooter.Park(); crashedScooter = null; }
+                ForceOnFoot();
+            }
+        }
+
         void ForceOnFoot()
         {
             lastTrip = -1f;
+            if (CurrentScooter != null) CurrentScooter.Crashed -= OnScooterCrash;
             if (PlayerProfile.Current != null) PlayerProfile.Current.Save();
             transform.SetParent(null, true);
             Vector3 fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);

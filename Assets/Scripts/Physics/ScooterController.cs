@@ -234,6 +234,32 @@ namespace ElectricRide.Scooter
             }
         }
 
+        /// <summary>Raised when the rider is thrown off (impact speed in m/s).</summary>
+        public event Action<float> Crashed;
+        [Tooltip("Head-on impact speed (m/s) that throws the rider off (wheels alone need 1.6x more).")]
+        public float crashImpactSpeed = 6f;
+        float crashCooldown;
+
+        void OnCollisionEnter(Collision c)
+        {
+            if (!HasRider || crashCooldown > 0f || c.contactCount == 0) return;
+            var contact = c.GetContact(0);
+            Vector3 n = contact.normal;
+            if (Mathf.Abs(n.y) > 0.6f) return;                         // ground or ramps, not obstacles
+            float impact = Mathf.Abs(Vector3.Dot(c.relativeVelocity, n));
+            // the wheel guards touch kerbs: only a much harder hit throws the rider off there
+            float limit = contact.thisCollider is SphereCollider ? crashImpactSpeed * 1.6f : crashImpactSpeed;
+            if (impact > limit) Crash(impact);
+        }
+
+        /// <summary>Throws the rider off: the player controller listens and plays the fall.</summary>
+        public void Crash(float impactSpeed)
+        {
+            if (!HasRider || crashCooldown > 0f) return;
+            crashCooldown = 2f;
+            Crashed?.Invoke(impactSpeed);
+        }
+
         public void SetPower(bool on)
         {
             if (PoweredOn == on) return;
@@ -322,7 +348,10 @@ namespace ElectricRide.Scooter
 
         public void Step(float dt)
         {
+            if (crashCooldown > 0f) crashCooldown -= dt;
             if (spec == null || Body == null || Body.isKinematic || dt <= 0f) return;
+            // tipped over with a rider on board
+            if (HasRider && Mathf.Abs(RollDegrees) > 62f) Crash(Mathf.Abs(ForwardSpeed));
 
             Transform t = transform;
             Vector3 fwd = t.forward;
