@@ -271,7 +271,8 @@ namespace ElectricRide.Player
             float wheelie = scooter.WheelieAmount;
             float dt = Application.isPlaying ? Time.deltaTime : 0.05f;
             float targetLean = Mathf.Clamp(scooter.LongitudinalAcceleration * 1.3f, -8f, 9f);
-            targetLean = Mathf.Lerp(targetLean, -9f, wheelie);
+            // in a manual the torso stays close to vertical (a little behind it) while the deck tilts
+            targetLean = Mathf.Lerp(targetLean, -16f + scooter.PitchDegrees * 0.9f, wheelie);
             riderLean = Mathf.Lerp(riderLean, targetLean, Mathf.Clamp01(dt * 5f));
 
             // body: knees bent, weight slightly back, stance turned towards the front foot,

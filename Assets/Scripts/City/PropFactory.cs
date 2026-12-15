@@ -281,48 +281,6 @@ namespace ElectricRide.City
             AddCapsuleCollider(c, 3f, 0.4f);
         }
 
-        // ------------------------------------------------------------------ cars
-
-        public void ParkedCar(Vector3 p, float yaw)
-        {
-            var rot = Quaternion.Euler(0f, yaw, 0f);
-            var paint = m.carPaints[rng.Next(m.carPaints.Length)];
-            float L = R(4.1f, 4.7f), W = 1.82f;
-            bool suv = rng.NextDouble() < 0.35;
-            float bodyH = suv ? 0.85f : 0.68f;
-            float clearance = suv ? 0.3f : 0.2f;
-            var body = b.Get(paint, p);
-            // lower body with rounded nose/tail
-            body.AddBox(p + rot * new Vector3(0f, clearance + bodyH * 0.5f, 0f), new Vector3(W, bodyH, L - 0.5f), rot, Vector2.one);
-            foreach (float s in new[] { -1f, 1f })
-                body.AddCylinder(p + rot * new Vector3(W * 0.5f, clearance + bodyH * 0.45f, s * (L * 0.5f - 0.25f)), 0.25f, W, 10,
-                    rot * Quaternion.Euler(0f, 0f, 90f), true, true);
-            // cabin
-            float cabinL = L * (suv ? 0.62f : 0.5f);
-            float cabinH = suv ? 0.72f : 0.6f;
-            Vector3 cabinC = p + rot * new Vector3(0f, clearance + bodyH + cabinH * 0.5f, suv ? -0.2f : -0.1f);
-            body.AddBox(cabinC + Vector3.up * (cabinH * 0.5f - 0.03f), new Vector3(W * 0.86f, 0.06f, cabinL * 0.9f), rot, Vector2.one);
-            b.Get(m.carGlass, p).AddBox(cabinC - Vector3.up * 0.02f, new Vector3(W * 0.88f, cabinH - 0.06f, cabinL), rot, Vector2.one);
-            // wheels
-            var tire = b.Get(m.rubber, p);
-            var hub = b.Get(m.chrome, p);
-            foreach (float sx in new[] { -1f, 1f })
-                foreach (float sz in new[] { -1f, 1f })
-                {
-                    Vector3 wc = p + rot * new Vector3(sx * (W * 0.5f - 0.12f), 0.34f, sz * (L * 0.5f - 0.82f));
-                    Quaternion axle = rot * Quaternion.Euler(0f, 0f, 90f);
-                    tire.AddCylinder(wc + rot * new Vector3(0.13f, 0f, 0f), 0.34f, 0.26f, 14, axle);
-                    hub.AddCylinder(wc + rot * new Vector3(sx > 0f ? 0.135f : -0.125f, 0f, 0f), 0.2f, 0.01f, 12, axle);
-                }
-            // lights
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                b.Get(m.headLight, p, false).AddBox(p + rot * new Vector3(sx * 0.62f, clearance + bodyH * 0.65f, L * 0.5f - 0.02f), new Vector3(0.35f, 0.1f, 0.04f), rot, Vector2.one);
-                b.Get(m.tailLight, p, false).AddBox(p + rot * new Vector3(sx * 0.66f, clearance + bodyH * 0.7f, -L * 0.5f + 0.02f), new Vector3(0.32f, 0.1f, 0.04f), rot, Vector2.one);
-            }
-            AddBoxCollider(p + rot * new Vector3(0f, (clearance + bodyH + cabinH) * 0.5f, 0f), new Vector3(W, clearance + bodyH + cabinH, L), rot);
-        }
-
         public void Billboard(Vector3 p, Vector3 facing, float w, float h)
         {
             var rot = Quaternion.LookRotation(facing, Vector3.up);

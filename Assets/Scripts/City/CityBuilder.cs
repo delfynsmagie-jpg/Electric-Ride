@@ -347,8 +347,6 @@ namespace ElectricRide.City
                     {
                         props.Tree(new Vector3(sx * x, y, zc + CrossHalfRoad + 1.1f), R(0.8f, 1f));
                         props.Tree(new Vector3(sx * (x + 6f), y, zc - CrossHalfRoad - 1.1f), R(0.8f, 1f));
-                        if (rng.NextDouble() < 0.7) props.ParkedCar(new Vector3(sx * (x + 3f), 0f, zc + CrossHalfRoad - 1.15f), sx > 0 ? 90f : -90f);
-                        if (rng.NextDouble() < 0.6) props.ParkedCar(new Vector3(sx * (x + 9f), 0f, zc - CrossHalfRoad + 1.15f), sx > 0 ? -90f : 90f);
                         if (rng.NextDouble() < 0.25) props.StreetLamp(new Vector3(sx * x, y, zc + CrossHalfRoad + 0.45f), Vector3.back);
                     }
                 }
@@ -646,8 +644,8 @@ namespace ElectricRide.City
                 for (int i = 0; i < trees; i++)
                     props.ForestTree(new Vector3(R(lawn.xMin + 3f, lawn.xMax - 3f), CurbHeight, R(lawn.yMin + 3f, lawn.yMax - 3f)), R(0.9f, 1.2f));
             }
-            // car park behind
-            ParkingLot(new Rect(110f, -72f, 44f, 144f));
+            // green belt behind the shops (no cars in this world: players are the traffic)
+            GreenBelt(new Rect(110f, -72f, 44f, 144f));
         }
 
         static void ChargingStation(Vector3 c)
@@ -668,26 +666,15 @@ namespace ElectricRide.City
             Mark("recharge", "Recharge +", c, face);
         }
 
-        static void ParkingLot(Rect r)
+        static void GreenBelt(Rect r)
         {
             var c = new Vector3(r.center.x, CurbHeight, r.center.y);
             for (float z = r.yMin; z < r.yMax; z += 40f)
-                b.Get(m.asphalt, new Vector3(r.center.x, 0f, z + 20f), false)
-                    .AddGroundQuad(r.xMin, z, r.xMax, Mathf.Min(r.yMax, z + 40f), CurbHeight + 0.006f, 6f);
-            float[] rows = { r.xMin + 2.5f, r.xMax - 2.5f };
-            for (float z = r.yMin + 1f; z < r.yMax - 3f; z += 2.6f)
-            {
-                foreach (float x in rows)
-                {
-                    float sx = x < r.center.x ? 1f : -1f;
-                    var line = new Vector3(x, CurbHeight, z);
-                    b.Get(m.markingWhite, line, false).AddGroundQuad(Mathf.Min(x, x + sx * 5f), z - 0.06f, Mathf.Max(x, x + sx * 5f), z + 0.06f, CurbHeight + 0.01f, 1f);
-                    if (rng.NextDouble() < 0.45)
-                        props.ParkedCar(new Vector3(x + sx * 2.6f, CurbHeight, z + 1.3f), sx > 0 ? -90f : 90f);
-                }
-            }
-            for (float z = r.yMin + 12f; z < r.yMax - 6f; z += 24f)
-                props.ForestTree(new Vector3(r.center.x, CurbHeight, z), R(0.9f, 1.1f));
+                b.Get(m.meadow, new Vector3(r.center.x, 0f, z + 20f), false)
+                    .AddGroundQuad(r.xMin, z, r.xMax, Mathf.Min(r.yMax, z + 40f), CurbHeight + 0.006f, 3f);
+            Scatter(r.xMin + 3f, r.yMin + 3f, r.xMax - 3f, r.yMax - 3f, 26, 0.3f, 0f, null, true, 7f);
+            for (float z = r.yMin + 10f; z < r.yMax - 10f; z += 18f)
+                props.FlowerBed(new Vector3(r.xMin + 2.2f, CurbHeight, z), 1.2f);
         }
 
         // ================================================================== C. residential street (east, north)
@@ -719,7 +706,6 @@ namespace ElectricRide.City
                 w = R(9.5f, 11.5f); d = R(8.5f, 9.5f);
                 floors = rng.NextDouble() < 0.6 ? 2 : 1;
                 props.House(new Vector3(x + R(-1f, 1f), CurbHeight, laneZ - 5f - 6f - d * 0.5f), Vector3.forward, w, d, floors, true);
-                if (rng.NextDouble() < 0.5) props.ParkedCar(new Vector3(x + 7.5f, CurbHeight, laneZ + (rng.NextDouble() < 0.5 ? 2f : -2f)), 90f);
                 props.StreetLamp(new Vector3(x + 8.5f, CurbHeight, laneZ + 4.6f), Vector3.back);
             }
             // back gardens: trees towards the cross street and the forest edge
@@ -796,8 +782,6 @@ namespace ElectricRide.City
             for (int i = 0; i < 4; i++)
                 b.Get(m.markingYellow, new Vector3(114f + i * 10f, 0f, -168f), false)
                     .AddGroundQuad(112f + i * 10f, -172f, 112.2f + i * 10f, -160f, CurbHeight + 0.01f, 1f);
-            props.ParkedCar(new Vector3(117f, CurbHeight, -165f), 0f);
-            props.ParkedCar(new Vector3(137f, CurbHeight, -165f), 0f);
             for (int i = 0; i < 4; i++) props.Bollard(new Vector3(110f + i * 1.6f, CurbHeight, -104f));
         }
 

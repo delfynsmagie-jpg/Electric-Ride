@@ -9,12 +9,11 @@ namespace ElectricRide.City
         public Material asphalt, markingWhite, markingYellow, bikeLane, sidewalk, plaza, curb, grass, soil, concrete,
             roof, metal, darkMetal, bark, water, glassDark, chrome, rubber, shopFrame, awningRed, awningGreen,
             awningNavy, awningOrange, wood, umbrellaWhite, umbrellaTeal, lampGlow, trafficRed, trafficGreen, trafficAmber,
-            signBlue, bench, planter, carGlass, tailLight, headLight;
+            signBlue, bench, planter;
         public Material[] leaves;
         public Material[] facades;
         public Material[] towers;
         public Material[] shopfronts;
-        public Material[] carPaints;
         public Material[] billboards;
         public Material[] signBands;
         public Material[] flowers;
@@ -89,9 +88,6 @@ namespace ElectricRide.City
             m.signBlue = MaterialLibrary.Lit("city_sign_blue", new Color(0.1f, 0.3f, 0.7f), 0.4f);
             m.bench = MaterialLibrary.Lit("city_bench", new Color(0.45f, 0.3f, 0.18f), 0.35f);
             m.planter = MaterialLibrary.Lit("city_planter", new Color(0.35f, 0.35f, 0.37f), 0.3f);
-            m.carGlass = MaterialLibrary.Lit("city_car_glass", new Color(0.05f, 0.07f, 0.09f), 0.95f, 0.5f);
-            m.tailLight = MaterialLibrary.Emissive("city_car_tail", new Color(0.5f, 0.02f, 0.02f), new Color(0.6f, 0f, 0f));
-            m.headLight = MaterialLibrary.Emissive("city_car_head", new Color(0.9f, 0.9f, 0.85f), new Color(0.3f, 0.3f, 0.28f));
 
             m.facades = new[]
             {
@@ -115,15 +111,6 @@ namespace ElectricRide.City
                 MaterialLibrary.Lit("shop_a", Color.white, 0.8f, 0.1f, ProceduralTextures.Shopfront(new Color(0.12f, 0.12f, 0.13f), 1)),
                 MaterialLibrary.Lit("shop_b", Color.white, 0.8f, 0.1f, ProceduralTextures.Shopfront(new Color(0.45f, 0.3f, 0.18f), 2)),
                 MaterialLibrary.Lit("shop_c", Color.white, 0.8f, 0.1f, ProceduralTextures.Shopfront(new Color(0.85f, 0.85f, 0.82f), 3))
-            };
-            m.carPaints = new[]
-            {
-                MaterialLibrary.Lit("car_white", new Color(0.9f, 0.9f, 0.9f), 0.85f, 0.3f),
-                MaterialLibrary.Lit("car_black", new Color(0.04f, 0.04f, 0.05f), 0.88f, 0.4f),
-                MaterialLibrary.Lit("car_red", new Color(0.6f, 0.06f, 0.06f), 0.85f, 0.4f),
-                MaterialLibrary.Lit("car_blue", new Color(0.1f, 0.22f, 0.5f), 0.85f, 0.4f),
-                MaterialLibrary.Lit("car_silver", new Color(0.6f, 0.62f, 0.64f), 0.85f, 0.7f),
-                MaterialLibrary.Lit("car_yellow", new Color(0.95f, 0.75f, 0.1f), 0.85f, 0.3f)
             };
             m.billboards = new Material[4];
             for (int i = 0; i < m.billboards.Length; i++)

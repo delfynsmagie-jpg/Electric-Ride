@@ -352,14 +352,17 @@ namespace ElectricRide.Tests
             foreach (var bone in new[] { HumanBodyBones.Hips, HumanBodyBones.Head, HumanBodyBones.LeftUpperLeg, HumanBodyBones.RightFoot,
                          HumanBodyBones.LeftHand, HumanBodyBones.RightLowerArm, HumanBodyBones.LeftIndexProximal })
                 Assert.IsNotNull(animator.GetBoneTransform(bone), "mapped bone " + bone);
+            // let the character land and the idle animation play before measuring
+            for (int i = 0; i < 40; i++) yield return null;
             Vector3 l = animator.GetBoneTransform(HumanBodyBones.LeftFoot).position, r2 = animator.GetBoneTransform(HumanBodyBones.RightFoot).position;
-            float ground = p.transform.position.y;
-            float hips = animator.GetBoneTransform(HumanBodyBones.Hips).position.y - ground;
-            float head = animator.GetBoneTransform(HumanBodyBones.Head).position.y - ground;
-            Debug.Log($"[Test] character: hips {hips:0.00} m, head joint {head:0.00} m above the ground");
+            float ankles = Mathf.Min(l.y, r2.y); // the ground is the top of the test cube, y = 0
+            float hips = animator.GetBoneTransform(HumanBodyBones.Hips).position.y;
+            float head = animator.GetBoneTransform(HumanBodyBones.Head).position.y;
+            Debug.Log($"[Test] character: ankles {ankles:0.00} m, hips {hips:0.00} m, head joint {head:0.00} m above the ground");
             Assert.Less(l.x, r2.x, "facing +Z: the left foot is on the -X side");
-            Assert.That(hips, Is.InRange(0.8f, 1.1f), "adult proportions");
-            Assert.That(head, Is.InRange(1.4f, 1.75f), "adult proportions");
+            Assert.That(ankles, Is.InRange(0.0f, 0.2f), "feet on the ground, not floating");
+            Assert.That(hips - ankles, Is.InRange(0.72f, 1.0f), "adult leg length");
+            Assert.That(head - hips, Is.InRange(0.5f, 0.8f), "adult torso length");
             InputHub.Move = new Vector2(0f, 1f);
             yield return new WaitForSeconds(1f);
             InputHub.Move = Vector2.zero;

@@ -103,8 +103,8 @@ namespace ElectricRide.Scooter
         public float maxVisualLean = 16f;
         [Tooltip("How quickly the yaw rate follows the steering geometry (1/s).")]
         public float yawResponse = 9f;
-        public float wheelieStiffness = 24f;
-        public float wheelieDamping = 12f;
+        [Tooltip("Seconds to close the gap to the balance angle.")] public float wheelieResponse = 0.16f;
+        [Tooltip("Fastest nose rise or fall (deg/s).")] public float wheelieMaxRate = 45f;
         public float wheelieRiseTime = 0.55f;
         public float wheelieFallTime = 0.45f;
 
@@ -150,7 +150,8 @@ namespace ElectricRide.Scooter
 
         float springFront, springRear, damperFront, damperRear;
         float prevForwardSpeed;
-        float wheelieTime;
+        float wheelieTime, wheelieLastRate, wheelieDisturbance;
+        bool wheelieRateValid;
         readonly Collider[] riderColliders = new Collider[1];
 
         void OnEnable() { if (!registry.Contains(this)) registry.Add(this); }
@@ -549,6 +550,8 @@ namespace ElectricRide.Scooter
             {
                 IsWheelieActive = false;
                 wheelieTime = 0f;
+                wheelieRateValid = false;
+                wheelieDisturbance = 0f;
                 return;
             }
             wheelieTime += dt;
@@ -556,13 +559,24 @@ namespace ElectricRide.Scooter
             // balance point with a small natural sway
             float sway = Mathf.Sin(wheelieTime * 4.4f) * 1.2f * ease;
             float target = spec.wheelieAngle * Mathf.Lerp(0.8f, 1.05f, throttle) * ease + sway;
-            // The rider holds the balance point: the nose follows the target with a limited
-            // rate (rate control, far steadier than fighting the suspension with torques).
+            // The rider holds the balance point. The pitch rate is commanded directly, and what
+            // the suspension and drive torques did to it during the previous step is cancelled
+            // (disturbance observer), so the nose tracks the target instead of oscillating.
+            // The rotation pivots about the rear contact patch, like a real manual.
             Vector3 axis = t.right;
             float rateUp = -Vector3.Dot(Body.angularVelocity, axis) * Mathf.Rad2Deg;
-            float desired = Mathf.Clamp((target - PitchDegrees) * wheelieStiffness * 0.15f, -wheelieDamping * 6f, wheelieDamping * 6f);
-            float next = Mathf.Lerp(rateUp, desired, 0.35f);
-            Body.angularVelocity += -axis * ((next - rateUp) * Mathf.Deg2Rad);
+            if (wheelieRateValid) wheelieDisturbance = rateUp - wheelieLastRate;
+            float desired = Mathf.Clamp((target - PitchDegrees) / wheelieResponse, -wheelieMaxRate, wheelieMaxRate);
+            float command = desired - wheelieDisturbance * 0.9f;
+            Body.angularVelocity += -axis * ((command - rateUp) * Mathf.Deg2Rad);
+            wheelieLastRate = command;
+            wheelieRateValid = true;
+            if (Rear.grounded)
+            {
+                Vector3 n = Rear.contactNormal;
+                Vector3 pivotVelocity = Body.GetPointVelocity(Rear.contactPoint);
+                Body.linearVelocity -= n * Vector3.Dot(pivotVelocity, n);
+            }
             IsWheelieActive = !Front.grounded && PitchDegrees > 3f;
         }
     }
