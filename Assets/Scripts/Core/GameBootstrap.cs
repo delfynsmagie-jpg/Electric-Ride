@@ -61,6 +61,9 @@ namespace ElectricRide.Core
             yield return CityBuilder.BuildRoutine(citySeed, (p, label) => Step(0.05f + p * 0.8f, label), r => { city = r; done = true; });
             if (!done) Debug.LogError("[Boot] city routine did not finish");
 
+            Step(0.86f, "Plan de la ville");
+            yield return City.CityMap.Render(city);
+
             Step(0.88f, "Ta trottinette");
             yield return null;
             var profile = PlayerProfile.Ensure();
@@ -78,6 +81,7 @@ namespace ElectricRide.Core
             MainCamera.transform.SetPositionAndRotation(city.playerSpawn + new Vector3(0f, 2.2f, -4f), Quaternion.Euler(12f, 0f, 0f));
 
             var hud = GameHUD.Create(Player, Application.version);
+            MenuManager.ScooterSelected += SwapScooter;
             MenuManager.Create(hud, Player, () =>
             {
                 if (Player.CurrentScooter != null) return Player.CurrentScooter;
@@ -120,6 +124,19 @@ namespace ElectricRide.Core
             yield return null;
             Ready = true;
             if (loading != null) loading.Finish();
+        }
+
+        /// <summary>The garage put another scooter in service: it replaces the parked one.</summary>
+        void SwapScooter(string id)
+        {
+            var spec = ScooterCatalog.Get(id);
+            if (spec == null || (StarterScooter != null && StarterScooter.spec == spec)) return;
+            if (Player != null && Player.CurrentScooter != null && Player.CurrentScooter == StarterScooter) return;
+            Vector3 pos = StarterScooter != null ? StarterScooter.transform.position : city.scooterSpawn;
+            Quaternion rot = StarterScooter != null ? Quaternion.Euler(0f, StarterScooter.transform.eulerAngles.y, 0f) : city.scooterRotation;
+            if (StarterScooter != null) Destroy(StarterScooter.gameObject);
+            StarterScooter = ScooterFactory.Create(spec, pos + Vector3.up * 0.05f, rot);
+            StarterScooter.ApplyTuning(PlayerProfile.Ensure().GetTuning(spec.id));
         }
 
         void Step(float progress, string label)

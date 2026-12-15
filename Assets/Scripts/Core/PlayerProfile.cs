@@ -29,6 +29,7 @@ namespace ElectricRide.Core
         public List<string> ownedScooters = new List<string> { "volt_s1" };
         public string currentScooter = "volt_s1";
         public List<ScooterTuning> tunings = new List<ScooterTuning>();
+        public List<ScooterCustomization> customizations = new List<ScooterCustomization>();
         public long createdUnix;
 
         public static PlayerProfile Current { get; private set; }
@@ -60,6 +61,7 @@ namespace ElectricRide.Core
             if (playerName.Length > 16) playerName = playerName.Substring(0, 16);
             if (ownedScooters == null) ownedScooters = new List<string>();
             if (tunings == null) tunings = new List<ScooterTuning>();
+            if (customizations == null) customizations = new List<ScooterCustomization>();
             if (!ownedScooters.Contains("volt_s1")) ownedScooters.Insert(0, "volt_s1");
             if (string.IsNullOrEmpty(currentScooter) || !ownedScooters.Contains(currentScooter)) currentScooter = "volt_s1";
             level = Mathf.Max(1, LevelForXp(xp));
@@ -85,6 +87,27 @@ namespace ElectricRide.Core
             for (int i = 0; i < tunings.Count; i++)
                 if (tunings[i].id == t.id) { tunings[i] = t; return; }
             tunings.Add(t);
+        }
+
+        public ScooterCustomization GetCustomization(string id)
+        {
+            foreach (var c in customizations) if (c.id == id) return c;
+            return ScooterCustomization.Factory(id);
+        }
+
+        public void SetCustomization(ScooterCustomization c)
+        {
+            for (int i = 0; i < customizations.Count; i++)
+                if (customizations[i].id == c.id) { customizations[i] = c; return; }
+            customizations.Add(c);
+        }
+
+        /// <summary>Pays for a garage item; false when the player cannot afford it.</summary>
+        public bool TrySpend(int amount)
+        {
+            if (amount < 0 || money < amount) return false;
+            money -= amount;
+            return true;
         }
 
         // ------------------------------------------------------------------ progression

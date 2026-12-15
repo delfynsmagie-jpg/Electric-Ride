@@ -10,7 +10,7 @@ namespace ElectricRide.Scooter
     /// swing arm, spring, kickstand. Proportions follow real scooter families
     /// (urban folding, dual suspension, dual motor "V-bar" performance models).
     /// </summary>
-    public static class ScooterModelBuilder
+    public static partial class ScooterModelBuilder
     {
         struct Mats
         {
@@ -41,6 +41,14 @@ namespace ElectricRide.Scooter
         }
 
         public static void Build(Transform root, ScooterController ctrl)
+        {
+            // detailed Blender model when available, procedural model otherwise
+            var asset = ScooterMeshAsset.Load(ctrl.spec.id);
+            if (asset != null && BuildDetailed(root, ctrl, asset)) return;
+            BuildProcedural(root, ctrl);
+        }
+
+        static void BuildProcedural(Transform root, ScooterController ctrl)
         {
             var s = ctrl.spec;
             var m = CreateMaterials(s);

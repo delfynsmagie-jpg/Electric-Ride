@@ -396,6 +396,45 @@ namespace ElectricRide.Tests
         }
 
         [UnityTest]
+        public IEnumerator DetailedModel_IsUsed_WithLods_AndTheDashboardLightsUpWhenRiding()
+        {
+            Ground();
+            var s = ScooterFactory.Create(ScooterCatalog.Get("storm_gt"), new Vector3(0f, 0f, 3f), Quaternion.identity, true, false);
+            spawned.Add(s.gameObject);
+            Assert.IsNotNull(s.GetComponent<ScooterPaintSlots>(), "the Blender model is used, not the procedural fallback");
+            var lods = s.GetComponentInChildren<LODGroup>();
+            Assert.IsNotNull(lods);
+            Assert.AreEqual(2, lods.lodCount);
+            var dash = s.GetComponentInChildren<ScooterDashboard>();
+            Assert.IsNotNull(dash);
+            Assert.Greater(dash.right.magnitude, 0.05f, "display rectangle found on the model");
+            var p = PlayerController.Create(new Vector3(0.8f, 0.05f, 1.6f), Quaternion.identity, Outfit.Default);
+            spawned.Add(p.gameObject);
+            yield return null;
+            yield return null;
+            InputHub.RequestInteract();
+            yield return new WaitForSeconds(1.5f);
+            Assert.AreEqual(PlayerState.Riding, p.State);
+            Assert.IsTrue(s.PoweredOn);
+            var canvas = dash.GetComponentInChildren<Canvas>();
+            Assert.IsNotNull(canvas, "dashboard built while riding");
+            Assert.IsTrue(canvas.gameObject.activeInHierarchy);
+            // the garage repaint keeps the rider on board
+            var profile = PlayerProfile.Ensure();
+            var c = ScooterCustomization.Factory("storm_gt");
+            c.body = 6;
+            profile.SetCustomization(c);
+            ScooterModelBuilder.ApplyLook(s);
+            bool repainted = false;
+            foreach (var r in s.GetComponentsInChildren<MeshRenderer>())
+                foreach (var m in r.sharedMaterials)
+                    if (m != null && m.name.StartsWith("scd_paint_") && m.name.EndsWith(ColorUtility.ToHtmlStringRGB(ScooterLook.BodyPaints[6].color))) repainted = true;
+            Assert.IsTrue(repainted);
+            Assert.AreEqual(PlayerState.Riding, p.State);
+            profile.SetCustomization(ScooterCustomization.Factory("storm_gt"));
+        }
+
+        [UnityTest]
         public IEnumerator City_Builds_WithAFreeSpawnPoint()
         {
             var result = CityBuilder.Build(1234);

@@ -689,11 +689,29 @@ def ui_icon(fname, kind, size=128):
         c.fill()
         c.rectangle(0.19, 0.37, 0.34, 0.26)
         c.fill()
+    elif kind == "garage":
+        # open-end wrench across a scooter wheel silhouette
+        c.set_line_width(0.07)
+        c.arc(0.34, 0.66, 0.2, 0, 2 * math.pi)
+        c.stroke()
+        c.arc(0.34, 0.66, 0.05, 0, 2 * math.pi)
+        c.fill()
+        c.save()
+        c.translate(0.6, 0.42)
+        c.rotate(-math.pi / 4)
+        rounded(c, -0.055, -0.06, 0.11, 0.42, 0.05)
+        c.fill()
+        c.arc(0, -0.08, 0.13, 0, 2 * math.pi)
+        c.fill()
+        c.set_operator(cairo.OPERATOR_CLEAR)
+        c.rectangle(-0.045, -0.24, 0.09, 0.14)
+        c.fill()
+        c.restore()
     s.write_to_png(os.path.join(OUT, fname))
 
 
 if __name__ == "__main__":
-    for k in ("profile", "settings", "phone", "close", "coin", "battery"):
+    for k in ("profile", "settings", "phone", "close", "coin", "battery", "garage"):
         ui_icon("ui_" + k + ".png", k)
     sign("sign_showroom.png", "VOLT SHOWROOM", "Trottinettes électriques", "#3ddc85", "scooter")
     sign("sign_atelier.png", "L'ATELIER", "Réparation · Personnalisation", "#ff8a1f", "wrench")

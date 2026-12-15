@@ -23,6 +23,10 @@ namespace ElectricRide.Scooter
         public Transform gripLeft, gripRight, footFront, footRear, riderAnchor;
         public float rakeDegrees = 14f;
         public float rearArmLength = 0.3f;
+        [Tooltip("Rear shock lower mount, relative to the rear axle (scooter space).")]
+        public Vector3 rearSpringBottomOffset = new Vector3(0f, 0.02f, 0.06f);
+        [Tooltip("Length of the shock mesh at scale 1.")]
+        public float rearSpringLength = 0.12f;
 
         public Material headlightMat, tailLightMat, displayMat;
         public Light headlight;
@@ -34,6 +38,10 @@ namespace ElectricRide.Scooter
         static readonly Color TailBrake = new Color(6f, 0.25f, 0.2f);
         static readonly Color HeadOn = new Color(5f, 5f, 4.6f);
         static readonly Color DisplayOn = new Color(0.4f, 2.2f, 1.4f);
+        [Tooltip("Emission of the display while powered (the detailed model draws its own dashboard on top).")]
+        public Color displayOnColor = DisplayOn;
+        [Tooltip("Headlight lens emission when lit.")]
+        public Color headlightOnColor = HeadOn;
 
         float parkedTilt;
         bool lastPower;
@@ -77,13 +85,13 @@ namespace ElectricRide.Scooter
 
             if (rearSpring != null && rearSpringTop != null && rearHolder != null)
             {
-                Vector3 bottom = rearHolder.localPosition + new Vector3(0f, 0.02f, 0.06f);
+                Vector3 bottom = rearHolder.localPosition + rearSpringBottomOffset;
                 Vector3 top = rearSpringTop.localPosition;
                 Vector3 d = top - bottom;
                 rearSpring.localPosition = bottom;
                 if (d.sqrMagnitude > 1e-6f)
                     rearSpring.localRotation = Quaternion.FromToRotation(Vector3.up, d.normalized);
-                rearSpring.localScale = new Vector3(1f, d.magnitude / 0.12f, 1f);
+                rearSpring.localScale = new Vector3(1f, d.magnitude / rearSpringLength, 1f);
             }
 
             bool parked = controller.Body != null && controller.Body.isKinematic;
@@ -124,8 +132,8 @@ namespace ElectricRide.Scooter
             lastBrake = braking;
             lastLights = mode;
             bool on = powered && mode != LightsMode.Off;
-            MaterialLibrary.SetEmission(headlightMat, on ? HeadOn : Color.black);
-            MaterialLibrary.SetEmission(displayMat, powered ? DisplayOn : Color.black);
+            MaterialLibrary.SetEmission(headlightMat, on ? headlightOnColor : Color.black);
+            MaterialLibrary.SetEmission(displayMat, powered ? displayOnColor : Color.black);
             MaterialLibrary.SetEmission(tailLightMat, braking ? TailBrake : on ? TailIdle : new Color(0.15f, 0f, 0f));
             if (headlight != null) headlight.enabled = on && (mode == LightsMode.On || EnvironmentState.IsDark);
         }

@@ -114,6 +114,25 @@ namespace ElectricRide.EditorTools
             Settle(wr, wh);
             Shot(cam, dir, "16_wheeling", wh.transform.position + new Vector3(4.2f, 1.1f, 1f), wh.transform.position + Vector3.up * 0.9f, 48f);
 
+            // detailed models: three-quarter close-up of a performance scooter and the dashboard
+            CityMap.RenderNow(city);
+            Vector3 studio2 = new Vector3(5.5f, 0f, -70f);
+            var gt = ScooterFactory.Create(ScooterCatalog.Get("storm_gt") ?? ScooterCatalog.Starter, studio2, Quaternion.Euler(0f, 145f, 0f), true, false);
+            gt.SetPower(true);
+            RefreshScooter(gt, true);
+            Shot(cam, dir, "23_storm_gt_detail", studio2 + new Vector3(1.25f, 0.75f, -0.55f), studio2 + new Vector3(0f, 0.45f, 0f), 42f);
+            Shot(cam, dir, "24_storm_gt_cote", studio2 + new Vector3(-1.9f, 0.6f, -0.3f), studio2 + new Vector3(0f, 0.5f, 0f), 42f);
+            var dashS = ScooterFactory.Create(ScooterCatalog.Get("storm_gt") ?? ScooterCatalog.Starter, new Vector3(3.5f, 0f, 70f), Quaternion.identity, true, false);
+            var dashR = PlayerController.Create(dashS.transform.position, dashS.transform.rotation, Outfit.Default);
+            Mount(dashR, dashS);
+            dashS.SetPower(true);
+            RefreshScooter(dashS, true);
+            var dash = dashS.GetComponentInChildren<ScooterDashboard>();
+            if (dash != null) dash.ForceUpdate(1f);
+            Vector3 bar = dashS.gripLeft != null ? (dashS.gripLeft.position + dashS.gripRight.position) * 0.5f : dashS.transform.position + Vector3.up;
+            Shot(cam, dir, "25_tableau_de_bord", bar + new Vector3(0f, 0.32f, -0.3f), bar + new Vector3(0f, 0.02f, 0f), 50f);
+            UnityEngine.Object.DestroyImmediate(dashR.gameObject);
+
             // key art for the loading screen: rider on the avenue in front of the plaza
             var art = ScooterFactory.Create(ScooterCatalog.Get("storm_gt") ?? ScooterCatalog.Starter, new Vector3(5f, 0f, -12f), Quaternion.Euler(0f, 12f, 0f), true, false);
             art.SetPower(true);
@@ -172,6 +191,8 @@ namespace ElectricRide.EditorTools
             player.GetType().GetProperty("State").GetSetMethod(true)?.Invoke(player, new object[] { PlayerState.Riding });
             player.GetType().GetProperty("CurrentScooter").GetSetMethod(true)?.Invoke(player, new object[] { scooter });
             hud.SendMessage("Update", SendMessageOptions.DontRequireReceiver);
+            var mini = hud.GetComponentInChildren<ElectricRide.UI.MiniMap>(true);
+            if (mini != null) mini.SendMessage("LateUpdate", SendMessageOptions.DontRequireReceiver);
             cam.transform.SetPositionAndRotation(scooter.transform.position + new Vector3(0f, 2.2f, -4.4f) , Quaternion.LookRotation(new Vector3(0f, -0.15f, 1f)));
             RenderUI(cam, dir, "19_hud", hud.GetComponent<Canvas>(), null);
 
@@ -182,6 +203,9 @@ namespace ElectricRide.EditorTools
             RenderUI(cam, dir, "21_parametres", menus.GetComponent<Canvas>(), null);
             menus.OpenPhone();
             RenderUI(cam, dir, "22_telephone", menus.GetComponent<Canvas>(), null);
+            if (!profile.ownedScooters.Contains("storm_gt")) profile.ownedScooters.Add("storm_gt");
+            menus.OpenGarage();
+            RenderUI(cam, dir, "26_garage", menus.GetComponent<Canvas>(), null);
             menus.Close();
             Time.timeScale = 1f;
             AudioListener.pause = false;

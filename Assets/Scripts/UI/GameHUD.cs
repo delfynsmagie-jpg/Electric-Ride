@@ -21,7 +21,7 @@ namespace ElectricRide.UI
     public sealed class GameHUD : MonoBehaviour
     {
         public PlayerController player;
-        public System.Action ProfileRequested, SettingsRequested, PhoneRequested;
+        public System.Action ProfileRequested, SettingsRequested, PhoneRequested, GarageRequested;
 
         VirtualJoystick joystick;
         HoldButton brake, wheelie, interact, modeButton;
@@ -29,6 +29,7 @@ namespace ElectricRide.UI
         Text moneyText, levelText, scooterName, scooterInfo, scooterBattery;
         Image batteryFill, xpFill;
         RectTransform speedPanel, drivingGroup, scooterCard;
+        MiniMap miniMap;
         float hintTimer = 10f;
         float fpsTimer;
         int fpsFrames;
@@ -112,6 +113,7 @@ namespace ElectricRide.UI
             BuildScooterCard(safe);
             BuildTopRight(safe);
             BuildSpeedometer(safe);
+            miniMap = MiniMap.Create(safe, player);
 
             var fpsRt = UIFactory.NewRect("Fps", safe, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(520f, 36f));
             fpsText = UIFactory.Label(fpsRt, "", 22, new Color(1f, 1f, 1f, 0.7f), TextAnchor.MiddleCenter, FontStyle.Normal);
@@ -162,8 +164,8 @@ namespace ElectricRide.UI
 
         void BuildTopRight(RectTransform safe)
         {
-            string[] icons = { "settings", "profile", "phone" };
-            string[] names = { "Settings", "Profile", "Phone" };
+            string[] icons = { "settings", "profile", "phone", "garage" };
+            string[] names = { "Settings", "Profile", "Phone", "Garage" };
             for (int i = 0; i < icons.Length; i++)
             {
                 var rt = UIFactory.NewRect(names[i], safe, new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-70f - i * 112f, -70f), new Vector2(96f, 96f));
@@ -181,7 +183,8 @@ namespace ElectricRide.UI
                 {
                     if (index == 0) SettingsRequested?.Invoke();
                     else if (index == 1) ProfileRequested?.Invoke();
-                    else PhoneRequested?.Invoke();
+                    else if (index == 2) PhoneRequested?.Invoke();
+                    else GarageRequested?.Invoke();
                 };
             }
         }
@@ -301,7 +304,7 @@ namespace ElectricRide.UI
                 scooterName.text = s.spec.displayName;
                 bool riding = player.State == PlayerState.Riding && player.CurrentScooter == s;
                 scooterInfo.text = riding
-                    ? $"Cat. {s.spec.category} · max {Mathf.RoundToInt(s.CurrentLimitKmh)} km/h · {s.TripMeters / 1000f:0.0} km"
+                    ? $"Cat. {s.spec.category} · max {Mathf.RoundToInt(s.CurrentLimitKmh)} km/h · autonomie {Mathf.RoundToInt(s.EstimatedRangeKm)} km"
                     : $"Catégorie {s.spec.category} · {Mathf.RoundToInt(s.spec.topSpeedKmh)} km/h max";
                 float bat = s.BatteryPercent;
                 scooterBattery.text = Mathf.RoundToInt(bat) + "%";

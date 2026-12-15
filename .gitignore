@@ -39,3 +39,4 @@ crashlytics-build.properties
 *.jks
 *.ulf
 .env
+__pycache__/
