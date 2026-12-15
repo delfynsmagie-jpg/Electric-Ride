@@ -109,8 +109,11 @@ namespace ElectricRide.UI
             Widgets.Button(bar, "+", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(76f, 76f), ButtonGrey, () => OrbitZoomBy(0.82f), 40);
             Widgets.Button(bar, "–", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(88f, 0f), new Vector2(76f, 76f), ButtonGrey, () => OrbitZoomBy(1.22f), 40);
             Widgets.Button(bar, "RECENTRER", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(176f, 0f), new Vector2(170f, 76f), ButtonGrey, OrbitReset, 19);
-            var hint = UIFactory.NewRect("Hint", bar, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(360f, 0f), new Vector2(330f, 70f));
-            var t = UIFactory.Label(hint, "Glisse pour tourner\nPince pour zoomer", 19, new Color(1f, 1f, 1f, 0.8f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            // a dark pill so the hint reads over the white turntable
+            var hint = UIFactory.NewRect("Hint", bar, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(358f, 0f), new Vector2(250f, 76f));
+            UIFactory.AddImage(hint, UIFactory.RoundedSmall, new Color(0.02f, 0.03f, 0.04f, 0.78f), false);
+            var hintText = UIFactory.NewRect("Text", hint, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(226f, 70f));
+            var t = UIFactory.Label(hintText, "Glisse pour tourner\nPince pour zoomer", 18, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             t.raycastTarget = false;
         }
 

@@ -1414,9 +1414,16 @@ def build_scooter(s):
     return B
 
 
-RACE_FAIRING = [(0.072, 0.0), (0.1, 0.06), (0.124, 0.18), (0.134, 0.34), (0.128, 0.5), (0.106, 0.65), (0.074, 0.79),
-                (0.036, 0.93), (0.0, 1.0)]
-RACE_LAT = 0.9       # a little narrower than it is deep
+RACE_FAIRING = [(0.06, 0.0), (0.088, 0.06), (0.104, 0.18), (0.11, 0.34), (0.104, 0.5), (0.088, 0.64), (0.062, 0.78),
+                (0.032, 0.92), (0.0, 1.0)]
+RACE_LAT = 1.05      # about as wide as it is deep
+RACE_SQUARE = 3.2    # superellipse exponent: a flatter, more angular nose than a round shell
+
+
+def _square(th):
+    """Radius factor of the fairing's rounded-square cross-section at angle th (0 = forward)."""
+    c, s_ = abs(math.cos(th)), abs(math.sin(th))
+    return 1.0 / max(1e-6, (c ** RACE_SQUARE + s_ ** RACE_SQUARE) ** (1.0 / RACE_SQUARE))
 
 
 def _fairing_radius(f):
@@ -1429,36 +1436,49 @@ def _fairing_radius(f):
     return 0.0
 
 
+def _fairing_shell(name, prof, angle, A, s_base, frame, shape, lift=0.0):
+    """Shell (or strip) of the fairing: profile [(radius, axial)], over +-angle degrees."""
+    o = lathe(name, [(rr + lift, ax) for (rr, ax) in prof], 44, (0, 0, 0), "Z", angle0=math.radians(-angle), angle1=math.radians(angle),
+              displace=lambda th, ax, rad: rad * (_square(th) - 1.0))
+    o.data.transform(Matrix.Translation(A(s_base)) @ frame @ shape)
+    return o
+
+
 def build_race_front(B, s, A, right, fwd, axis, crown_d, bar_d, lamp, light_dir):
-    """The competition nose: a fairing around the fork, twin headlights, a tinted visor, ADMIN lettering."""
+    """The competition nose: an angular fairing around the fork, an LED light bar, a tinted visor, ADMIN lettering."""
     s_base = crown_d + 0.035
     L = (bar_d - 0.07) - s_base
     frame = Matrix((right, fwd, axis)).transposed().to_4x4()
-    # lathe around +Z: angle 0 = +X -> turned to face forward, the lateral half squashed
+    # lathe around +Z: angle 0 = +X -> turned to face forward, the lateral half scaled
     shape = Matrix.Rotation(math.pi / 2, 4, "Z") @ Matrix.Scale(RACE_LAT, 4, Vector((0, 1, 0)))
     prof = [(rr, f * L) for (rr, f) in RACE_FAIRING]
-    fair = lathe("rfair", prof, 40, (0, 0, 0), "Z", angle0=math.radians(-108), angle1=math.radians(108))
-    fair.data.transform(Matrix.Translation(A(s_base)) @ frame @ shape)
+    fair = _fairing_shell("rfair", prof, 112, A, s_base, frame, shape)
     solidify(fair, 0.004)
-    finish(fair, 0, smooth_angle=60)
+    finish(fair, 0, smooth_angle=55)
     B.add(fair, "paint")
-    # gold band around the nose
+    # gold band low on the nose and a thin gold spine up its front
     f0, f1 = 0.1, 0.122
-    band = lathe("rband", [(_fairing_radius(f0) + 0.0012, f0 * L), (_fairing_radius(f1) + 0.0012, f1 * L)], 40, (0, 0, 0), "Z",
-                 angle0=math.radians(-108), angle1=math.radians(108))
-    band.data.transform(Matrix.Translation(A(s_base)) @ frame @ shape)
+    band = _fairing_shell("rband", [(_fairing_radius(f0), f0 * L), (_fairing_radius(f1), f1 * L)], 112, A, s_base, frame, shape, 0.0012)
     solidify(band, 0.0012)
     finish(band, 0, smooth_angle=60)
     B.add(band, "accent")
-    # twin headlights set into the nose
-    fl = 0.4
-    s_l, r_l = s_base + fl * L, _fairing_radius(fl)
-    for sx in (-1, 1):
-        lat = 0.054
-        sin_t = min(0.95, lat / (RACE_LAT * r_l))
-        f_surf = r_l * math.sqrt(1 - sin_t * sin_t)
-        lamp(A(s_l) + fwd * (f_surf + 0.003) + right * sx * lat, 0.031, light_dir, 0.035)
-    hp = A(s_l) + fwd * (r_l + 0.004)
+    spine = [(_fairing_radius(f), f * L) for f in (0.46, 0.55, 0.64, 0.72)]
+    sp = _fairing_shell("rspine", spine, 2.4, A, s_base, frame, shape, 0.0022)
+    solidify(sp, 0.0012)
+    finish(sp, 0, smooth_angle=60)
+    B.add(sp, "accent", lod=0)
+    # LED light bar across the nose (lit by the headlight switch) and a dark surround
+    fl0, fl1 = 0.36, 0.42
+    surround = _fairing_shell("rlbox", [(_fairing_radius(f), f * L) for f in (fl0 - 0.012, fl0, fl1, fl1 + 0.012)], 58, A, s_base, frame, shape, 0.0008)
+    solidify(surround, 0.0012)
+    finish(surround, 0, smooth_angle=60)
+    B.add(surround, "black")
+    bar = _fairing_shell("rlight", [(_fairing_radius(f), f * L) for f in (fl0, (fl0 + fl1) / 2, fl1)], 52, A, s_base, frame, shape, 0.0022)
+    solidify(bar, 0.0012)
+    finish(bar, 0, smooth_angle=60)
+    B.add(bar, "light_head")
+    s_l = s_base + (fl0 + fl1) / 2 * L
+    hp = A(s_l) + fwd * (_fairing_radius((fl0 + fl1) / 2) + 0.006)
     # tinted visor rising from the nose to just above the bar
     s_v0, s_v1 = s_base + 0.66 * L, bar_d + 0.1
     rows, cols = 10, 12
@@ -1467,11 +1487,11 @@ def build_race_front(B, s, A, right, fwd, axis, crown_d, bar_d, lamp, light_dir)
         t = i / rows
         u = j / cols * 2 - 1
         if t > 0.55:
-            half_w = 0.092 * (0.38 + 0.62 * math.sqrt(max(0.0, 1 - ((t - 0.55) / 0.45) ** 2)))
+            half_w = 0.095 * (0.38 + 0.62 * math.sqrt(max(0.0, 1 - ((t - 0.55) / 0.45) ** 2)))
         else:
-            half_w = 0.092
+            half_w = 0.095
         lat = u * half_w
-        f = 0.108 * (1 - t) + 0.052 * t - 2.0 * lat * lat
+        f = 0.098 * (1 - t) + 0.05 * t - 1.6 * lat * lat
         return A(s_v0 + (s_v1 - s_v0) * t) + fwd * f + right * lat
     vis = grid_surface("visor", rows, cols, visor_pt)
     solidify(vis, 0.003)
@@ -1487,7 +1507,12 @@ def build_race_front(B, s, A, right, fwd, axis, crown_d, bar_d, lamp, light_dir)
             d = v.co - origin
             lat, f, sa = d.dot(right), d.dot(fwd), d.dot(axis)
             rr = _fairing_radius(sa / L)
-            surf = RACE_LAT * math.sqrt(max(0.0, rr * rr - f * f))
+            # the side of the rounded-square section at this depth
+            th = math.acos(max(-1.0, min(1.0, f / max(1e-4, rr * 1.2))))
+            for _ in range(8):
+                g = _square(th)
+                th = math.acos(max(-1.0, min(1.0, f / max(1e-4, rr * g))))
+            surf = RACE_LAT * rr * _square(th) * math.sin(th)
             v.co = origin + right * (sx * (surf + 0.002) + lat) + fwd * f + axis * sa
         B.add(tx, "accent", lod=0)
     return hp

@@ -74,6 +74,22 @@ namespace ElectricRide.Tests
             }
         }
 
+        /// <summary>Both scooters step together (Physics.Simulate moves every body at once).</summary>
+        static void DriveBoth(ScooterController a, ScooterController b, float seconds, System.Func<float, ScooterInput> input, System.Action<float> each = null)
+        {
+            int steps = Mathf.RoundToInt(seconds / Dt);
+            for (int i = 0; i < steps; i++)
+            {
+                float t = i * Dt;
+                a.input = input(t);
+                b.input = input(t);
+                a.Step(Dt);
+                b.Step(Dt);
+                Physics.Simulate(Dt);
+                each?.Invoke(t);
+            }
+        }
+
         static int Shown(ScooterController s, ScooterParts.Slot slot) => s.GetComponent<ScooterPartSlots>().Shown(slot);
 
         [UnityTest]
@@ -164,9 +180,9 @@ namespace ElectricRide.Tests
             Assert.AreEqual(100f, tuned.BatteryPercent, 0.1f, "the bigger pack starts full");
 
             float tStock = -1f, tTuned = -1f, minUp = 1f;
-            Drive(stock, 12f, t => new ScooterInput { throttle = 1f }, t => { if (tStock < 0f && stock.SpeedKmh >= 45f) tStock = t; });
-            Drive(tuned, 12f, t => new ScooterInput { throttle = 1f }, t =>
+            DriveBoth(stock, tuned, 12f, t => new ScooterInput { throttle = 1f }, t =>
             {
+                if (tStock < 0f && stock.SpeedKmh >= 45f) tStock = t;
                 if (tTuned < 0f && tuned.SpeedKmh >= 45f) tTuned = t;
                 minUp = Mathf.Min(minUp, Vector3.Dot(tuned.transform.up, Vector3.up));
             });
@@ -180,8 +196,7 @@ namespace ElectricRide.Tests
             // braking from the same speed: the big brakes stop sooner
             float zs = stock.transform.position.z, zt = tuned.transform.position.z;
             float vs = stock.SpeedKmh, vt = tuned.SpeedKmh;
-            Drive(stock, 8f, t => new ScooterInput { brake = 1f });
-            Drive(tuned, 8f, t => new ScooterInput { brake = 1f });
+            DriveBoth(stock, tuned, 8f, t => new ScooterInput { brake = 1f });
             float ds = stock.transform.position.z - zs, dtn = tuned.transform.position.z - zt;
             Debug.Log($"[Test] braking from {vs:0.0}/{vt:0.0} km/h: stock {ds:0.0} m, upgraded {dtn:0.0} m");
             Assert.Less(stock.SpeedKmh, 2f);
