@@ -148,6 +148,45 @@ namespace ElectricRide.Core
 #endif
         }
 
+        /// <summary>
+        /// True when the downloaded APK is signed with the same key as the installed game
+        /// (Android refuses to install over it otherwise). Unknown = true (the installer decides).
+        /// </summary>
+        public static bool SameSignature(string fileName)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using (var envClass = new AndroidJavaClass("android.os.Environment"))
+                using (var dir = Activity.Call<AndroidJavaObject>("getExternalFilesDir", envClass.GetStatic<string>("DIRECTORY_DOWNLOADS")))
+                using (var file = new AndroidJavaObject("java.io.File", dir, fileName))
+                using (var pm = Activity.Call<AndroidJavaObject>("getPackageManager"))
+                {
+                    string path = file.Call<string>("getAbsolutePath");
+                    const int GetSignatures = 0x40;
+                    using (var archive = pm.Call<AndroidJavaObject>("getPackageArchiveInfo", path, GetSignatures))
+                    using (var installed = pm.Call<AndroidJavaObject>("getPackageInfo", Activity.Call<string>("getPackageName"), GetSignatures))
+                    {
+                        if (archive == null || installed == null) return true;
+                        var a = archive.Get<AndroidJavaObject[]>("signatures");
+                        var b = installed.Get<AndroidJavaObject[]>("signatures");
+                        if (a == null || b == null || a.Length == 0 || b.Length == 0) return true;
+                        bool same = a[0].Call<string>("toCharsString") == b[0].Call<string>("toCharsString");
+                        Debug.Log("[Update] signature of the new version: " + (same ? "same key" : "different key"));
+                        return same;
+                    }
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.Log("[Update] signature check skipped: " + e.Message);
+                return true;
+            }
+#else
+            return true;
+#endif
+        }
+
         /// <summary>Opens the system installer on the downloaded APK.</summary>
         public static bool Install(long id)
         {

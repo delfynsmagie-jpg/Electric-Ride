@@ -11,7 +11,7 @@ namespace ElectricRide.UI
     /// </summary>
     public sealed partial class MenuManager
     {
-        enum UpdatePhase { Offer, Permission, Downloading, Installing, Failed }
+        enum UpdatePhase { Offer, Permission, Downloading, Installing, Failed, OtherKey }
 
         UpdateService.Info pendingUpdate;
         UpdatePhase updatePhase;
@@ -76,6 +76,12 @@ namespace ElectricRide.UI
                     };
                     refresh();
                     break;
+                case UpdatePhase.OtherKey:
+                    Line(c, "Une dernière fois seulement : désinstalle ce jeu puis installe la nouvelle version (le fichier est déjà dans tes téléchargements). Après ça, toutes les mises à jour s'installeront par-dessus, toutes seules.",
+                        new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(1040f, 100f), 21, new Color(1f, 0.8f, 0.45f), TextAnchor.MiddleCenter);
+                    Widgets.Button(c, "PAGE DE TÉLÉCHARGEMENT", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y - 130f), new Vector2(520f, 80f), ButtonGreen,
+                        () => Application.OpenURL(info.pageUrl ?? info.downloadUrl), 24);
+                    break;
                 case UpdatePhase.Failed:
                     Line(c, "Le téléchargement n'a pas abouti. Vérifie ta connexion et réessaie, ou ouvre la page de téléchargement.",
                         new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(1040f, 70f), 22, new Color(1f, 0.6f, 0.55f), TextAnchor.MiddleCenter);
@@ -129,6 +135,15 @@ namespace ElectricRide.UI
             var state = AndroidUpdateInstaller.Query(updateDownload, out updateProgress);
             if (state == AndroidUpdateInstaller.State.Done)
             {
+                if (!AndroidUpdateInstaller.SameSignature(pendingUpdate.fileName))
+                {
+                    // the installed game was signed with the old changing key: this once,
+                    // Android needs the old game removed first (only the first time)
+                    updatePhase = UpdatePhase.OtherKey;
+                    if (UpdateScreenOpen) ShowUpdate();
+                    else if (hud != null) hud.ShowToast("Mise à jour prête : ouvre Paramètres > Mises à jour.");
+                    return;
+                }
                 updatePhase = UpdatePhase.Installing;
                 if (!AndroidUpdateInstaller.Install(updateDownload))
                     Application.OpenURL(pendingUpdate.downloadUrl);
