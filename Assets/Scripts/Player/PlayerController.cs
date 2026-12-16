@@ -244,7 +244,7 @@ namespace ElectricRide.Player
             float pull = Mathf.Clamp01((-m.y - 0.25f) / 0.6f);
             return new ScooterInput
             {
-                steer = Mathf.Sign(steer) * Mathf.Pow(Mathf.Abs(steer), 1.3f),
+                steer = Mathf.Sign(steer) * Mathf.Pow(Mathf.Abs(steer), 1.1f),
                 throttle = throttle,
                 brake = brakeButton ? 1f : (forwardSpeed > 0.8f ? pull : 0f),
                 reverse = pull > 0.4f && forwardSpeed < 0.8f && !throttleKey,
@@ -264,7 +264,7 @@ namespace ElectricRide.Player
             if (mag < 0.18f) return input;                             // dead zone: coast
             float stickAngle = Mathf.Atan2(stick.x, stick.y) * Mathf.Rad2Deg;
             // nearly straight up = keep going where the scooter points (no weaving while the camera catches up)
-            float desired = Mathf.Abs(stickAngle) < 12f ? scooterYaw : cameraYaw + stickAngle;
+            float desired = Mathf.Abs(stickAngle) < 7f ? scooterYaw : cameraYaw + stickAngle;
             float error = Mathf.DeltaAngle(scooterYaw, desired);       // positive = turn right
             float absErr = Mathf.Abs(error);
             if (absErr > 125f)
@@ -274,7 +274,7 @@ namespace ElectricRide.Player
                 else if (!brakeButton) input.reverse = true;
                 return input;
             }
-            input.steer = Mathf.Clamp(error / 40f, -1f, 1f);
+            input.steer = Mathf.Clamp(error / 26f, -1f, 1f);
             float ease = Mathf.Lerp(1f, 0.4f, Mathf.InverseLerp(50f, 115f, absErr));   // ease off in a U-turn
             input.throttle = brakeButton ? 0f : Mathf.Clamp01((mag - 0.18f) / 0.55f) * ease;
             // stopped, brake held and the stick pushed straight ahead: burn on the spot

@@ -57,6 +57,7 @@ namespace ElectricRide.UI
 
         void Update()
         {
+            UpdateBackground();
             if (refresh == null) return;
             refreshTimer -= Time.unscaledDeltaTime;
             if (refreshTimer <= 0f)
@@ -263,6 +264,17 @@ namespace ElectricRide.UI
             ver.gameObject.AddComponent<HoldButton>().Pressed += CountVersionTap;
             if (OwnerAccess.IsOwner)
                 Widgets.Button(c, "MENU ADMIN", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(40f, 30f), new Vector2(320f, 70f), AdminGoldDark, OpenAdmin, 24);
+            // updates: the game also looks by itself at every launch
+            var updLabel = Line(c, "", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-400f, 40f), new Vector2(520f, 50f), 19, UIFactory.TextDim, TextAnchor.MiddleRight);
+            Widgets.Button(c, "MISES À JOUR", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-40f, 30f), new Vector2(330f, 70f), ButtonGrey, () =>
+            {
+                updLabel.text = "Recherche…";
+                StartCoroutine(UpdateService.Check(Application.version, AndroidUpdateInstaller.Supported, info =>
+                {
+                    if (info != null) OpenUpdate(info);
+                    else if (updLabel != null) updLabel.text = "Tu as la dernière version (v" + Application.version + ")";
+                }));
+            }, 22);
         }
 
         static void SliderRow(RectTransform c, string label, ref float y, float step, float x, float w, float value, Action<float> set)

@@ -133,6 +133,7 @@ MATERIALS = {
     "spring": ((0.9, 0.4, 0.05), 0.4, 0.3, 0),
     "light_head": ((0.95, 0.95, 1.0), 0.0, 0.05, 0),
     "light_tail": ((0.6, 0.02, 0.02), 0.0, 0.15, 0),
+    "stem_led": ((0.35, 1.0, 0.75), 0.0, 0.2, 0),
     "light_signal": ((0.9, 0.45, 0.02), 0.0, 0.15, 0),
     "screen": ((0.01, 0.012, 0.015), 0.0, 0.05, 0),
     "glow": ((0.2, 0.9, 0.6), 0.0, 0.3, 0),
@@ -1114,6 +1115,19 @@ def build_scooter(s):
         top_clamp = box("tclamp", (0.11, 0.05, 0.03), A(clamp_d), Matrix((right, fwd, axis)).transposed())
         finish(top_clamp, 0.008, segments=3)
         B.add(top_clamp, "black")
+        if not race:
+            # LED strips along the outside of both fork tubes (switched on and off in the game)
+            s0, s1 = head_hi + 0.05 / cosR + 0.03, bar_d - 0.085
+            lat = 0.035 + tube * 0.62 + 0.0015
+            for sx in (-1, 1):
+                pts = [A(s0 + (s1 - s0) * k / 6) + right * sx * lat + fwd * 0.005 for k in range(7)]
+                led = curve_tube("stemled", pts, 0.0034, 8, 1)
+                finish(led, 0, smooth_angle=70)
+                B.add(led, "stem_led")
+                for p_end in (pts[0], pts[-1]):
+                    cap = oriented_cylinder("ledcap", p_end - axis * 0.006, p_end + axis * 0.006, 0.0052, 10)
+                    finish(cap, 0.001)
+                    B.add(cap, "black")
     else:
         stem_top = bar_d - (0.13 if fam == "vbar" else 0.012)
         stem = oriented_cylinder("stem", A(crown_d), A(stem_top), tube, 28)
@@ -1479,6 +1493,15 @@ def build_race_front(B, s, A, right, fwd, axis, crown_d, bar_d, lamp, light_dir)
     B.add(bar, "light_head")
     s_l = s_base + (fl0 + fl1) / 2 * L
     hp = A(s_l) + fwd * (_fairing_radius((fl0 + fl1) / 2) + 0.006)
+    # LED lines down both sides of the nose (switched on and off in the game)
+    for a0, a1 in ((64.0, 67.5), (-67.5, -64.0)):
+        prof = [(_fairing_radius(f), f * L) for f in (0.16, 0.26, 0.36, 0.46, 0.56, 0.64)]
+        strip = lathe("rled", [(rr + 0.0022, ax) for (rr, ax) in prof], 6, (0, 0, 0), "Z", angle0=math.radians(a0), angle1=math.radians(a1),
+                      displace=lambda th, ax, rad: rad * (_square(th) - 1.0))
+        strip.data.transform(Matrix.Translation(A(s_base)) @ frame @ shape)
+        solidify(strip, 0.0015)
+        finish(strip, 0, smooth_angle=60)
+        B.add(strip, "stem_led")
     # tinted visor rising from the nose to just above the bar
     s_v0, s_v1 = s_base + 0.66 * L, bar_d + 0.1
     rows, cols = 10, 12

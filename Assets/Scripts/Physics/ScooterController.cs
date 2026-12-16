@@ -31,6 +31,7 @@ namespace ElectricRide.Scooter
         public bool singleMotor;      // dual-motor models only
         public RideMode mode;
         public LightsMode lights;
+        public bool stemLedsOff;      // stem LED strips (big models): on unless switched off
 
         public static ScooterTuning Default(string id) => new ScooterTuning
         {
@@ -89,6 +90,19 @@ namespace ElectricRide.Scooter
         [Range(0f, 1f)] public float regenSetting = 1f;
         public bool singleMotor;
         public LightsMode lightsMode = LightsMode.Auto;
+        [Tooltip("Stem LED strips of the big models (they glow while the scooter is on).")]
+        public bool stemLedsOn = true;
+
+        /// <summary>True when this model has stem LED strips.</summary>
+        public bool HasStemLeds => spec != null && spec.HasStemLeds;
+
+        /// <summary>Switches the stem LEDs (no effect on models without them). Returns the new state.</summary>
+        public bool ToggleStemLeds()
+        {
+            if (!HasStemLeds) return false;
+            stemLedsOn = !stemLedsOn;
+            return stemLedsOn;
+        }
 
         [Header("Mount points (set by ScooterFactory)")]
         public Transform riderAnchor;
@@ -102,9 +116,9 @@ namespace ElectricRide.Scooter
         public float rollDamping = 14f;
         [Tooltip("Share of the physical lean angle shown by the scooter (riders lean less on a scooter than on a bike).")]
         public float leanFactor = 0.55f;
-        public float maxVisualLean = 16f;
+        public float maxVisualLean = 20f;
         [Tooltip("How quickly the yaw rate follows the steering geometry (1/s).")]
-        public float yawResponse = 9f;
+        public float yawResponse = 14f;
         [Tooltip("Seconds to close the gap to the balance angle.")] public float wheelieResponse = 0.16f;
         [Tooltip("Fastest nose rise or fall (deg/s).")] public float wheelieMaxRate = 45f;
         public float wheelieRiseTime = 0.55f;
@@ -375,7 +389,8 @@ namespace ElectricRide.Scooter
         public ScooterTuning GetTuning() => new ScooterTuning
         {
             id = spec != null ? spec.id : "", speedLimitKmh = customLimitKmh, acceleration = accelerationSetting, power = powerSetting,
-            regen = regenSetting, singleMotor = singleMotor, mode = rideMode, lights = lightsMode
+            regen = regenSetting, singleMotor = singleMotor, mode = rideMode, lights = lightsMode,
+            stemLedsOff = !stemLedsOn
         };
 
         public void ApplyTuning(ScooterTuning t)
@@ -387,6 +402,7 @@ namespace ElectricRide.Scooter
             singleMotor = t.singleMotor && spec != null && spec.drive == DriveLayout.Dual;
             rideMode = t.mode;
             lightsMode = t.lights;
+            stemLedsOn = !t.stemLedsOff;
         }
 
         /// <summary>Remaining range at the current average consumption (km), for the phone app.</summary>
@@ -425,7 +441,7 @@ namespace ElectricRide.Scooter
             float maxSteer = MotorModel.MaxSteer(spec, speedAbs);
             float steerTarget = Mathf.Clamp(input.steer, -1f, 1f) * maxSteer;
             steerTarget *= Mathf.Lerp(1f, 0.35f, WheelieAmount);
-            float steerRate = Mathf.Lerp(120f, 35f, Mathf.Clamp01(speedAbs / 12f));
+            float steerRate = Mathf.Lerp(240f, 110f, Mathf.Clamp01(speedAbs / 12f));
             SteerAngle = Mathf.MoveTowards(SteerAngle, steerTarget, steerRate * dt);
 
             // --- suspension

@@ -415,6 +415,14 @@ namespace ElectricRide.UI
                 Label(page, "Moteurs", 22, Color.white, new Vector2(0.5f, 1f), new Vector2(0f, y - 14f), new Vector2(500f, 30f), FontStyle.Bold);
                 new Widgets.Segmented(page, new[] { "1 MOTEUR", "2 MOTEURS" }, s.singleMotor ? 0 : 1, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                     new Vector2(0f, y - 36f), 500f, 52f, i => { s.singleMotor = i == 0; Save(s); }, 18);
+                y -= 112f;
+            }
+            if (s.HasStemLeds)
+            {
+                // LED strips on the stem of the big models
+                Label(page, "LED de la colonne", 22, Color.white, new Vector2(0.5f, 1f), new Vector2(0f, y - 14f), new Vector2(500f, 30f), FontStyle.Bold);
+                new Widgets.Segmented(page, new[] { "ÉTEINTES", "ALLUMÉES" }, s.stemLedsOn ? 1 : 0, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                    new Vector2(0f, y - 36f), 500f, 52f, i => { s.stemLedsOn = i == 1; Save(s); }, 18);
             }
         }
 

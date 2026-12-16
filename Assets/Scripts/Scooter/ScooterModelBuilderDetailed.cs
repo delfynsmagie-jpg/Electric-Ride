@@ -20,7 +20,7 @@ namespace ElectricRide.Scooter
             var s = ctrl.spec;
             var look = ScooterLook.For(s);
             float r = s.wheelRadius, wb = s.wheelbase, rake = ScooterFactory.RakeDegrees;
-            var mats = new DetailedMaterials(s, look, null, null, null);
+            var mats = new DetailedMaterials(s, look, null, null, null, null);
             var lod0 = new List<Renderer>();
             var lod1 = new List<Renderer>();
             var slots = root.gameObject.AddComponent<ScooterPaintSlots>();
@@ -33,6 +33,8 @@ namespace ElectricRide.Scooter
             visuals.headlightMat = mats.head;
             visuals.tailLightMat = mats.tail;
             visuals.displayMat = mats.screen;
+            visuals.stemLedMat = mats.stemLed;
+            visuals.stemLedColor = look.led;
 
             var parts = new PartAttacher(asset, mats, lod0, lod1, slots);
             parts.Attach("body", vis);
@@ -176,7 +178,10 @@ namespace ElectricRide.Scooter
             var visuals = ctrl.GetComponent<ScooterVisuals>();
             if (slots == null || visuals == null) return;
             var look = ScooterLook.For(ctrl.spec);
-            var mats = new DetailedMaterials(ctrl.spec, look, visuals.headlightMat, visuals.tailLightMat, visuals.displayMat);
+            var mats = new DetailedMaterials(ctrl.spec, look, visuals.headlightMat, visuals.tailLightMat, visuals.displayMat, visuals.stemLedMat);
+            visuals.stemLedMat = mats.stemLed;
+            visuals.stemLedColor = look.led;
+            visuals.RefreshLights();
             for (int i = 0; i < slots.renderers.Count; i++)
             {
                 var r = slots.renderers[i];
@@ -266,10 +271,10 @@ namespace ElectricRide.Scooter
         /// <summary>Material set of one scooter, by the material names used in Blender.</summary>
         sealed class DetailedMaterials
         {
-            public readonly Material head, tail, screen, signal;
+            public readonly Material head, tail, screen, signal, stemLed;
             readonly Dictionary<string, Material> map = new Dictionary<string, Material>();
 
-            public DetailedMaterials(ScooterSpec s, ScooterLook look, Material keepHead, Material keepTail, Material keepScreen)
+            public DetailedMaterials(ScooterSpec s, ScooterLook look, Material keepHead, Material keepTail, Material keepScreen, Material keepStemLed)
             {
                 string body = Hex(look.body), accent = Hex(look.accent);
                 map["paint"] = MaterialLibrary.Lit("scd_paint_" + body, look.body, 0.66f, 0.3f);
@@ -318,6 +323,10 @@ namespace ElectricRide.Scooter
                 map["light_tail"] = tail;
                 map["light_signal"] = signal;
                 map["screen"] = screen;
+                // stem LED strips: diffuser tinted with the LED colour, lit by ScooterVisuals
+                stemLed = keepStemLed != null ? keepStemLed : MaterialLibrary.CreateEmissiveInstance("scd_stemled", Color.Lerp(look.led, Color.white, 0.55f) * 0.55f, Color.black);
+                if (keepStemLed != null) keepStemLed.SetColor("_BaseColor", Color.Lerp(look.led, Color.white, 0.55f) * 0.55f);
+                map["stem_led"] = stemLed;
             }
 
             public Material Get(string name)

@@ -99,6 +99,26 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglu1-mesa > /dev/null
           ER_SCREENSHOT_DIR="$GITHUB_WORKSPACE/Screenshots" bash ci/unity.sh screenshots --graphics -executeMethod ElectricRide.EditorTools.ScreenshotCapture.Run -quit
 
+      - name: Signing key (the same on every build, from the ANDROID_SIGNING secret)
+        env:
+          S: ${{ secrets.ANDROID_SIGNING }}
+        run: |
+          # value: "<password>:<base64 PKCS12 keystore>" ; never printed
+          if [ -z "$S" ]; then
+            echo "[Signing] no ANDROID_SIGNING secret: temporary debug key (updates would need an uninstall)"
+            exit 0
+          fi
+          P="${S%%:*}"
+          echo "::add-mask::$P"
+          printf '%s' "${S#*:}" | base64 -d > "$RUNNER_TEMP/er-signing.p12"
+          {
+            echo "ER_KEYSTORE_PATH=$RUNNER_TEMP/er-signing.p12"
+            echo "ER_KEYSTORE_PASS=$P"
+            echo "ER_KEY_ALIAS=electricride"
+            echo "ER_KEY_PASS=$P"
+          } >> "$GITHUB_ENV"
+          echo "[Signing] fixed key ready ($(stat -c %s "$RUNNER_TEMP/er-signing.p12") bytes)"
+
       - name: Build APK
         env:
           ER_VERSION: 0.2.${{ github.run_number }}
@@ -161,7 +181,9 @@ jobs:
           {
             echo "Version de test 0.2.${{ github.run_number }} générée automatiquement."
             echo
-            echo "Android : installe le fichier .apk sur ton téléphone (autorise les sources inconnues)."
+            echo "Nouveautés : $(git log -1 --format=%s | tr -d '\r')"
+            echo
+            echo "Android : le jeu propose cette mise à jour tout seul au lancement et l'installe par-dessus (la partie est gardée)."
             echo "Windows : le fichier .zip est ajouté quelques minutes plus tard ; décompresse-le puis lance ElectricRide.exe."
             echo
             echo "Tests EditMode : ${{ steps.editmode.outcome }} · Tests PlayMode : ${{ steps.playmode.outcome }} · Captures : ${{ steps.screenshots.outcome }}"

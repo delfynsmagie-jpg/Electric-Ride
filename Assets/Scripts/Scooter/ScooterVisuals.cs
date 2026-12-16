@@ -29,6 +29,10 @@ namespace ElectricRide.Scooter
         public float rearSpringLength = 0.12f;
 
         public Material headlightMat, tailLightMat, displayMat;
+        [Tooltip("Per-scooter material of the stem LED strips (big models only).")]
+        public Material stemLedMat;
+        [Tooltip("Colour of the stem LEDs (the Custom Lab LED colour).")]
+        public Color stemLedColor = new Color(0.2f, 1f, 0.7f);
         public Light headlight;
         public TextMesh speedText;
         float displayTimer;
@@ -49,6 +53,8 @@ namespace ElectricRide.Scooter
         bool lastPower;
         bool lastBrake;
         LightsMode lastLights;
+        bool lastStemLeds;
+        float ledPulse;
 
         void Start()
         {
@@ -104,7 +110,15 @@ namespace ElectricRide.Scooter
                 kickstand.localRotation = Quaternion.Slerp(kickstand.localRotation,
                     Quaternion.Euler(parked ? 0f : -80f, 0f, parked ? -25f : 0f), 10f * dt);
 
-            if (controller.PoweredOn != lastPower || controller.IsBraking != lastBrake || controller.lightsMode != lastLights) ApplyLights(true);
+            if (controller.PoweredOn != lastPower || controller.IsBraking != lastBrake || controller.lightsMode != lastLights
+                || StemLedsLit != lastStemLeds) ApplyLights(true);
+            if (stemLedMat != null && lastStemLeds)
+            {
+                // a slow breathing glow, brighter with speed
+                ledPulse += dt * (1.4f + controller.SpeedKmh * 0.05f);
+                float k = 0.82f + 0.18f * Mathf.Sin(ledPulse) + Mathf.Clamp01(controller.SpeedKmh / 60f) * 0.35f;
+                MaterialLibrary.SetEmission(stemLedMat, stemLedColor * (StemLedIntensity * k));
+            }
 
             // the display shows the speed while the scooter is on
             if (speedText != null)
@@ -124,6 +138,15 @@ namespace ElectricRide.Scooter
             }
         }
 
+        const float StemLedIntensity = 3.2f;
+
+        /// <summary>True while the stem LEDs glow: model with LEDs, scooter on, LEDs switched on.</summary>
+        /// <summary>A display on a stand (showroom turntable, Custom Lab) shows its LEDs lit too.</summary>
+        public bool StemLedsLit => controller != null && controller.HasStemLeds && controller.stemLedsOn && (controller.PoweredOn || upright);
+
+        /// <summary>Re-applies every light after a change made outside the ride (Custom Lab colour, phone switch).</summary>
+        public void RefreshLights() => ApplyLights(true);
+
         void ApplyLights(bool force)
         {
             bool powered = controller != null && controller.PoweredOn;
@@ -138,6 +161,8 @@ namespace ElectricRide.Scooter
             MaterialLibrary.SetEmission(displayMat, powered ? displayOnColor : Color.black);
             MaterialLibrary.SetEmission(tailLightMat, braking ? TailBrake : on ? TailIdle : new Color(0.15f, 0f, 0f));
             if (headlight != null) headlight.enabled = on && (mode == LightsMode.On || EnvironmentState.IsDark);
+            lastStemLeds = StemLedsLit;
+            MaterialLibrary.SetEmission(stemLedMat, lastStemLeds ? stemLedColor * StemLedIntensity : Color.black);
         }
     }
 }

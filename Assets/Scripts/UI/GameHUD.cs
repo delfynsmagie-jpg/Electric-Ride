@@ -25,13 +25,14 @@ namespace ElectricRide.UI
         public System.Action ProfileRequested, SettingsRequested, PhoneRequested;
 
         VirtualJoystick joystick;
-        HoldButton brake, wheelie, interact, modeButton, action;
+        HoldButton brake, wheelie, interact, modeButton, ledButton, action;
         RectTransform actionGroup;
         Image staminaRing;
         float actionDownAt = -1f;
         bool actionWasHeld;
         const float TapMax = 0.22f;
-        Text interactLabel, speedText, modeText, fpsText, hintText;
+        Text interactLabel, speedText, modeText, ledText, fpsText, hintText;
+        bool ledShown = true;
         Text moneyText, levelText, scooterName, scooterInfo, scooterBattery;
         Image batteryFill, xpFill;
         RectTransform speedPanel, drivingGroup, scooterCard;
@@ -240,6 +241,21 @@ namespace ElectricRide.UI
             modeButton = UIFactory.PillButton(safe, "Mode", "SPORT", new Vector2(0.5f, 0f), new Vector2(240f, 62f), new Vector2(150f, 60f), 24);
             modeText = modeButton.GetComponentInChildren<Text>();
             modeButton.Pressed += CycleMode;
+            // stem LED switch (big models only), on the other side of the speedometer
+            ledButton = UIFactory.PillButton(safe, "Leds", "LED ON", new Vector2(0.5f, 0f), new Vector2(-240f, 62f), new Vector2(150f, 60f), 24);
+            ledText = ledButton.GetComponentInChildren<Text>();
+            ledButton.Pressed += ToggleLeds;
+        }
+
+        /// <summary>Switches the stem LEDs of the current scooter and keeps the choice in the save.</summary>
+        void ToggleLeds()
+        {
+            var s = player != null ? player.CurrentScooter : null;
+            if (s == null || !s.HasStemLeds) return;
+            s.ToggleStemLeds();
+            var profile = PlayerProfile.Ensure();
+            profile.SetTuning(s.GetTuning());
+            profile.Save();
         }
 
         void CycleMode()
@@ -294,6 +310,7 @@ namespace ElectricRide.UI
                 whl |= kb.qKey.isPressed;
                 if (kb.eKey.wasPressedThisFrame) Interact();
                 if (kb.mKey.wasPressedThisFrame) CycleMode();
+                if (kb.lKey.wasPressedThisFrame) ToggleLeds();
                 if (kb.tabKey.wasPressedThisFrame) PhoneRequested?.Invoke();
             }
             // PC: hold the right mouse button to look around
@@ -346,6 +363,7 @@ namespace ElectricRide.UI
             }
             SetActive(speedPanel, riding);
             SetActive(modeButton, riding);
+            SetActive(ledButton, riding && player.CurrentScooter != null && player.CurrentScooter.HasStemLeds);
             bool canMount = onFoot && player.NearbyScooter != null;
             nearInteractable = onFoot ? Interactable.Nearest(player.transform.position, out _) : null;
             SetActive(interact, canMount || riding || nearInteractable != null);
@@ -524,6 +542,14 @@ namespace ElectricRide.UI
             {
                 speedText.text = Mathf.RoundToInt(cur.SpeedKmh).ToString();
                 modeText.text = cur.rideMode == RideMode.Eco ? "ECO" : cur.rideMode == RideMode.Drive ? "DRIVE" : "SPORT";
+                if (ledText != null && cur.HasStemLeds && cur.stemLedsOn != ledShown)
+                {
+                    ledShown = cur.stemLedsOn;
+                    ledText.text = ledShown ? "LED ON" : "LED OFF";
+                    var a = UIFactory.Accent;
+                    ledButton.idle = ledShown ? new Color(a.r * 0.5f, a.g * 0.5f, a.b * 0.5f, 0.85f) : new Color(0.12f, 0.13f, 0.16f, 0.85f);
+                    if (ledButton.visual != null) ledButton.visual.color = ledButton.idle;
+                }
             }
         }
     }

@@ -45,7 +45,7 @@ namespace ElectricRide.Dynamics
         }
 
         /// <summary>Comfortable cornering limit of a stand-up scooter (m/s², about 0.42 g).</summary>
-        public const float MaxLateralAccel = 4.2f;
+        public const float MaxLateralAccel = 6.5f;
 
         /// <summary>
         /// Handlebar angle allowed at a given speed (degrees): the full lock when walking

@@ -22,6 +22,9 @@ namespace ElectricRide.Scooter
         [Tooltip("Only the game's administrator owns it: never sold, never shown in the showroom.")]
         public bool adminOnly;
 
+        /// <summary>The big models (categories 4 and 5) carry LED strips on the stem, switched on and off by the rider.</summary>
+        public bool HasStemLeds => category >= 4;
+
         [Header("Performance")]
         [Tooltip("Gameplay top speed (km/h).")] public float topSpeedKmh = 25f;
         [Tooltip("Peak electrical power of all motors (W).")] public float peakPowerW = 600f;

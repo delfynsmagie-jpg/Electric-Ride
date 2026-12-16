@@ -140,6 +140,21 @@ namespace ElectricRide.Core
             if (loading != null) loading.Finish();
             // first launch: the player makes their character before riding
             if (!profile.characterCreated) menus.OpenCreator(true);
+            StartCoroutine(AutoUpdateCheck());
+        }
+
+        /// <summary>At every launch: a newer version on GitHub is offered once the player is free.</summary>
+        IEnumerator AutoUpdateCheck()
+        {
+            if (Application.isEditor) yield break;
+            if (Application.platform != RuntimePlatform.Android && Application.platform != RuntimePlatform.WindowsPlayer) yield break;
+            yield return new WaitForSecondsRealtime(2.5f);
+            UpdateService.Info found = null;
+            yield return UpdateService.Check(Application.version, AndroidUpdateInstaller.Supported, info => found = info);
+            if (found == null || Menus == null) yield break;
+            // not over the character creator or a shop: wait until the screen is free
+            while (Menus.IsOpen) yield return new WaitForSecondsRealtime(1f);
+            Menus.OpenUpdate(found);
         }
 
         /// <summary>

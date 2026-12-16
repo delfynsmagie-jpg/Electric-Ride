@@ -44,11 +44,15 @@ namespace ElectricRide.EditorTools
                     PlayerSettings.Android.keystorePass = Env("ER_KEYSTORE_PASS", "");
                     PlayerSettings.Android.keyaliasName = Env("ER_KEY_ALIAS", "");
                     PlayerSettings.Android.keyaliasPass = Env("ER_KEY_PASS", "");
+                    Debug.Log("[Build] Signing: the project's fixed key (updates install over the game)");
                 }
                 else
                 {
                     PlayerSettings.Android.useCustomKeystore = false;
+                    Debug.Log("[Build] Signing: temporary debug key (no ANDROID_SIGNING secret)");
                 }
+                // the in-game updater reads GitHub
+                PlayerSettings.Android.forceInternetPermission = true;
 
                 string file = Path.Combine(outDir, $"ElectricRide-{version}.{(aab ? "aab" : "apk")}");
                 var options = new BuildPlayerOptions
