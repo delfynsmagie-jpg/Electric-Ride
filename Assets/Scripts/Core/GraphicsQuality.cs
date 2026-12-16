@@ -44,10 +44,10 @@ namespace ElectricRide.Core
             switch (level)
             {
                 case GraphicsLevel.Low:
-                    urp.renderScale = 0.7f; urp.shadowDistance = 25f; urp.msaaSampleCount = 1; urp.shadowCascadeCount = 1;
+                    urp.renderScale = 0.7f; urp.shadowDistance = 35f; urp.msaaSampleCount = 1; urp.shadowCascadeCount = 1;
                     break;
                 case GraphicsLevel.Medium:
-                    urp.renderScale = 0.85f; urp.shadowDistance = 45f; urp.msaaSampleCount = 1; urp.shadowCascadeCount = 1;
+                    urp.renderScale = 0.85f; urp.shadowDistance = 60f; urp.msaaSampleCount = 1; urp.shadowCascadeCount = 1;
                     break;
                 case GraphicsLevel.High:
                     urp.renderScale = 1f; urp.shadowDistance = 70f; urp.msaaSampleCount = 2; urp.shadowCascadeCount = 2;

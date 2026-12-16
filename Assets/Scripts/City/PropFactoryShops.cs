@@ -117,7 +117,10 @@ namespace ElectricRide.City
             // roof, cornice, ceiling, floor
             Box(S, m.roof, 0f, height + 0.1f, 0f, width + 0.3f, 0.2f, depth + 0.3f, BoxFaces.AllButBottom, 4f);
             Box(S, m.concrete, 0f, height - 0.15f, 0f, width + 0.35f, 0.3f, depth + 0.35f, BoxFaces.Sides | BoxFaces.NegY);
-            Box(S, Mat("shop_ceiling", new Color(0.9f, 0.9f, 0.88f), 0.08f), 0f, L.ceiling + 0.05f, 0f, width - 2f * T, 0.1f, depth - 0.1f, BoxFaces.NegY, 2f, false);
+            // false ceiling in square acoustic tiles (60 cm)
+            var tiles = MaterialLibrary.Lit("shop_ceiling_tiles", Color.white, 0.06f, 0f,
+                ProceduralTextures.Pavers(new Color(0.9f, 0.9f, 0.88f), 4, 77, 128, 0.035f));
+            Box(S, tiles, 0f, L.ceiling + 0.05f, 0f, width - 2f * T, 0.1f, depth - 0.1f, BoxFaces.NegY, 2.4f, false);
             Box(S, floorMat, 0f, 0.006f, -0.05f, width - 2f * T, 0.012f, depth - 0.15f, BoxFaces.PosY, floorUv, false);
             // bulkhead behind the top of the glass, down to the false ceiling
             float glassTop = glassH + 0.35f;
@@ -190,6 +193,35 @@ namespace ElectricRide.City
             Face(totem, sign, 0f, 2.45f, 0.16f, 1.12f, 0.28f);
             Box(totem, accentMat, 0f, 1.2f, 0.16f, 1.0f, 1.6f, 0.02f, BoxFaces.PosZ);
             Col(totem, 0f, 1.4f, 0f, 1.2f, 2.8f, 0.3f);
+
+            // finish of the room: a wainscot in the shop colour with a rail, an LED line in the
+            // shop colour along the top of the walls, track spots aimed at the walls
+            Color accent = accentMat != null && accentMat.HasProperty("_BaseColor") ? accentMat.GetColor("_BaseColor") : new Color(0.24f, 0.86f, 0.52f);
+            var wainscot = Mat("shop_wainscot_" + Hex(accent), Color.Lerp(accent, new Color(0.08f, 0.08f, 0.09f), 0.55f), 0.45f);
+            var rail = Mat("shop_rail", new Color(0.78f, 0.79f, 0.8f), 0.7f, 0.8f);
+            const float WH = 1.05f;
+            Box(S, wainscot, 0f, WH * 0.5f, -hd + T + 0.015f, width - 2f * T - 0.02f, WH, 0.03f, BoxFaces.PosZ | BoxFaces.PosY, 1f, false);
+            Box(S, wainscot, -hw + T + 0.015f, WH * 0.5f, 0f, 0.03f, WH, depth - 0.4f, BoxFaces.PosX | BoxFaces.PosY, 1f, false);
+            Box(S, wainscot, hw - T - 0.015f, WH * 0.5f, 0f, 0.03f, WH, depth - 0.4f, BoxFaces.NegX | BoxFaces.PosY, 1f, false);
+            Box(S, rail, 0f, WH + 0.02f, -hd + T + 0.035f, width - 2f * T - 0.02f, 0.04f, 0.03f, BoxFaces.All, 1f, false);
+            Box(S, rail, -hw + T + 0.035f, WH + 0.02f, 0f, 0.03f, 0.04f, depth - 0.4f, BoxFaces.All, 1f, false);
+            Box(S, rail, hw - T - 0.035f, WH + 0.02f, 0f, 0.03f, 0.04f, depth - 0.4f, BoxFaces.All, 1f, false);
+            var led = Neon(accent, 2.4f);
+            Box(S, led, 0f, L.ceiling - 0.04f, -hd + T + 0.02f, width - 2f * T - 0.1f, 0.03f, 0.03f, BoxFaces.PosZ | BoxFaces.NegY, 1f, false);
+            Box(S, led, -hw + T + 0.02f, L.ceiling - 0.04f, 0f, 0.03f, 0.03f, depth - 0.5f, BoxFaces.PosX | BoxFaces.NegY, 1f, false);
+            Box(S, led, hw - T - 0.02f, L.ceiling - 0.04f, 0f, 0.03f, 0.03f, depth - 0.5f, BoxFaces.NegX | BoxFaces.NegY, 1f, false);
+            var spotBody = m.darkMetal;
+            var spotLens = MaterialLibrary.Emissive("shop_spot_lens", Color.white, new Color(2.6f, 2.4f, 2f));
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                float trackX = sx * (hw - T - 0.9f);
+                Box(S, spotBody, trackX, L.ceiling - 0.02f, 0f, 0.05f, 0.03f, depth - 1.2f, BoxFaces.All, 1f, false);
+                for (float z = -hd + 1.4f; z < hd - 1.4f; z += 1.8f)
+                {
+                    Cyl(S, spotBody, trackX, L.ceiling - 0.2f, z, 0.05f, 0.16f, 10, null, false);
+                    Box(S, spotLens, trackX, L.ceiling - 0.205f, z, 0.07f, 0.01f, 0.07f, BoxFaces.NegY, 1f, false);
+                }
+            }
 
             // ceiling light panels on a grid
             var panel = MaterialLibrary.Emissive("shop_light_panel", Color.white, new Color(2.1f, 2.05f, 1.95f));
