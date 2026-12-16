@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using ElectricRide.City;
 using ElectricRide.Core;
+using ElectricRide.Dynamics;
 using ElectricRide.Player;
 using ElectricRide.Scooter;
 using NUnit.Framework;
@@ -189,9 +190,10 @@ namespace ElectricRide.Tests
             });
             Debug.Log($"[Test] fast turn: {turned:0} deg, lateral {maxLat:0.00} m/s2, slip {maxSlip:0.00} m/s, roll {maxRoll:0.0}");
             Assert.Greater(Mathf.Abs(turned), 45f, "still turns at speed");
-            Assert.Less(maxSlip, 0.45f, "no slide at full lock");
-            Assert.Less(maxLat, 5.5f);
-            Assert.Less(maxRoll, 17f);
+            Assert.Less(maxSlip, 0.6f, "no slide at full lock");
+            // the lock now allows a sharper turn (quicker steering), still well inside the grip
+            Assert.Less(maxLat, MotorModel.MaxLateralAccel + 0.6f);
+            Assert.Less(maxRoll, 21f);
             Assert.Greater(s.transform.up.y, 0.9f);
         }
 

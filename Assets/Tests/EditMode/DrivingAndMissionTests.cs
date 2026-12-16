@@ -48,9 +48,10 @@ namespace ElectricRide.Tests
         [Test]
         public void Steering_FollowsTheCamera_NotTheScreen()
         {
-            // camera and scooter both face east (90); stick 30 degrees right of up = heading 120
-            var i = PlayerController.SteerTowards(new Vector2(0.5f, Mathf.Sqrt(3f) / 2f), 90f, 90f, 5f, false, false);
-            Assert.AreEqual(30f / 40f, i.steer, 1e-3f);
+            // camera and scooter both face east (90); stick 20 degrees right of up = heading 110
+            // (full lock from 26 degrees of error: the scooter turns quickly)
+            var i = PlayerController.SteerTowards(new Vector2(Mathf.Sin(20f * Mathf.Deg2Rad), Mathf.Cos(20f * Mathf.Deg2Rad)), 90f, 90f, 5f, false, false);
+            Assert.AreEqual(20f / 26f, i.steer, 1e-3f);
         }
 
         [Test]

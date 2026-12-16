@@ -264,7 +264,7 @@ namespace ElectricRide.Player
             if (mag < 0.18f) return input;                             // dead zone: coast
             float stickAngle = Mathf.Atan2(stick.x, stick.y) * Mathf.Rad2Deg;
             // nearly straight up = keep going where the scooter points (no weaving while the camera catches up)
-            float desired = Mathf.Abs(stickAngle) < 7f ? scooterYaw : cameraYaw + stickAngle;
+            float desired = Mathf.Abs(stickAngle) < 10f ? scooterYaw : cameraYaw + stickAngle;
             float error = Mathf.DeltaAngle(scooterYaw, desired);       // positive = turn right
             float absErr = Mathf.Abs(error);
             if (absErr > 125f)
