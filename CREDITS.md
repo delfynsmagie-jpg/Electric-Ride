@@ -13,6 +13,8 @@ Le dépôt est public. On n'y ajoute que des ressources créées pour le projet 
 | Textures procédurales (asphalte, pavés, façades, plateau…) | Générées par le code du projet | Propriété du projet | Partout |
 | Sons (moteur, roulement, frein, ambiance, oiseaux) | Synthétisés par le code du projet | Propriété du projet | Audio |
 | Corps du personnage (maillage de base, squelette, poids) | MakeHuman, via les données de MPFB2 | CC0 1.0 | Personnage |
+| Visage (cibles de forme : yeux, bouche, sourcils, nez, menton) et yeux détaillés avec leur texture | Dépôt MakeHuman (makehuman/data : targets, eyes/high-poly, brown_eye.png) | CC0 1.0 | Personnage |
+| Musiques de la radio (8 morceaux) | Composées et générées par tools/make_music.py | Original | Radio |
 | Animations (repos, marche, course, saut, chute, relevé) | Base de données de capture de mouvement CMU (mocap.cs.cmu.edu) : sujets 7, 9, 13, 35, 90, 111 | Utilisation libre, citation demandée | Personnages homme et femme |
 | Polices Montserrat et Anton | Google Fonts | SIL Open Font License 1.1 (`Fonts/OFL-*.txt`) | Interface, textes 3D |
 

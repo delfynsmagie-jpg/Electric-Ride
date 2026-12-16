@@ -27,7 +27,9 @@ DATA, CMU, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
 PREVIEW = "--preview" in sys.argv
 FEMALE = "--female" in sys.argv
-ARM_TWIST = [float(x) for x in os.environ.get("ARM_TWIST", "0,0,0").split(",")]
+# roll added to the arm bones (upper arm, forearm, hand; degrees): the CMU actors carry their
+# upper arms turned in by about 45 degrees, which the skin cannot follow at the shoulder
+ARM_TWIST = [float(x) for x in os.environ.get("ARM_TWIST", "45,0,0").split(",")]
 NAME = "RiderF" if FEMALE else "Rider"
 TEXP = "riderf" if FEMALE else "rider"   # prefix of the exported textures
 
@@ -82,6 +84,69 @@ TARGETS = [
 for name, w in TARGETS:
     for i, dx, dy, dz in load_target(name):
         V[i] += w * np.array([dx, dy, dz])
+
+# ------------------------------------------------------------------ face (MakeHuman detail targets, CC0)
+# A friendly, natural face: eyes a little more open, a light smile in the corners of the
+# mouth, relaxed brows. The targets come from the MakeHuman repository (makehuman/data);
+# set MH_DATA to its folder. Without it the plain macro face is kept.
+MH_DATA = os.environ.get("MH_DATA", "/tmp/mh/makehuman/makehuman/data")
+
+
+def load_target_file(path):
+    out = []
+    opener = gzip.open if path.endswith(".gz") else open
+    with opener(path, "rt") as f:
+        for line in f:
+            if line.startswith("#"):
+                continue
+            p = line.split()
+            if len(p) == 4:
+                out.append((int(p[0]), float(p[1]), float(p[2]), float(p[3])))
+    return out
+
+
+FACE_COMMON = [
+    ("expression/units/caucasian/mouth-corner-puller", 0.32),
+    ("expression/units/caucasian/eye-left-opened-up", 0.35),
+    ("expression/units/caucasian/eye-right-opened-up", 0.35),
+    ("eyes/l-eye-height2-incr", 0.35),
+    ("eyes/r-eye-height2-incr", 0.35),
+    ("eyes/l-eye-bag-decr", 0.5),
+    ("eyes/r-eye-bag-decr", 0.5),
+    ("eyebrows/eyebrows-angle-up", 0.25),
+    ("mouth/mouth-angles-up", 0.35),
+]
+FACE = FACE_COMMON + ([
+    ("nose/nose-scale-horiz-decr", 0.25),
+    ("nose/nose-point-width-decr", 0.3),
+    ("mouth/mouth-upperlip-volume-incr", 0.25),
+    ("mouth/mouth-lowerlip-volume-incr", 0.3),
+    ("chin/chin-width-decr", 0.3),
+    ("cheek/l-cheek-bones-incr", 0.3),
+    ("cheek/r-cheek-bones-incr", 0.3),
+    ("eyes/l-eye-scale-incr", 0.2),
+    ("eyes/r-eye-scale-incr", 0.2),
+] if FEMALE else [
+    ("chin/chin-width-incr", 0.25),
+    ("cheek/l-cheek-bones-incr", 0.2),
+    ("cheek/r-cheek-bones-incr", 0.2),
+    ("eyebrows/eyebrows-trans-down", 0.15),
+])
+if os.environ.get("FACE_EXTRA"):
+    # quick tuning: FACE_EXTRA="target:weight,target:weight"
+    for item in os.environ["FACE_EXTRA"].split(","):
+        n, w = item.rsplit(":", 1)
+        FACE.append((n, float(w)))
+if os.path.isdir(os.path.join(MH_DATA, "targets")):
+    for name, w in FACE:
+        path = os.path.join(MH_DATA, "targets", name + ".target")
+        if not os.path.exists(path):
+            print("face target missing:", name)
+            continue
+        for i, dx, dy, dz in load_target_file(path):
+            V[i] += w * np.array([dx, dy, dz])
+else:
+    print("MH_DATA not found: plain face")
 
 
 def to_blender(p):
@@ -226,6 +291,51 @@ body = new_mesh("Body", body_faces)
 shirt = new_mesh("Shirt", shirt_faces, 0.0095)
 pants = new_mesh("Pants", pants_faces, 0.006)
 shoes = new_mesh("Shoes", shoe_faces, 0.014)
+
+
+def fit_to_body(obj, gap_fn, report):
+    """Pulls a garment towards the skin: every vertex further than its allowed gap from the
+    body surface is brought back to that gap (MakeHuman's tights helper stands well off the
+    shoulders, which made the T-shirt look padded)."""
+    from mathutils.bvhtree import BVHTree
+    verts, polys, index = [], [], {}
+    for g, corners in FACES:
+        if g != "body":
+            continue
+        ids = []
+        for vi, _ in corners:
+            if vi not in index:
+                index[vi] = len(verts)
+                verts.append(P(vi))
+            ids.append(index[vi])
+        polys.append(ids)
+    bvh = BVHTree.FromPolygons(verts, polys)
+    moved, worst = 0, 0.0
+    for v in obj.data.vertices:
+        loc, nrm, _, dist = bvh.find_nearest(v.co)
+        if loc is None:
+            continue
+        gap = gap_fn(v.co)
+        worst = max(worst, dist)
+        if dist > gap:
+            v.co = loc + (v.co - loc).normalized() * gap
+            moved += 1
+    obj.data.update()
+    print("%s fitted: %d vertices pulled in (largest gap was %.1f mm)" % (report, moved, worst * 1000))
+
+
+SHOULDER_Z = J("l-shoulder").z
+
+
+def shirt_gap(p):
+    # close on the shoulders and the sleeves, a little looser on the chest and the belly
+    if p.z > SHOULDER_Z - 0.06 or abs(p.x) > 0.17:
+        return 0.0065
+    return 0.0115
+
+
+fit_to_body(shirt, shirt_gap, "shirt")
+fit_to_body(pants, lambda p: 0.008, "jeans")
 EYE_Z = J("l-eye").z
 EYE_Y = J("l-eye").y
 
@@ -252,8 +362,8 @@ def scalp(corners):
         front = rel.y < 0.035
         if front and rel.z < 0.05:
             return False
-        if not front and rel.z < -0.01 and abs(p.x) > 0.055:
-            return False  # around the ears
+        if not front and rel.z < 0.012 and abs(p.x) > 0.058:
+            return False  # around and above the ears (the painted scalp shows there)
         if not front and rel.z < -0.055:
             return False  # nape
     return True
@@ -262,39 +372,109 @@ def scalp(corners):
 hair = new_mesh("Hair", [c for g, c in FACES if g == "body" and scalp(c)], 0.007)
 # hair styles, chosen in the game: short (above), shaved close to the scalp, long to the shoulders
 hair_buzz = new_mesh("HairBuzz", [c for g, c in FACES if g == "body" and scalp(c)], 0.0025)
-eyes = new_mesh("Eyes", [c for g, c in FACES if g in ("helper-l-eye", "helper-r-eye")])
-# the eyes share the body UV atlas: stretch each eye's island to the whole eye texture
-eye_islands = []
-for g in ("helper-l-eye", "helper-r-eye"):
-    us = [UV[ti] for gg, cs in FACES if gg == g for _, ti in cs]
-    us = np.array(us)
-    eye_islands.append((us.min(axis=0), us.max(axis=0)))
-uvl = eyes.data.uv_layers[0]
-for poly in eyes.data.polygons:
-    for li in poly.loop_indices:
-        uv = Vector(uvl.data[li].uv)
-        for lo, hi in eye_islands:
-            if lo[0] - 1e-6 <= uv.x <= hi[0] + 1e-6 and lo[1] - 1e-6 <= uv.y <= hi[1] + 1e-6:
-                uvl.data[li].uv = ((uv.x - lo[0]) / (hi[0] - lo[0]), (uv.y - lo[1]) / (hi[1] - lo[1]))
-                break
-# where each pupil is in that normalised space (most forward vertex of each eye)
-pupils = []
-for k, g in enumerate(("helper-l-eye", "helper-r-eye")):
-    best, fuv = 1e9, (0.5, 0.5)
-    lo, hi = eye_islands[k]
-    for gg, cs in FACES:
-        if gg != g:
+EYE_PROXY = os.path.join(MH_DATA, "eyes", "high-poly")
+
+
+def fit_proxy(folder, name):
+    """Loads a MakeHuman proxy (.mhclo + .obj) and fits it to the shaped base mesh."""
+    mhclo = [f for f in os.listdir(folder) if f.endswith(".mhclo")][0]
+    scales, refs, objf, in_verts = {}, [], None, False
+    for line in open(os.path.join(folder, mhclo)):
+        p = line.split()
+        if not p or p[0].startswith("#"):
             continue
-        for vi, ti in cs:
-            if P(vi).y < best:
-                best = P(vi).y
-                fuv = ((UV[ti][0] - lo[0]) / (hi[0] - lo[0]), (UV[ti][1] - lo[1]) / (hi[1] - lo[1]))
-    pupils.append(fuv)
-print("pupils uv", pupils)
-# material index 1 for the right eye
-eye_face_groups = [g for g, c in FACES if g in ("helper-l-eye", "helper-r-eye")]
-for poly, g in zip(eyes.data.polygons, eye_face_groups):
-    poly.material_index = 0 if g == "helper-l-eye" else 1
+        if p[0] in ("x_scale", "y_scale", "z_scale"):
+            scales[p[0][0]] = (int(p[1]), int(p[2]), float(p[3]))
+        elif p[0] == "obj_file":
+            objf = p[1]
+        elif p[0] == "verts":
+            in_verts = True
+        elif in_verts and len(p) == 9:
+            refs.append(([int(x) for x in p[0:3]], [float(x) for x in p[3:6]], [float(x) for x in p[6:9]]))
+        elif in_verts and len(p) == 1 and p[0].isdigit():
+            refs.append(([int(p[0])] * 3, [1.0, 0.0, 0.0], [0.0, 0.0, 0.0]))
+        else:
+            in_verts = False
+    axis = {"x": 0, "y": 1, "z": 2}
+    sc = [abs(V[scales[k][0]][axis[k]] - V[scales[k][1]][axis[k]]) / scales[k][2] for k in ("x", "y", "z")]
+    pts = []
+    for idx, w, d in refs:
+        q = w[0] * V[idx[0]] + w[1] * V[idx[1]] + w[2] * V[idx[2]] + np.array([d[0] * sc[0], d[1] * sc[1], d[2] * sc[2]])
+        v = to_blender(q)
+        v.z += LIFT
+        pts.append(v)
+    uvs, faces = [], []
+    for line in open(os.path.join(folder, objf)):
+        if line.startswith("vt "):
+            uvs.append([float(x) for x in line.split()[1:3]])
+        elif line.startswith("f "):
+            faces.append([tuple(int(y) - 1 for y in c.split("/")[:2]) for c in line.split()[1:]])
+    return pts, uvs, faces
+
+
+if os.path.isdir(EYE_PROXY):
+    # MakeHuman's high-poly eyes with their photographic texture (CC0); the clear cornea
+    # shell is dropped (it maps to the transparent corner of the texture)
+    pts, puvs, pfaces = fit_proxy(EYE_PROXY, "Eyes")
+    keep = [f for f in pfaces if not all(puvs[t][0] > 0.82 and puvs[t][1] < 0.18 for _, t in f)]
+    used = sorted({v for f in keep for v, _ in f})
+    remap = {v: k for k, v in enumerate(used)}
+    mesh = bpy.data.meshes.new("Eyes")
+    mesh.from_pydata([tuple(pts[v]) for v in used], [], [[remap[v] for v, _ in f] for f in keep])
+    uvl = mesh.uv_layers.new(name="UVMap")
+    li = 0
+    for f in keep:
+        for _, t in f:
+            uvl.data[li].uv = puvs[t]
+            li += 1
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    mesh.update()
+    eyes = bpy.data.objects.new("Eyes", mesh)
+    bpy.context.scene.collection.objects.link(eyes)
+    left_x = J("l-eye").x
+    for poly in mesh.polygons:
+        poly.material_index = 0 if (poly.center.x > 0) == (left_x > 0) else 1
+    from PIL import Image as _Image
+    _eye = np.asarray(_Image.open(os.path.join(MH_DATA, "eyes", "materials", "brown_eye.png")).convert("RGB").resize((512, 512)), dtype=np.float32) / 255.0
+    EYE_TEX = (_eye, _eye)
+    print("eyes: MakeHuman high-poly proxy, %d faces" % len(keep))
+else:
+    eyes = new_mesh("Eyes", [c for g, c in FACES if g in ("helper-l-eye", "helper-r-eye")])
+    # the eyes share the body UV atlas: stretch each eye's island to the whole eye texture
+    eye_islands = []
+    for g in ("helper-l-eye", "helper-r-eye"):
+        us = [UV[ti] for gg, cs in FACES if gg == g for _, ti in cs]
+        us = np.array(us)
+        eye_islands.append((us.min(axis=0), us.max(axis=0)))
+    uvl = eyes.data.uv_layers[0]
+    for poly in eyes.data.polygons:
+        for li in poly.loop_indices:
+            uv = Vector(uvl.data[li].uv)
+            for lo, hi in eye_islands:
+                if lo[0] - 1e-6 <= uv.x <= hi[0] + 1e-6 and lo[1] - 1e-6 <= uv.y <= hi[1] + 1e-6:
+                    uvl.data[li].uv = ((uv.x - lo[0]) / (hi[0] - lo[0]), (uv.y - lo[1]) / (hi[1] - lo[1]))
+                    break
+    # where each pupil is in that normalised space (most forward vertex of each eye)
+    pupils = []
+    for k, g in enumerate(("helper-l-eye", "helper-r-eye")):
+        best, fuv = 1e9, (0.5, 0.5)
+        lo, hi = eye_islands[k]
+        for gg, cs in FACES:
+            if gg != g:
+                continue
+            for vi, ti in cs:
+                if P(vi).y < best:
+                    best = P(vi).y
+                    fuv = ((UV[ti][0] - lo[0]) / (hi[0] - lo[0]), (UV[ti][1] - lo[1]) / (hi[1] - lo[1]))
+        pupils.append(fuv)
+    print("pupils uv", pupils)
+    # material index 1 for the right eye
+    eye_face_groups = [g for g, c in FACES if g in ("helper-l-eye", "helper-r-eye")]
+    for poly, g in zip(eyes.data.polygons, eye_face_groups):
+        poly.material_index = 0 if g == "helper-l-eye" else 1
+    EYE_TEX = None
+
 print("faces: body %d shirt %d pants %d shoes %d" % (len(body_faces), len(shirt_faces), len(pants_faces), len(shoe_faces)))
 
 # ------------------------------------------------------------------ materials and skin texture
@@ -335,47 +515,111 @@ def skin_texture(size=1024):
     ears = mask("mpfb_ears.jpg", size)[..., None]
     lids = mask("mpfb_eyelids.jpg", size)[..., None]
     nails = (mask("mpfb_fingernails.jpg", size) + mask("mpfb_toenails.jpg", size))[..., None]
-    tex = tex * (1 - lips * 0.85) + np.array([0.62, 0.32, 0.3]) * lips * 0.85
+    tex = tex * (1 - lips * 0.55) + (tex * np.array([0.86, 0.6, 0.58])) * lips * 0.55
     tex = tex * (1 - ears * 0.3) + np.array([0.82, 0.52, 0.44]) * ears * 0.3
     tex = tex * (1 - lids * 0.4) + np.array([0.6, 0.42, 0.36]) * lids * 0.4
     tex = tex * (1 - nails * 0.6) + np.array([0.9, 0.75, 0.7]) * nails * 0.6
     return np.clip(tex, 0, 1)
 
 
-def eyebrows_into(tex, size):
-    """Paints eyebrows on the face, found from the brow-ridge vertices of the mesh."""
-    from PIL import Image, ImageDraw, ImageFilter
-    img = Image.fromarray((tex * 255).astype(np.uint8))
-    layer = Image.new("L", img.size, 0)
-    d = ImageDraw.Draw(layer)
-    eye_l, eye_r = J("l-eye"), J("r-eye")
-    for eye in (eye_l, eye_r):
-        pts = []
+class _FacePainter:
+    """Finds the UV of the face skin seen from the front at (x, z): a ray from in front of
+    the head onto the body mesh, the UV interpolated inside the triangle it hits."""
+
+    def __init__(self):
+        from mathutils.bvhtree import BVHTree
+        verts, tris, tri_uv = [], [], []
+        index = {}
         for g, corners in FACES:
             if g != "body":
                 continue
+            ids = []
             for vi, ti in corners:
-                p = P(vi)
-                rel = p - eye
-                if 0.017 < rel.z < 0.027 and abs(rel.x) < 0.026 and rel.y < -0.008:
-                    pts.append((rel.x, UV[ti]))
-        if len(pts) < 4:
-            continue
-        xs = np.array([t[0] for t in pts])
-        us = np.array([t[1] for t in pts])
-        bins = np.linspace(xs.min(), xs.max(), 7)
-        line = []
-        for k in range(len(bins) - 1):
-            sel = (xs >= bins[k]) & (xs <= bins[k + 1])
-            if sel.any():
-                u, v = us[sel].mean(axis=0)
-                line.append((u * size, (1 - v) * size))
-        if len(line) >= 2:
-            d.line(line, fill=210, width=max(3, size // 180), joint="curve")
-    layer = layer.filter(ImageFilter.GaussianBlur(size / 700))
+                if vi not in index:
+                    index[vi] = len(verts)
+                    verts.append(P(vi))
+                ids.append((index[vi], ti))
+            for k in range(1, len(ids) - 1):
+                tri = (ids[0], ids[k], ids[k + 1])
+                tris.append([a for a, _ in tri])
+                tri_uv.append([UV[t] for _, t in tri])
+        self.verts, self.tris, self.tri_uv = verts, tris, tri_uv
+        self.bvh = BVHTree.FromPolygons(verts, tris)
+
+    def uv(self, x, z, y_front):
+        hit, _, idx, dist = self.bvh.ray_cast(Vector((x, y_front - 0.15, z)), Vector((0, 1, 0)), 0.3)
+        if hit is None:
+            return None
+        a, b, c = (self.verts[i] for i in self.tris[idx])
+        from mathutils.geometry import barycentric_transform
+        w = barycentric_transform(hit, a, b, c, Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))
+        ua, ub, uc = (np.array(u) for u in self.tri_uv[idx])
+        return ua * w.x + ub * w.y + uc * w.z, hit
+
+    def scale(self, x, z, y_front):
+        """UV units per metre around (x, z)."""
+        h = 0.004
+        a, b = self.uv(x - h, z, y_front), self.uv(x + h, z, y_front)
+        if a is None or b is None:
+            return 10.0
+        return float(np.linalg.norm(a[0] - b[0]) / (a[1] - b[1]).length)
+
+
+def eyebrows_into(tex, size):
+    """Paints natural eyebrows: an arch over each eye, thick at the inner end and thinning
+    to the tail, drawn as hundreds of short hair strokes (finer and more arched for the
+    woman), plus a fine lash line along each upper eyelid."""
+    from PIL import Image, ImageDraw, ImageFilter
+    rng = np.random.default_rng(11 if FEMALE else 7)
+    layer = Image.new("L", (size, size), 0)
+    d = ImageDraw.Draw(layer)
+    fp = _FacePainter()
+    eye_l, eye_r = J("l-eye"), J("r-eye")
+    mid_x = (eye_l.x + eye_r.x) * 0.5
+    y_front = eye_l.y
+    thick = (0.0024, 0.0008) if FEMALE else (0.0048, 0.0019)
+    arch = 0.0058 if FEMALE else 0.0032
+    width = float(os.environ.get("BROW_W", "0.040"))
+    base = float(os.environ.get("BROW_Z", "0.0128"))
+    inner = float(os.environ.get("BROW_IN", "0.0165"))
+    for eye in (eye_l, eye_r):
+        inward = -1.0 if eye.x > mid_x else 1.0           # towards the nose
+        upm = fp.scale(eye.x, eye.z + base, y_front)
+        for k in range(700 if FEMALE else 1500):
+            t = rng.random() ** 0.85                       # more hairs at the inner end
+            x = eye.x + inward * inner - inward * width * t
+            z = eye.z + base + arch * math.sin(math.pi * min(1.0, t * 1.2)) - 0.012 * max(0.0, t - 0.8)
+            w = thick[0] + (thick[1] - thick[0]) * t
+            z += rng.normal(0, w * 0.3)
+            hit = fp.uv(x, z, y_front)
+            if hit is None:
+                continue
+            (u, v), _ = hit
+            # strokes lean up at the inner end, then follow the arch outwards
+            lean = (1.2 - 1.0 * t)                          # radians from the horizontal
+            ln = (0.0035 + rng.random() * 0.0025) * upm * size
+            out = -inward                                   # +1: the tail is towards +x
+            # image x follows +u; in this atlas +u goes with the character's -x on the face
+            sx = -out if os.environ.get("BROW_FLIP") else out
+            cx, cy = u * size, (1 - v) * size
+            d.line([(cx, cy), (cx + math.cos(lean) * ln * sx, cy - math.sin(lean) * ln)],
+                   fill=int(140 + 90 * rng.random()), width=max(1, size // 1000))
+        # lash line on the upper lid
+        for k in range(200):
+            t = k / 199.0
+            ang = math.pi * (0.04 + 0.92 * t)
+            x = eye.x + math.cos(ang) * 0.0142
+            z = eye.z + 0.0012 + math.sin(ang) * float(os.environ.get("LASH_H", "0.0068"))
+            hit = fp.uv(x, z, y_front)
+            if hit is None:
+                continue
+            (u, v), _ = hit
+            r = (0.0006 + 0.0008 * math.sin(math.pi * t)) * upm * size
+            d.ellipse([u * size - r, (1 - v) * size - r, u * size + r, (1 - v) * size + r], fill=230)
+    layer = layer.filter(ImageFilter.GaussianBlur(size / 2400))
     a = np.asarray(layer, dtype=np.float32)[..., None] / 255.0
-    brow = np.array([0.18, 0.11, 0.07])
-    return tex * (1 - a * 0.85) + brow * a * 0.85
+    brow = np.array([0.11, 0.075, 0.05])
+    return tex * (1 - a * 0.9) + brow * a * 0.9
 
 
 def make_material(name, color, rough=0.6, image=None, metallic=0.0):
@@ -440,7 +684,9 @@ def paint_regions(tex, size):
     for k, layer in layers.items():
         if k not in colors:
             continue
-        a = np.asarray(layer.filter(ImageFilter.GaussianBlur(1.2 if k != "hair" else 4.0)), dtype=np.float32)[..., None] / 255.0
+        a = np.asarray(layer.filter(ImageFilter.GaussianBlur(1.2 if k != "hair" else 9.0)), dtype=np.float32)[..., None] / 255.0
+        if k == "hair":
+            a = a * 0.78          # a soft fade under the hairline, like short-cut hair
         out = out * (1 - a) + colors[k] * a
     return out
 
@@ -501,8 +747,12 @@ mat_shirt = make_material("Shirt", (0.08, 0.09, 0.1), 0.85)
 mat_pants = make_material("Jeans", (1, 1, 1), 0.9, image_from_array(TEXP + "_denim", denim()))
 mat_shoes = make_material("Sneakers", (0.92, 0.92, 0.9), 0.6)
 mat_hair = make_material("Hair", (0.06, 0.04, 0.03), 0.7)
-mat_eyes = make_material("EyeL", (1, 1, 1), 0.15, image_from_array(TEXP + "_eye_l", iris(pupils[0])))
-mat_eyes_r = make_material("EyeR", (1, 1, 1), 0.15, image_from_array(TEXP + "_eye_r", iris(pupils[1])))
+if EYE_TEX is not None:
+    mat_eyes = make_material("EyeL", (1, 1, 1), 0.12, image_from_array(TEXP + "_eye_l", EYE_TEX[0]))
+    mat_eyes_r = make_material("EyeR", (1, 1, 1), 0.12, image_from_array(TEXP + "_eye_r", EYE_TEX[1]))
+else:
+    mat_eyes = make_material("EyeL", (1, 1, 1), 0.15, image_from_array(TEXP + "_eye_l", iris(pupils[0])))
+    mat_eyes_r = make_material("EyeR", (1, 1, 1), 0.15, image_from_array(TEXP + "_eye_r", iris(pupils[1])))
 eyes.data.materials.append(mat_eyes)
 eyes.data.materials.append(mat_eyes_r)
 for obj, mat in ((body, mat_skin), (shirt, mat_shirt), (pants, mat_pants), (shoes, mat_shoes), (hair, mat_hair),
@@ -652,6 +902,16 @@ def hair_curtain(name, mat):
         for j in range(rows):
             a = i * (rows + 1) + j
             faces.append((a, a + rows + 1, a + rows + 2, a + 1))
+    # relax the sheet (the skull lookup leaves small steps), keeping the top row on the head
+    for _ in range(6):
+        new = list(verts)
+        for i in range(1, cols):
+            for j in range(1, rows + 1):
+                k = i * (rows + 1) + j
+                nb = [verts[k - rows - 1], verts[k + rows + 1], verts[k - 1]] + ([verts[k + 1]] if j < rows else [])
+                avg = sum(nb, Vector((0, 0, 0))) / len(nb)
+                new[k] = verts[k].lerp(avg, 0.5 if j < rows else 0.25)
+        verts = new
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata([tuple(v) for v in verts], [], faces)
     uvl = mesh.uv_layers.new(name="UVMap")
@@ -721,18 +981,69 @@ def bun(name, mat):
     return obj
 
 
+def hair_uvs(obj, tiles=6):
+    """UVs that run from the crown down the head (V) and around it (U), so the strand
+    texture of the game flows like combed hair. The seam at the back is unwrapped per face."""
+    cx, cy, top, _ = head_frame()
+    mesh = obj.data
+    if not mesh.uv_layers:
+        mesh.uv_layers.new(name="UVMap")
+    uvl = mesh.uv_layers[0]
+    for poly in mesh.polygons:
+        us = []
+        for li in poly.loop_indices:
+            p = mesh.vertices[mesh.loops[li].vertex_index].co
+            u = (math.atan2(p.x - cx, p.y - cy) / (2 * math.pi) + 0.5) * tiles
+            r = math.hypot(p.x - cx, p.y - cy)
+            # arc length from the crown: the strands start at the top of the head
+            v = (math.atan2(r, max(1e-4, p.z - (top - 0.1))) * 0.1 + max(0.0, (top - 0.1) - p.z)) / 0.16
+            us.append([u, v])
+        lo = min(u for u, _ in us)
+        for uv in us:
+            if uv[0] - lo > tiles * 0.5:
+                uv[0] -= tiles
+        for li, uv in zip(poly.loop_indices, us):
+            uvl.data[li].uv = uv
+
+
+def tube_uvs(obj, pts_axis_dir=Vector((0, 0, -1)), tiles=3):
+    """Cylindrical UVs for the ponytail and the bun (around the tail and along it)."""
+    mesh = obj.data
+    if not mesh.uv_layers:
+        mesh.uv_layers.new(name="UVMap")
+    uvl = mesh.uv_layers[0]
+    c = sum((v.co for v in mesh.vertices), Vector((0, 0, 0))) / max(1, len(mesh.vertices))
+    zmax = max(v.co.z for v in mesh.vertices)
+    for poly in mesh.polygons:
+        us = []
+        for li in poly.loop_indices:
+            p = mesh.vertices[mesh.loops[li].vertex_index].co
+            u = (math.atan2(p.x - c.x, p.y - c.y) / (2 * math.pi) + 0.5) * tiles
+            us.append([u, (zmax - p.z) / 0.16])
+        lo = min(u for u, _ in us)
+        for uv in us:
+            if uv[0] - lo > tiles * 0.5:
+                uv[0] -= tiles
+        for li, uv in zip(poly.loop_indices, us):
+            uvl.data[li].uv = uv
+
+
 def finish_edges_and_hair():
     out = []
     shirt_loops = smooth_boundaries(shirt)
     pants_loops = smooth_boundaries(pants)
-    smooth_boundaries(hair, iters=30)
-    smooth_boundaries(hair_buzz, iters=30)
+    smooth_boundaries(hair, iters=70, lam=0.6)
+    smooth_boundaries(hair_buzz, iters=70, lam=0.6)
     taper_edge(hair, 0.0055)
     out.append(tube("ShirtRib", shirt_loops, 0.0055, mat_shirt))
     out.append(tube("PantsRib", pants_loops, 0.005, mat_pants))
     out.append(hair_curtain("HairLong", mat_hair))
     out.append(ponytail("HairTail", mat_hair))
     out.append(bun("HairBun", mat_hair))
+    hair_uvs(hair)
+    hair_uvs(hair_buzz, tiles=8)
+    tube_uvs(out[-2])
+    tube_uvs(out[-1], tiles=4)
     return out
 
 
@@ -844,6 +1155,81 @@ def align_bone(pb, direction):
     bpy.context.view_layer.update()
 
 
+# Rounder shoulders: MakeHuman's game rig leaves the top of the shoulder on the collarbone,
+# so lowering the arms from the T-pose leaves a square shelf. Part of the collarbone weight
+# goes to the upper arm, more and more towards the outside of the shoulder.
+def shoulder_weights(obj, share=float(os.environ.get("SHOULDER_SHARE", "0.75"))):
+    names = {g.index: g.name for g in obj.vertex_groups}
+    for side, sx in (("l", 1.0), ("r", -1.0)):
+        clav = obj.vertex_groups.get("clavicle_" + side)
+        if clav is None:
+            continue
+        up = obj.vertex_groups.get("upperarm_" + side) or obj.vertex_groups.new(name="upperarm_" + side)
+        x0 = abs(J(side + "-clavicle").x) * 0.6 + abs(J(side + "-shoulder").x) * 0.4
+        x1 = abs(J(side + "-shoulder").x) + 0.02
+        for v in obj.data.vertices:
+            if v.co.x * sx <= 0:
+                continue
+            wc = next((g.weight for g in v.groups if g.group == clav.index), 0.0)
+            if wc <= 0.0:
+                continue
+            t = min(1.0, max(0.0, (abs(v.co.x) - x0) / (x1 - x0)))
+            t = t * t * (3 - 2 * t)
+            moved = wc * t * share
+            if moved <= 1e-4:
+                continue
+            wu = next((g.weight for g in v.groups if g.group == up.index), 0.0)
+            clav.add([v.index], wc - moved, "REPLACE")
+            up.add([v.index], wu + moved, "REPLACE")
+
+
+for obj in meshes:
+    shoulder_weights(obj)
+
+# Shoulder correctives (pose space). The mesh goes to a T-pose for Unity's humanoid avatar,
+# but skinning the arms back down from a T-pose squashes the shoulders into a square shelf.
+# Lowered from MakeHuman's own pose (arms already half down) they keep a natural slope:
+# shape keys store, in T-pose space, the difference between the two, and the game blends
+# them in as the arms come down (ShoulderCorrectives.cs).
+ARMS_DOWN = {"upperarm": Vector((0.17, 0.05, -1.0)), "lowerarm": Vector((0.1, -0.1, -1.0)), "hand": Vector((0.06, -0.05, -1.0))}
+SHOULDER_DROP_DEG = math.degrees(math.atan2(1.0, math.hypot(0.17, 0.05)))
+
+
+def pose_arms_down():
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="POSE")
+    for side, sx in (("l", 1.0), ("r", -1.0)):
+        for b in ("upperarm", "lowerarm", "hand"):
+            d = ARMS_DOWN[b].copy()
+            d.x *= sx
+            align_bone(arm.pose.bones[b + "_" + side], d)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def clear_pose():
+    for pb in arm.pose.bones:
+        pb.matrix_basis.identity()
+    bpy.context.view_layer.update()
+
+
+def evaluated_coords(obj):
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = obj.evaluated_get(dg)
+    m = ev.to_mesh()
+    co = [v.co.copy() for v in m.vertices]
+    ev.to_mesh_clear()
+    return co
+
+
+SHOULDER_PSD = os.environ.get("SHOULDER_PSD") == "1"
+if SHOULDER_PSD:
+    pose_arms_down()
+    DOWN_FROM_ORIGINAL = {obj.name: evaluated_coords(obj) for obj in meshes}
+    clear_pose()
+
+if os.environ.get("STOP_BEFORE_T"):
+    bpy.ops.wm.save_as_mainfile(filepath=os.environ["STOP_BEFORE_T"])
+    sys.exit(0)
 bpy.context.view_layer.objects.active = arm
 bpy.ops.object.mode_set(mode="POSE")
 for side, sx in (("l", 1.0), ("r", -1.0)):
@@ -863,10 +1249,82 @@ for obj in meshes:
     mod = obj.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
 
+if SHOULDER_PSD:
+    # shoulder corrective shape keys (see above). The target shape with the arms down is the
+    # better of two: lowered from MakeHuman's own pose (SHOULDER_SOURCE=original) or lowered
+    # from the T-pose then relaxed by Blender's Corrective Smooth around the shoulders, which
+    # rounds the square shelf off while keeping the surface detail (default).
+    SHOULDER_SOURCE = os.environ.get("SHOULDER_SOURCE", "smooth")
+    ARM_LOW = ("lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky")
+    pose_arms_down()
+    BONE_MATS = {pb.name: pb.matrix @ arm.data.bones[pb.name].matrix_local.inverted() for pb in arm.pose.bones}
+    if SHOULDER_SOURCE == "smooth":
+        for obj in meshes:
+            names = {g.index: g.name for g in obj.vertex_groups}
+            zone = obj.vertex_groups.new(name="ShoulderZone")
+            for v in obj.data.vertices:
+                wup = sum(g.weight for g in v.groups if names.get(g.group, "").startswith(("upperarm", "clavicle")))
+                wlow = sum(g.weight for g in v.groups if names.get(g.group, "").startswith(ARM_LOW))
+                w = min(1.0, wup * 1.8) * (1.0 - min(1.0, wlow * 2.0))
+                if w > 0.01:
+                    zone.add([v.index], w, "REPLACE")
+            cs = obj.modifiers.new("ShoulderSmooth", "CORRECTIVE_SMOOTH")
+            cs.vertex_group = "ShoulderZone"
+            cs.iterations = int(os.environ.get("CS_ITER", "30"))
+            cs.factor = 0.5
+            cs.smooth_type = "LENGTH_WEIGHTED"
+            cs.rest_source = "ORCO"
+            cs.use_only_smooth = False
+            cs.use_pin_boundary = True
+        bpy.context.view_layer.update()
+        DOWN_FROM_ORIGINAL = {obj.name: evaluated_coords(obj) for obj in meshes}
+        for obj in meshes:
+            obj.modifiers.remove(obj.modifiers["ShoulderSmooth"])
+            obj.vertex_groups.remove(obj.vertex_groups["ShoulderZone"])
+    clear_pose()
+    fix_stats = []
+    for obj in meshes:
+        target = DOWN_FROM_ORIGINAL[obj.name]
+        names = {g.index: g.name for g in obj.vertex_groups}
+        dl, dr = [], []
+        for v in obj.data.vertices:
+            M = Matrix(((0.0, 0.0, 0.0, 0.0),) * 4)
+            wsum = wup = wlow = 0.0
+            for g in v.groups:
+                n = names[g.group]
+                if n in BONE_MATS and g.weight > 0.0:
+                    M = M + BONE_MATS[n] * g.weight
+                    wsum += g.weight
+                    if n.startswith(("upperarm", "clavicle")):
+                        wup += g.weight
+                    elif n.startswith(ARM_LOW):
+                        wlow += g.weight
+            zero = Vector((0, 0, 0))
+            if wsum < 1e-6 or wup <= 1e-4:
+                dl.append(zero)
+                dr.append(zero)
+                continue
+            M = M * (1.0 / wsum)
+            delta = M.inverted_safe() @ target[v.index] - v.co
+            mask = min(1.0, wup / wsum * 1.6) * (1.0 - min(1.0, wlow / wsum * 1.5))
+            delta = delta * mask
+            side = min(1.0, max(0.0, (v.co.x + 0.02) / 0.04))
+            dl.append(delta * side)
+            dr.append(delta * (1.0 - side))
+        if not any(d.length > 1e-5 for d in dl + dr):
+            continue
+        obj.shape_key_add(name="Basis", from_mix=False)
+        for name, deltas in (("ShoulderFixL", dl), ("ShoulderFixR", dr)):
+            key = obj.shape_key_add(name=name, from_mix=False)
+            for i, dv in enumerate(deltas):
+                key.data[i].co = obj.data.vertices[i].co + dv
+        fix_stats.append("%s %.1f mm" % (obj.name, 1000 * max(d.length for d in dl + dr)))
+    print("shoulder correctives:", ", ".join(fix_stats), "drop %.0f deg" % SHOULDER_DROP_DEG)
+
 rest = {b.name: b.matrix_local.copy() for b in arm.data.bones}
 hips_height = rest["pelvis"].translation.z
 print("hips height %.3f m" % hips_height)
-json.dump({"hips_height": hips_height, "height": max(v.co.z for v in body.data.vertices)}, open(os.path.join(OUT, TEXP + "_info.json"), "w"))
+json.dump({"hips_height": hips_height, "height": max(v.co.z for v in body.data.vertices), "shoulder_drop_deg": SHOULDER_DROP_DEG}, open(os.path.join(OUT, TEXP + "_info.json"), "w"))
 
 # ------------------------------------------------------------------ motion capture retargeting
 
@@ -879,6 +1337,7 @@ MAP = {
     "thigh_r": "RightUpLeg", "calf_r": "RightLeg", "foot_r": "RightFoot", "ball_r": "RightToeBase",
 }
 ORDER = [b.name for b in arm.data.bones]  # parents come before children
+CLAVICLE_FOLLOW = float(os.environ.get("CLAVICLE_FOLLOW", "0.15"))
 
 
 def import_bvh(path):
@@ -975,6 +1434,11 @@ def retarget(bvh_file, action_name, start, end, step, in_place=True, heading="av
             if tname in MAP:
                 sq = face @ (sw @ src.pose.bones[MAP[tname]].matrix).to_quaternion()
                 delta = sq @ ref[tname].inverted()
+                if tname.startswith("clavicle_"):
+                    # the CMU collarbones sit higher than ours: copied as they are, they
+                    # shrug the shoulders into a square shelf. Only a little of their
+                    # motion is kept.
+                    delta = Quaternion().slerp(delta, CLAVICLE_FOLLOW)
                 world[tname] = delta @ rest[tname].to_quaternion()
         # convert world rotations into pose-bone basis, parents first
         pose_world = {}
@@ -1047,6 +1511,7 @@ bpy.ops.export_scene.fbx(
     add_leaf_bones=False, primary_bone_axis="Y", secondary_bone_axis="X",
     bake_anim=True, bake_anim_use_all_actions=True, bake_anim_use_nla_strips=False,
     bake_anim_force_startend_keying=True, bake_anim_step=1.0, bake_anim_simplify_factor=0.5,
-    path_mode="COPY", embed_textures=False, mesh_smooth_type="FACE", use_armature_deform_only=True)
+    path_mode="COPY", embed_textures=False, mesh_smooth_type="FACE", use_armature_deform_only=True,
+    use_mesh_modifiers=False)
 print("exported", fbx, os.path.getsize(fbx))
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, TEXP + ".blend"))

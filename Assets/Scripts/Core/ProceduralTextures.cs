@@ -137,6 +137,54 @@ namespace ElectricRide.Core
             return NormalFromHeight(tex, hgt, size, 1.2f);
         }
 
+        static Texture2D hairAlbedo, hairNormal;
+
+        /// <summary>
+        /// Hair strands running along V (from the roots to the tips), tileable: albedo near
+        /// white with darker gaps and lighter strands (the hair colour tints it), and the
+        /// matching normal map that gives the hair its sheen.
+        /// </summary>
+        public static void HairStrands(out Texture2D albedo, out Texture2D normal, int size = 256)
+        {
+            if (hairAlbedo != null && hairNormal != null)
+            {
+                albedo = hairAlbedo;
+                normal = hairNormal;
+                return;
+            }
+            var hgt = new float[size * size];
+            var rng = new System.Random(4242);
+            // hundreds of strands, each a thin column that waves a little along its length
+            for (int k = 0; k < size * 3; k++)
+            {
+                float x0 = (float)rng.NextDouble() * size;
+                int y0 = rng.Next(size), len = size / 3 + rng.Next(size);
+                float bright = 0.35f + 0.65f * (float)rng.NextDouble();
+                float phase = (float)rng.NextDouble() * 6.28f, wave = 0.6f + 1.4f * (float)rng.NextDouble();
+                for (int j = 0; j < len; j++)
+                {
+                    int y = (y0 + j) % size;
+                    float x = x0 + Mathf.Sin(phase + j * 6.28f / size * 2f) * wave;
+                    int xi = Mathf.FloorToInt(x);
+                    float f = x - xi;
+                    float taper = Mathf.Sin(Mathf.PI * j / len);
+                    int a = Mod(xi, size), b = Mod(xi + 1, size);
+                    hgt[y * size + a] = Mathf.Max(hgt[y * size + a], bright * taper * (1f - f));
+                    hgt[y * size + b] = Mathf.Max(hgt[y * size + b], bright * taper * f);
+                }
+            }
+            var px = new Color32[size * size];
+            for (int i = 0; i < px.Length; i++)
+            {
+                byte v = (byte)(255 * Mathf.Lerp(0.62f, 1f, hgt[i]));
+                px[i] = new Color32(v, v, v, 255);
+            }
+            hairAlbedo = Finish(NewTexture(size, size, "HairStrands", false), px);
+            hairNormal = NormalFromHeight(NewTexture(size, size, "HairStrandsNormal", true), hgt, size, 2.2f);
+            albedo = hairAlbedo;
+            normal = hairNormal;
+        }
+
         static Texture2D NormalFromHeight(Texture2D tex, float[] h, int size, float strength)
         {
             var px = new Color32[size * size];

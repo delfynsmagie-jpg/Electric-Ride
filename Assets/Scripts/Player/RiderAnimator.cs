@@ -140,7 +140,9 @@ namespace ElectricRide.Player
             var shoe = MaterialLibrary.Lit("rider_shoe_" + Hex(shoeCol), shoeCol, 0.35f);
             var sole = MaterialLibrary.Lit("rider_sole", new Color(0.12f, 0.12f, 0.13f), 0.2f);
             Color hairCol = o.hair == default ? new Color(0.07f, 0.05f, 0.035f) : o.hair;
-            var hair = MaterialLibrary.Lit("rider_hair_" + Hex(hairCol), hairCol, 0.28f);
+            // strands with their own sheen (the models carry UVs running from the roots to the tips)
+            ProceduralTextures.HairStrands(out var strands, out var strandsN);
+            var hair = MaterialLibrary.LitNormal("rider_hair_" + Hex(hairCol), hairCol * 1.25f, strands, strandsN, 0.42f, 1f);
             var eyeL = MaterialLibrary.Lit(tp + "_eye_l", Color.white, 0.85f, 0f, Tex(tp + "_eye_l"));
             var eyeR = MaterialLibrary.Lit(tp + "_eye_r", Color.white, 0.85f, 0f, Tex(tp + "_eye_r"));
             foreach (var r in model.GetComponentsInChildren<Renderer>(true))
