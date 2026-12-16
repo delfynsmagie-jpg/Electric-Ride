@@ -28,6 +28,10 @@ namespace ElectricRide.City
         public static readonly float[] CrossStreets = { -90f, 90f };
         public const float CrossHalfRoad = 5f;
         public const float CrossSidewalk = 4f;
+        /// <summary>Grand Boulevard: a ring road around the whole city with long straights (laps, top speed).</summary>
+        public const float RingX = HalfWidth + 24f, RingZ = HalfLength + 26f, RingHalfRoad = 6.5f, RingCorner = 34f;
+        /// <summary>Outer limit of the play area (forest belt beyond the boulevard).</summary>
+        public const float LimitX = RingX + 46f, LimitZ = RingZ + 46f;
 
         const float GroundFloor = 4.4f, FloorHeight = 3.2f, Bay = 3.0f;
 
@@ -94,7 +98,7 @@ namespace ElectricRide.City
             string[] labels =
             {
                 "Routes et trottoirs", "Mobilier urbain", "Le grand parc", "La place et les boutiques", "Le quartier résidentiel",
-                "Le bois du Nord", "Le quartier moderne", "Le terrain de sport", "Forêt et collines"
+                "Le bois du Nord", "Le quartier moderne", "Le terrain de sport", "Le grand boulevard", "Forêt et collines"
             };
             Action[] steps =
             {
@@ -106,6 +110,7 @@ namespace ElectricRide.City
                 () => BuildWoods(),
                 () => BuildModernQuarter(),
                 () => BuildSports(),
+                () => BuildRing(),
                 () => { BuildEdges(); BuildHorizon(); }
             };
             for (int i = 0; i < steps.Length; i++)
@@ -126,7 +131,7 @@ namespace ElectricRide.City
                 scooterRotation = Quaternion.identity,
                 playerSpawn = new Vector3(12.9f, CurbHeight + 0.05f, -34f),
                 playerRotation = Quaternion.identity,
-                bounds = new Bounds(Vector3.zero, new Vector3(HalfWidth * 2f + 60f, 220f, HalfLength * 2f + 80f)),
+                bounds = new Bounds(Vector3.zero, new Vector3(LimitX * 2f, 220f, LimitZ * 2f)),
                 landmarks = landmarks,
                 addresses = addresses,
                 shops = shops
@@ -148,7 +153,7 @@ namespace ElectricRide.City
         static void BuildGround()
         {
             // physics floor for the whole play area (top at y = 0)
-            AddCollider(new Vector3(0f, -0.5f, 0f), new Vector3(HalfWidth * 2f + 80f, 1f, HalfLength * 2f + 120f));
+            AddCollider(new Vector3(0f, -0.5f, 0f), new Vector3(LimitX * 2f + 40f, 1f, LimitZ * 2f + 40f));
             // far ground under the skyline (visual only)
             var far = MaterialLibrary.Lit("city_far_ground", new Color(0.3f, 0.38f, 0.24f), 0.05f);
             var mesh = new MeshData();
@@ -1029,53 +1034,197 @@ namespace ElectricRide.City
 
         static void BuildEdges()
         {
-            // the avenue continues into the forest and is closed by barriers
+            // the avenue continues through the forest to the boulevard
             foreach (float sz in new[] { -1f, 1f })
             {
-                float a = sz * HalfLength, e = sz * (HalfLength + 34f);
-                b.Get(m.asphalt, new Vector3(0f, 0f, (a + e) * 0.5f), false)
-                    .AddGroundQuad(-AvenueHalfRoad - BikeLaneWidth, Mathf.Min(a, e), AvenueHalfRoad + BikeLaneWidth, Mathf.Max(a, e), 0f, 6f);
-                props.Barrier(new Vector3(0f, 0f, sz * (HalfLength + 16f)), 0f, (AvenueHalfRoad + BikeLaneWidth) * 2f);
+                float a = sz * HalfLength, e = sz * RingZ;
+                for (int k = 0; k < 2; k++)
+                {
+                    float z0 = Mathf.Lerp(a, e, k * 0.5f), z1 = Mathf.Lerp(a, e, (k + 1) * 0.5f);
+                    b.Get(m.asphalt, new Vector3(0f, 0f, (z0 + z1) * 0.5f), false)
+                        .AddGroundQuad(-AvenueHalfRoad - BikeLaneWidth, Mathf.Min(z0, z1), AvenueHalfRoad + BikeLaneWidth, Mathf.Max(z0, z1), 0.012f, 6f);
+                }
+                // centre line on the link
+                for (float z = HalfLength + 4f; z < RingZ - RingHalfRoad - 2f; z += 9f)
+                    Strip(m.markingWhite, -0.08f, sz > 0 ? z : -z - 3f, 0.08f, sz > 0 ? z + 3f : -z, 0.02f);
+                props.RoadSign(new Vector3(AvenueHalfRoad + BikeLaneWidth + 1.2f, 0f, sz * (RingZ - RingHalfRoad - 5f)), sz > 0 ? Vector3.back : Vector3.forward, "yield");
             }
-            // cross streets end with barriers at the forest edge
+            // the cross streets too
             foreach (float zc in CrossStreets)
                 foreach (float sx in new[] { -1f, 1f })
-                    props.Barrier(new Vector3(sx * (HalfWidth - 1f), 0f, zc), 90f, CrossHalfRoad * 2f);
+                {
+                    float xa = sx * HalfWidth, xb = sx * RingX;
+                    b.Get(m.asphalt, new Vector3((xa + xb) * 0.5f, 0f, zc), false)
+                        .AddGroundQuad(Mathf.Min(xa, xb), zc - CrossHalfRoad, Mathf.Max(xa, xb), zc + CrossHalfRoad, 0.012f, 6f);
+                    props.RoadSign(new Vector3(sx * (RingX - RingHalfRoad - 5f), 0f, zc + sx * (CrossHalfRoad + 1.2f)), sx > 0 ? Vector3.left : Vector3.right, "yield");
+                }
 
-            // forest belt between the districts and the limits of the map
+            // forest floor all around, from the districts to the limits of the map
             var floor = m.forestFloor;
             foreach (float sx in new[] { -1f, 1f })
             {
-                float xa = sx > 0 ? HalfWidth : -HalfWidth - 36f, xb = sx > 0 ? HalfWidth + 36f : -HalfWidth;
-                for (float z = -HalfLength - 40f; z < HalfLength + 40f; z += 40f)
-                    b.Get(floor, new Vector3((xa + xb) * 0.5f, 0f, z + 20f), false).AddGroundQuad(xa, z, xb, z + 40f, 0.005f, 3f);
+                float xa = sx > 0 ? HalfWidth : -LimitX, xb = sx > 0 ? LimitX : -HalfWidth;
+                for (float z = -LimitZ; z < LimitZ; z += 40f)
+                    b.Get(floor, new Vector3((xa + xb) * 0.5f, 0f, z + 20f), false).AddGroundQuad(xa, z, xb, Mathf.Min(LimitZ, z + 40f), 0.005f, 3f);
             }
             foreach (float sz in new[] { -1f, 1f })
             {
-                float za = sz > 0 ? HalfLength : -HalfLength - 40f, zb = sz > 0 ? HalfLength + 40f : -HalfLength;
+                float za = sz > 0 ? HalfLength : -LimitZ, zb = sz > 0 ? LimitZ : -HalfLength;
                 for (float x = -HalfWidth; x < HalfWidth; x += 40f)
-                {
-                    float xa = x, xb = x + 40f;
-                    b.Get(floor, new Vector3(x + 20f, 0f, (za + zb) * 0.5f), false).AddGroundQuad(xa, za, xb, zb, 0.004f, 3f);
-                }
+                    b.Get(floor, new Vector3(x + 20f, 0f, (za + zb) * 0.5f), false).AddGroundQuad(x, za, x + 40f, zb, 0.004f, 3f);
             }
-            Belt(HalfWidth + 2f, -HalfLength - 38f, HalfWidth + 34f, HalfLength + 38f, 130);
-            Belt(-HalfWidth - 34f, -HalfLength - 38f, -HalfWidth - 2f, HalfLength + 38f, 130);
-            Belt(-HalfWidth, HalfLength + 2f, HalfWidth, HalfLength + 38f, 90);
-            Belt(-HalfWidth, -HalfLength - 38f, HalfWidth, -HalfLength - 2f, 90);
+            // trees between the districts and the boulevard, and a thick forest beyond it
+            Belt(HalfWidth + 2f, -RingZ + 8f, RingX - RingHalfRoad - 5f, RingZ - 8f, 70);
+            Belt(-RingX + RingHalfRoad + 5f, -RingZ + 8f, -HalfWidth - 2f, RingZ - 8f, 70);
+            Belt(-RingX + 8f, HalfLength + 2f, RingX - 8f, RingZ - RingHalfRoad - 5f, 50);
+            Belt(-RingX + 8f, -RingZ + RingHalfRoad + 5f, RingX - 8f, -HalfLength - 2f, 50);
+            Belt(RingX + RingHalfRoad + 6f, -LimitZ, LimitX - 2f, LimitZ, 150);
+            Belt(-LimitX + 2f, -LimitZ, -RingX - RingHalfRoad - 6f, LimitZ, 150);
+            Belt(-RingX, RingZ + RingHalfRoad + 6f, RingX, LimitZ - 2f, 110);
+            Belt(-RingX, -LimitZ + 2f, RingX, -RingZ - RingHalfRoad - 6f, 110);
 
             // invisible safety walls
-            AddCollider(new Vector3(0f, 20f, HalfLength + 40f), new Vector3(HalfWidth * 2f + 100f, 60f, 2f));
-            AddCollider(new Vector3(0f, 20f, -HalfLength - 40f), new Vector3(HalfWidth * 2f + 100f, 60f, 2f));
-            AddCollider(new Vector3(HalfWidth + 35f, 20f, 0f), new Vector3(2f, 60f, HalfLength * 2f + 100f));
-            AddCollider(new Vector3(-HalfWidth - 35f, 20f, 0f), new Vector3(2f, 60f, HalfLength * 2f + 100f));
+            AddCollider(new Vector3(0f, 20f, LimitZ), new Vector3(LimitX * 2f + 20f, 60f, 2f));
+            AddCollider(new Vector3(0f, 20f, -LimitZ), new Vector3(LimitX * 2f + 20f, 60f, 2f));
+            AddCollider(new Vector3(LimitX, 20f, 0f), new Vector3(2f, 60f, LimitZ * 2f + 20f));
+            AddCollider(new Vector3(-LimitX, 20f, 0f), new Vector3(2f, 60f, LimitZ * 2f + 20f));
+        }
+
+        // ================================================================== grand boulevard
+
+        /// <summary>
+        /// Points along the boulevard's centre line (a rectangle with rounded corners), with the
+        /// outward direction at each point. Closed: the last point repeats the first.
+        /// </summary>
+        public static List<KeyValuePair<Vector3, Vector3>> RingSamples(float step = 6f)
+        {
+            var list = new List<KeyValuePair<Vector3, Vector3>>();
+            float ax = RingX - RingCorner, az = RingZ - RingCorner;
+            // corners counter-clockwise from the north-east, each followed by the next straight
+            var corners = new[] { new Vector2(ax, az), new Vector2(-ax, az), new Vector2(-ax, -az), new Vector2(ax, -az) };
+            for (int c = 0; c < 4; c++)
+            {
+                float a0 = c * 90f;
+                int arcSteps = Mathf.CeilToInt(RingCorner * Mathf.PI * 0.5f / (step * 0.6f));
+                for (int i = 0; i < arcSteps; i++)
+                {
+                    float a = (a0 + 90f * i / arcSteps) * Mathf.Deg2Rad;
+                    var n = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    list.Add(new KeyValuePair<Vector3, Vector3>(new Vector3(corners[c].x, 0f, corners[c].y) + n * RingCorner, n));
+                }
+                // straight to the next corner
+                float aEnd = (a0 + 90f) * Mathf.Deg2Rad;
+                var ne = new Vector3(Mathf.Cos(aEnd), 0f, Mathf.Sin(aEnd));
+                var from = new Vector3(corners[c].x, 0f, corners[c].y) + ne * RingCorner;
+                var nextC = corners[(c + 1) % 4];
+                var to = new Vector3(nextC.x, 0f, nextC.y) + ne * RingCorner;
+                int straight = Mathf.CeilToInt(Vector3.Distance(from, to) / step);
+                for (int i = 0; i < straight; i++)
+                    list.Add(new KeyValuePair<Vector3, Vector3>(Vector3.Lerp(from, to, i / (float)straight), ne));
+            }
+            list.Add(list[0]);
+            return list;
+        }
+
+        /// <summary>A strip along the boulevard at a lateral offset (+ outwards), in pieces for culling.</summary>
+        static void RingStrip(List<KeyValuePair<Vector3, Vector3>> samples, Material mat, float offset, float width, float y, float uvScale, bool dashed = false)
+        {
+            if (dashed)
+            {
+                // dashes 3 m long every 10 m
+                float run = 0f;
+                for (int i = 1; i < samples.Count; i++)
+                {
+                    var p0 = samples[i - 1].Key + samples[i - 1].Value * offset;
+                    var p1 = samples[i].Key + samples[i].Value * offset;
+                    float d = Vector3.Distance(p0, p1);
+                    for (float t = 0f; t < d; t += 1f)
+                    {
+                        if ((run + t) % 10f < 1f)
+                        {
+                            var a = Vector3.Lerp(p0, p1, t / d) + Vector3.up * y;
+                            var dir = (p1 - p0).normalized;
+                            b.Get(mat, a, false).AddRibbon(new[] { a, a + dir * 3f }, width, uvScale);
+                        }
+                    }
+                    run += d;
+                }
+                return;
+            }
+            const int per = 14;
+            for (int s0 = 0; s0 < samples.Count - 1; s0 += per)
+            {
+                var pts = new List<Vector3>();
+                for (int i = s0; i <= Mathf.Min(samples.Count - 1, s0 + per); i++)
+                    pts.Add(samples[i].Key + samples[i].Value * offset + Vector3.up * y);
+                b.Get(mat, pts[pts.Count / 2], false).AddRibbon(pts, width, uvScale);
+            }
+        }
+
+        static void BuildRing()
+        {
+            var ring = RingSamples();
+            float h = RingHalfRoad;
+            // carriageway, edge and centre lines, a cycle lane on each side, grass verges, footpaths
+            RingStrip(ring, m.asphalt, 0f, h * 2f, 0.012f, 6f);
+            RingStrip(ring, m.markingWhite, -h + 0.35f, 0.15f, 0.02f, 1f);
+            RingStrip(ring, m.markingWhite, h - 0.35f, 0.15f, 0.02f, 1f);
+            RingStrip(ring, m.markingWhite, 0f, 0.14f, 0.021f, 1f, true);
+            RingStrip(ring, m.bikeLane, h + 1f, 2f, 0.013f, 2f);
+            RingStrip(ring, m.bikeLane, -h - 1f, 2f, 0.013f, 2f);
+            RingStrip(ring, m.grass, h + 3.5f, 3f, 0.011f, 3f);
+            RingStrip(ring, m.grass, -h - 3.5f, 3f, 0.011f, 3f);
+            RingStrip(ring, m.sidewalk, h + 6.5f, 3f, 0.012f, 2f);
+            RingStrip(ring, m.sidewalk, -h - 6.5f, 3f, 0.012f, 2f);
+
+            // lamps on the outer verge, trees on the inner one, signs at the start of each straight
+            float run = 0f, nextLamp = 0f, nextTree = 12f;
+            for (int i = 1; i < ring.Count; i++)
+            {
+                var p0 = ring[i - 1].Key;
+                var p1 = ring[i].Key;
+                run += Vector3.Distance(p0, p1);
+                var n = ring[i].Value;
+                if (run >= nextLamp)
+                {
+                    nextLamp += 34f;
+                    if (!NearRingJoin(p1, 14f)) props.StreetLamp(p1 + n * (h + 3.6f) + Vector3.up * 0.011f, -n);
+                }
+                if (run >= nextTree)
+                {
+                    nextTree += 17f;
+                    if (!NearRingJoin(p1, 12f)) props.Tree(p1 - n * (h + 3.6f), R(0.95f, 1.25f), false);
+                }
+            }
+            landmarks.Add(new Landmark { id = "boulevard", name = "Grand Boulevard", position = new Vector3(RingX, 0f, 0f), front = Vector3.left });
+        }
+
+        /// <summary>True near the places where the avenue or a cross street joins the boulevard.</summary>
+        static bool NearRingJoin(Vector3 p, float margin)
+        {
+            if (Mathf.Abs(p.x) < AvenueHalfRoad + BikeLaneWidth + margin && Mathf.Abs(Mathf.Abs(p.z) - RingZ) < RingHalfRoad + margin) return true;
+            foreach (float zc in CrossStreets)
+                if (Mathf.Abs(p.z - zc) < CrossHalfRoad + margin && Mathf.Abs(Mathf.Abs(p.x) - RingX) < RingHalfRoad + margin) return true;
+            return false;
+        }
+
+        static bool OnRing(Vector3 p, float margin)
+        {
+            float ax = RingX - RingCorner, az = RingZ - RingCorner;
+            float dx = Mathf.Max(0f, Mathf.Abs(p.x) - ax), dz = Mathf.Max(0f, Mathf.Abs(p.z) - az);
+            float d;
+            if (Mathf.Abs(p.x) > ax && Mathf.Abs(p.z) > az) d = Mathf.Abs(Mathf.Sqrt(dx * dx + dz * dz) - RingCorner);
+            else if (Mathf.Abs(p.x) > ax) d = Mathf.Abs(Mathf.Abs(p.x) - RingX);
+            else if (Mathf.Abs(p.z) > az) d = Mathf.Abs(Mathf.Abs(p.z) - RingZ);
+            else d = Mathf.Min(RingX - Mathf.Abs(p.x), RingZ - Mathf.Abs(p.z));
+            return d < RingHalfRoad + 8f + margin;
         }
 
         static bool OnRoad(Vector3 p)
         {
             if (Mathf.Abs(p.x) < AvenueHalfRoad + BikeLaneWidth + 3f) return true;
             foreach (float zc in CrossStreets) if (Mathf.Abs(p.z - zc) < CrossHalfRoad + 3f) return true;
-            return false;
+            return OnRing(p, 1f);
         }
 
         static void Belt(float xa, float za, float xb, float zb, int n)
