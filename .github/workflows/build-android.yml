@@ -181,7 +181,9 @@ jobs:
           {
             echo "Version de test 0.2.${{ github.run_number }} générée automatiquement."
             echo
-            echo "Nouveautés : $(git log -1 --format=%s | tr -d '\r')"
+            # the player-facing summary: first line of NOUVEAUTES.txt (else the last commit)
+            if [ -s NOUVEAUTES.txt ]; then NEWS="$(head -n 1 NOUVEAUTES.txt | tr -d '\r')"; else NEWS="$(git log -1 --format=%s | tr -d '\r')"; fi
+            echo "Nouveautés : $NEWS"
             echo
             echo "Android : le jeu propose cette mise à jour tout seul au lancement et l'installe par-dessus (la partie est gardée)."
             echo "Windows : le fichier .zip est ajouté quelques minutes plus tard ; décompresse-le puis lance ElectricRide.exe."
