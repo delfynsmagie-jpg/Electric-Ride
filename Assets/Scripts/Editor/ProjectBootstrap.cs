@@ -80,7 +80,7 @@ namespace ElectricRide.EditorTools
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Minimal);
             try { PlayerSettings.SplashScreen.showUnityLogo = false; } catch (Exception) { /* not allowed on some licences */ }
-            PlayerSettings.SplashScreen.backgroundColor = new Color(0.02f, 0.03f, 0.04f);
+            PlayerSettings.SplashScreen.backgroundColor = new Color(0.01f, 0.025f, 0.07f);
             // our logo on the start-up screen, before the in-game loading screen
             AssetDatabase.ImportAsset(LogoPath, ImportAssetOptions.ForceUpdate);
             var logo = AssetDatabase.LoadAssetAtPath<Sprite>(LogoPath);
@@ -284,58 +284,74 @@ namespace ElectricRide.EditorTools
             }
         }
 
-        static void CreateIcon()
+        const string IconDir = "Assets/Art/Icon/";
+
+        /// <summary>Imports one of the icon pictures made by tools/make_logo.py from the game's logo.</summary>
+        static Texture2D ImportIcon(string file, bool transparent)
         {
-            const int size = 512;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var px = new Color32[size * size];
-            var bg0 = new Color(0.03f, 0.04f, 0.05f);
-            var bg1 = new Color(0.08f, 0.12f, 0.12f);
-            var neon = new Color(0.24f, 0.95f, 0.55f);
-            // lightning bolt polygon (normalised)
-            var bolt = new[] { new Vector2(0.58f, 0.9f), new Vector2(0.3f, 0.47f), new Vector2(0.48f, 0.47f), new Vector2(0.4f, 0.1f), new Vector2(0.72f, 0.56f), new Vector2(0.53f, 0.56f) };
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
+            string path = IconDir + file;
+            if (!File.Exists(path))
             {
-                var p = new Vector2((x + 0.5f) / size, (y + 0.5f) / size);
-                Color c = Color.Lerp(bg0, bg1, p.y);
-                float d = Vector2.Distance(p, new Vector2(0.5f, 0.5f));
-                float ring = Mathf.Abs(d - 0.38f);
-                if (ring < 0.025f) c = Color.Lerp(c, neon, 1f - ring / 0.025f);
-                c = Color.Lerp(c, neon * 0.4f, Mathf.Clamp01(1f - ring / 0.08f) * 0.3f);
-                if (Inside(bolt, p)) c = Color.Lerp(neon, Color.white, 0.35f);
-                c.a = 1f;
-                px[y * size + x] = c;
+                Debug.Log("[Bootstrap] Missing icon " + path);
+                return null;
             }
-            tex.SetPixels32(px);
-            tex.Apply();
-            File.WriteAllBytes(IconPath, tex.EncodeToPNG());
-            AssetDatabase.ImportAsset(IconPath, ImportAssetOptions.ForceUpdate);
-            var importer = AssetImporter.GetAtPath(IconPath) as TextureImporter;
-            if (importer != null)
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            if (AssetImporter.GetAtPath(path) is TextureImporter importer)
             {
                 importer.textureType = TextureImporterType.Default;
+                importer.npotScale = TextureImporterNPOTScale.None;
                 importer.mipmapEnabled = false;
-                importer.alphaIsTransparency = false;
+                importer.alphaIsTransparency = transparent;
+                importer.maxTextureSize = 1024;
                 importer.textureCompression = TextureImporterCompression.Uncompressed;
                 importer.SaveAndReimport();
             }
-            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(IconPath);
-            if (icon != null)
-                PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
-        static bool Inside(Vector2[] poly, Vector2 p)
+        /// <summary>
+        /// App icons from the game's logo: the default icon (Windows, older Android) and, on
+        /// Android, the adaptive icon (night-blue background + the badge in the launcher's
+        /// safe area), the round icon and the legacy one.
+        /// </summary>
+        static void CreateIcon()
         {
-            bool inside = false;
-            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
-            {
-                if (((poly[i].y > p.y) != (poly[j].y > p.y)) &&
-                    (p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x))
-                    inside = !inside;
-            }
-            return inside;
+            var icon = ImportIcon("AppIcon.png", false);
+            if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+#if UNITY_ANDROID
+            var background = ImportIcon("AppIconBackground.png", false);
+            var foreground = ImportIcon("AppIconForeground.png", true);
+            var round = ImportIcon("AppIconRound.png", true);
+            SetAndroidIcons(UnityEditor.Android.AndroidPlatformIconKind.Adaptive, background, foreground);
+            SetAndroidIcons(UnityEditor.Android.AndroidPlatformIconKind.Round, round);
+            SetAndroidIcons(UnityEditor.Android.AndroidPlatformIconKind.Legacy, icon);
+#endif
+            Debug.Log("[Bootstrap] App icons set from the logo.");
         }
+
+#if UNITY_ANDROID
+        static void SetAndroidIcons(PlatformIconKind kind, params Texture2D[] layers)
+        {
+            foreach (var t in layers)
+                if (t == null) return;
+            try
+            {
+                var icons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kind);
+                foreach (var icon in icons)
+                {
+                    var set = new Texture2D[icon.maxLayerCount];
+                    for (int i = 0; i < set.Length; i++) set[i] = layers[Mathf.Min(i, layers.Length - 1)];
+                    icon.SetTextures(set);
+                }
+                PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, kind, icons);
+                Debug.Log("[Bootstrap] Android " + kind + " icons: " + icons.Length + " sizes");
+            }
+            catch (Exception e)
+            {
+                Debug.Log("[Bootstrap] Android " + kind + " icons not set: " + e.Message);
+            }
+        }
+#endif
 
         const string RiderModel = "Assets/Resources/ElectricRide/Characters/Rider.fbx";
         const string RiderController = "Assets/Resources/ElectricRide/Characters/RiderController.controller";

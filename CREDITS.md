@@ -9,6 +9,7 @@ Le dépôt est public. On n'y ajoute que des ressources créées pour le projet 
 | Intérieurs des magasins, présentoirs, panier | Construits par le code du jeu (`PropFactoryShops.cs`, `PetCompanion.cs`) | Propriété du projet | Magasins où l'on entre |
 | Ville, mobilier, feux tricolores, végétation | Générés par le code du projet | Propriété du projet | Ville |
 | Panneaux routiers, enseignes, icônes, image de chargement | `tools/make_art.py` et captures du jeu | Propriété du projet | Ville et interface |
+| Logo du jeu « Electric Ride » (badge rond), icône de l'appli | Fourni par le créateur du jeu (`tools/art_src/logo_source.png`), détouré par `tools/make_logo.py` | Propriété du projet | Écran de chargement, écran de démarrage, icône Android et Windows |
 | Textures procédurales (asphalte, pavés, façades, plateau…) | Générées par le code du projet | Propriété du projet | Partout |
 | Sons (moteur, roulement, frein, ambiance, oiseaux) | Synthétisés par le code du projet | Propriété du projet | Audio |
 | Corps du personnage (maillage de base, squelette, poids) | MakeHuman, via les données de MPFB2 | CC0 1.0 | Personnage |

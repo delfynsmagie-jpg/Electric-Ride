@@ -68,9 +68,17 @@ namespace ElectricRide.UI
             shade.texture = VerticalGradient(new Color(0f, 0f, 0f, 0.15f), new Color(0.01f, 0.02f, 0.03f, 0.88f));
             shade.raycastTarget = true; // block touches while loading
 
-            // logo
+            // the game's logo (round badge) on the left, the rider of the key art on the right;
+            // a soft blue halo behind it, a short entrance, then a slow "breathing"
             var logoTex = Resources.Load<Texture2D>("ElectricRide/Art/logo_electric_ride");
-            var logoRt = UIFactory.NewRect("Logo", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 150f), new Vector2(1280f, 400f));
+            float aspect = logoTex != null ? (float)logoTex.width / logoTex.height : 1f;
+            var haloRt = UIFactory.NewRect("LogoHalo", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), LogoCentre, new Vector2(LogoSize * 1.5f, LogoSize * 1.5f));
+            halo = haloRt.gameObject.AddComponent<RawImage>();
+            halo.texture = RadialHalo();
+            halo.color = new Color(0.25f, 0.6f, 1f, 0.55f);
+            halo.raycastTarget = false;
+            logoRt = UIFactory.NewRect("Logo", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), LogoCentre, new Vector2(LogoSize * aspect, LogoSize));
+            logoGroup = logoRt.gameObject.AddComponent<CanvasGroup>();
             if (logoTex != null)
             {
                 var logo = logoRt.gameObject.AddComponent<RawImage>();
@@ -79,9 +87,10 @@ namespace ElectricRide.UI
             }
             else
             {
-                var t = UIFactory.Label(logoRt, "ELECTRIC RIDE", 150, Color.white);
+                var t = UIFactory.Label(logoRt, "ELECTRIC RIDE", 110, Color.white);
                 t.font = UIFactory.Display;
             }
+            ApplyLogoMotion(0f);
 
             // progress bar
             var barBg = UIFactory.NewRect("BarBg", root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 170f), new Vector2(BarWidth, 14f));
@@ -100,6 +109,52 @@ namespace ElectricRide.UI
 
             var verRt = UIFactory.NewRect("Version", root, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-40f, 26f), new Vector2(400f, 34f));
             UIFactory.Label(verRt, "v" + version, 22, new Color(1f, 1f, 1f, 0.45f), TextAnchor.MiddleRight, FontStyle.Normal);
+        }
+
+        // ------------------------------------------------------------------ logo motion
+
+        static readonly Vector2 LogoCentre = new Vector2(-480f, 90f);
+        const float LogoSize = 620f, IntroTime = 0.75f;
+        RectTransform logoRt;
+        CanvasGroup logoGroup;
+        RawImage halo;
+        float logoClock;
+
+        /// <summary>Entrance (scale up with a small overshoot, fade in), then a slow breathing.</summary>
+        void ApplyLogoMotion(float t)
+        {
+            if (logoRt == null) return;
+            float k = Mathf.Clamp01(t / IntroTime);
+            // ease out back
+            const float c1 = 1.5f, c3 = c1 + 1f;
+            float ease = 1f + c3 * Mathf.Pow(k - 1f, 3f) + c1 * Mathf.Pow(k - 1f, 2f);
+            float breathe = k >= 1f ? 1f + 0.012f * Mathf.Sin((t - IntroTime) * 1.9f) : 1f;
+            logoRt.localScale = Vector3.one * Mathf.LerpUnclamped(0.82f, 1f, ease) * breathe;
+            if (logoGroup != null) logoGroup.alpha = Mathf.Clamp01(k * 1.8f);
+            if (halo != null)
+            {
+                float pulse = k >= 1f ? 0.5f + 0.12f * Mathf.Sin((t - IntroTime) * 1.9f) : 0.5f * k;
+                halo.color = new Color(0.25f, 0.6f, 1f, pulse);
+            }
+        }
+
+        static Texture2D RadialHalo()
+        {
+            const int n = 128;
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "LogoHalo" };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float dx = (x + 0.5f) / n * 2f - 1f, dy = (y + 0.5f) / n * 2f - 1f;
+                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                float a = Mathf.Clamp01(1f - d);
+                a = a * a * (3f - 2f * a);
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(a * a * 255f));
+            }
+            t.SetPixels32(px);
+            t.Apply();
+            return t;
         }
 
         static Texture2D VerticalGradient(Color top, Color bottom)
@@ -124,6 +179,8 @@ namespace ElectricRide.UI
         /// <summary>Shows the target progress immediately (screenshots).</summary>
         public void SnapProgress()
         {
+            logoClock = IntroTime + 0.83f;   // the logo fully in, at the top of its breathing
+            ApplyLogoMotion(logoClock);
             shown = target;
             if (barFill != null) barFill.sizeDelta = new Vector2(BarWidth * shown, 14f);
             if (percent != null) percent.text = Mathf.RoundToInt(shown * 100f) + " %";
@@ -139,6 +196,8 @@ namespace ElectricRide.UI
         void Update()
         {
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            logoClock += dt;
+            ApplyLogoMotion(logoClock);
             shown = Mathf.MoveTowards(shown, target, dt * 1.6f);
             if (barFill != null) barFill.sizeDelta = new Vector2(BarWidth * shown, 14f);
             if (percent != null) percent.text = Mathf.RoundToInt(shown * 100f) + " %";

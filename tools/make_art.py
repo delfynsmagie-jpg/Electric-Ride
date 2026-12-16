@@ -1254,6 +1254,6 @@ if __name__ == "__main__":
     interior_pets("interior_pets.png")
     interior_cafe("interior_cafe.png")
     interior_depot("interior_depot.png")
-    logo("logo_electric_ride.png")
+    # the game's logo now comes from the creator's artwork: tools/make_logo.py
     loading_bg("loading_fallback.png")
     print("art done")
