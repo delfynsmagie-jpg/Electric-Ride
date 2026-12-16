@@ -1,0 +1,417 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="55" result="Passed" total="55" passed="55" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-16 08:37:04Z" end-time="2026-12-16 08:37:07Z" duration="2.6692568">
+  <test-suite type="TestSuite" id="1000" name="Electric Ride" fullname="Electric Ride" runstate="Runnable" testcasecount="55" result="Passed" start-time="2026-12-16 08:37:04Z" end-time="2026-12-16 08:37:07Z" duration="2.669257" total="55" passed="55" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1068" name="ElectricRide.Tests.EditMode.dll" fullname="/home/runner/work/Electric-Ride/Electric-Ride/Library/ScriptAssemblies/ElectricRide.Tests.EditMode.dll" runstate="Runnable" testcasecount="55" result="Passed" start-time="2026-12-16 08:37:04Z" end-time="2026-12-16 08:37:07Z" duration="2.662571" total="55" passed="55" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="11097" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1069" name="ElectricRide" fullname="ElectricRide" runstate="Runnable" testcasecount="55" result="Passed" start-time="2026-12-16 08:37:04Z" end-time="2026-12-16 08:37:07Z" duration="2.662214" total="55" passed="55" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1070" name="Tests" fullname="ElectricRide.Tests" runstate="Runnable" testcasecount="55" result="Passed" start-time="2026-12-16 08:37:04Z" end-time="2026-12-16 08:37:07Z" duration="2.661959" total="55" passed="55" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1009" name="AdminScooterTests" fullname="ElectricRide.Tests.AdminScooterTests" classname="ElectricRide.Tests.AdminScooterTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-16 08:37:04Z" end-time="2026-12-16 08:37:05Z" duration="0.078560" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1010" name="AdminScooter_IsTheFastest_AndIsNeverSold" fullname="ElectricRide.Tests.AdminScooterTests.AdminScooter_IsTheFastest_AndIsNeverSold" methodname="AdminScooter_IsTheFastest_AndIsNeverSold" classname="ElectricRide.Tests.AdminScooterTests" runstate="Runnable" seed="606359873" result="Passed" start-time="2026-12-16 08:37:04Z" end-time="2026-12-16 08:37:05Z" duration="0.065202" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[[Test] Sovereign GP: estimated top 178.2 km/h
+]]></output>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1015" name="AudioTests" fullname="ElectricRide.Tests.AudioTests" classname="ElectricRide.Tests.AudioTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.081564" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1016" name="EveryRadioTrack_IsInTheGame_AndLongEnough" fullname="ElectricRide.Tests.AudioTests.EveryRadioTrack_IsInTheGame_AndLongEnough" methodname="EveryRadioTrack_IsInTheGame_AndLongEnough" classname="ElectricRide.Tests.AudioTests" runstate="Runnable" seed="1570075770" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.009046" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[[Test] radio ÉLECTRO: Neon Avenue (94 s)
+[Test] radio ÉLECTRO: Volt Runner (89 s)
+[Test] radio CHILL: Dimanche au parc (96 s)
+[Test] radio CHILL: Rue des Lilas (101 s)
+[Test] radio HIP-HOP: Bitume (107 s)
+[Test] radio HIP-HOP: Boulevard (112 s)
+[Test] radio ROCK: Pleine charge (91 s)
+[Test] radio ROCK: Survolté (98 s)
+]]></output>
+            </test-case>
+            <test-case id="1018" name="MotorClips_AreSeamlessOneSecondLoops" fullname="ElectricRide.Tests.AudioTests.MotorClips_AreSeamlessOneSecondLoops" methodname="MotorClips_AreSeamlessOneSecondLoops" classname="ElectricRide.Tests.AudioTests" runstate="Runnable" seed="744296825" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.068469" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1017" name="MotorPitch_FollowsTheWheel_AndStaysInRange" fullname="ElectricRide.Tests.AudioTests.MotorPitch_FollowsTheWheel_AndStaysInRange" methodname="MotorPitch_FollowsTheWheel_AndStaysInRange" classname="ElectricRide.Tests.AudioTests" runstate="Runnable" seed="581481194" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.002271" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1019" name="CatalogTests" fullname="ElectricRide.Tests.CatalogTests" classname="ElectricRide.Tests.CatalogTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.005255" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1020" name="Catalog_HasAllFiveCategories_AndUniqueIds" fullname="ElectricRide.Tests.CatalogTests.Catalog_HasAllFiveCategories_AndUniqueIds" methodname="Catalog_HasAllFiveCategories_AndUniqueIds" classname="ElectricRide.Tests.CatalogTests" runstate="Runnable" seed="1697350106" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.001221" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1023" name="Prices_GrowWithCategory" fullname="ElectricRide.Tests.CatalogTests.Prices_GrowWithCategory" methodname="Prices_GrowWithCategory" classname="ElectricRide.Tests.CatalogTests" runstate="Runnable" seed="536464601" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000769" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1024" name="Specs_HavePhysicallySaneValues" fullname="ElectricRide.Tests.CatalogTests.Specs_HavePhysicallySaneValues" methodname="Specs_HavePhysicallySaneValues" classname="ElectricRide.Tests.CatalogTests" runstate="Runnable" seed="1422369365" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000709" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1021" name="Starter_IsFree_AndLimitedTo25" fullname="ElectricRide.Tests.CatalogTests.Starter_IsFree_AndLimitedTo25" methodname="Starter_IsFree_AndLimitedTo25" classname="ElectricRide.Tests.CatalogTests" runstate="Runnable" seed="1755209179" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000390" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1022" name="TopSpeeds_StayInsideTheirCategoryBand" fullname="ElectricRide.Tests.CatalogTests.TopSpeeds_StayInsideTheirCategoryBand" methodname="TopSpeeds_StayInsideTheirCategoryBand" classname="ElectricRide.Tests.CatalogTests" runstate="Runnable" seed="760041857" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000473" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1011" name="CustomLabPartsTests" fullname="ElectricRide.Tests.CustomLabPartsTests" classname="ElectricRide.Tests.CustomLabPartsTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.509265" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1013" name="EveryModel_HasEveryPart_InBothDetailLevels" fullname="ElectricRide.Tests.CustomLabPartsTests.EveryModel_HasEveryPart_InBothDetailLevels" methodname="EveryModel_HasEveryPart_InBothDetailLevels" classname="ElectricRide.Tests.CustomLabPartsTests" runstate="Runnable" seed="423271816" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.505751" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1014" name="FactoryParts_AreFree_AndThePerformancePartsHelp" fullname="ElectricRide.Tests.CustomLabPartsTests.FactoryParts_AreFree_AndThePerformancePartsHelp" methodname="FactoryParts_AreFree_AndThePerformancePartsHelp" classname="ElectricRide.Tests.CustomLabPartsTests" runstate="Runnable" seed="469727779" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.001997" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1012" name="ModelParts_AreRecognised" fullname="ElectricRide.Tests.CustomLabPartsTests.ModelParts_AreRecognised" methodname="ModelParts_AreRecognised" classname="ElectricRide.Tests.CustomLabPartsTests" runstate="Runnable" seed="1298257546" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000441" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1040" name="DrivingAndMissionTests" fullname="ElectricRide.Tests.DrivingAndMissionTests" classname="ElectricRide.Tests.DrivingAndMissionTests" runstate="Runnable" testcasecount="12" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.011943" total="12" passed="12" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1052" name="Accepting_SetsTheGps_OnThePickup_AndAbandoning_ClearsIt" fullname="ElectricRide.Tests.DrivingAndMissionTests.Accepting_SetsTheGps_OnThePickup_AndAbandoning_ClearsIt" methodname="Accepting_SetsTheGps_OnThePickup_AndAbandoning_ClearsIt" classname="ElectricRide.Tests.DrivingAndMissionTests" runstate="Runnable" seed="681785306" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.004831" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1050" name="Board_OffersEveryKindOfJob_WithSensibleRewards" fullname="ElectricRide.Tests.DrivingAndMissionTests.Board_OffersEveryKindOfJob_WithSensibleRewards" methodname="Board_OffersEveryKindOfJob_WithSensibleRewards" classname="ElectricRide.Tests.DrivingAndMissionTests" runstate="Runnable" seed="854046897" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.001005" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1049" name="Condition_IsSavedPerScooter" fullname="ElectricRide.Tests.DrivingAndMissionTests.Condition_IsSavedPerScooter" methodname="Condition_IsSavedPerScooter" classname="ElectricRide.Tests.DrivingAndMissionTests" runstate="Runnable" seed="1326899131" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000814" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1047" name="Damage_GrowsWithTheImpact_AndStaysBounded" fullname="ElectricRide.Tests.DrivingAndMissionTests.Damage_GrowsWithTheImpact_AndStaysBounded" methodname="Damage_GrowsWithTheImpact_AndStaysBounded" classname="ElectricRide.Tests.DrivingAndMissionTests" runstate="Runnable" seed="227887500" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000334" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1046" name="DeadZone_And_BrakeButton_GiveNoThrottle" fullname="ElectricRide.Tests.DrivingAndMissionTests.DeadZone_And_BrakeButton_GiveNoThrottle" methodname="DeadZone_And_BrakeButton_GiveNoThrottle" classname="ElectricRide.Tests.DrivingAndMissionTests" runstate="Runnable" seed="487284531" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000553" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1051" name="LongerJobs_PayMore" fullname="ElectricRide.Tests.DrivingAndMissionTests.LongerJobs_PayMore" methodname="LongerJobs_PayMore" classname="ElectricRide.Tests.DrivingAndMissionTests" runstate="Runnable" seed="1894532510" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000591" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1048" name="RepairCost_IsFree_WhenNew_AndGrowsWithDamage_AndThePrice" fullname="ElectricRide.Tests.DrivingAndMissionTests.RepairCost_IsFree_WhenNew_AndGrowsWithDamage_AndThePrice" methodname="RepairCost_IsFree_WhenNew_AndGrowsWithDamage_AndThePrice" classname="ElectricRide.Tests.DrivingAndMissionTests" runstate="Runnable" seed="946274845" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000221" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1044" name="Steering_FollowsTheCamera_NotTheScreen" fullname="ElectricRide.Tests.DrivingAndMissionTests.Steering_FollowsTheCamera_NotTheScreen" methodname="Steering_FollowsTheCamera_NotTheScreen" classname="ElectricRide.Tests.DrivingAndMissionTests" runstate="Runnable" seed="307153388" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000191" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1045" name="Stick_Back_Brakes_ThenReversesOnceStopped" fullname="ElectricRide.Tests.DrivingAndMissionTests.Stick_Back_Brakes_ThenReversesOnceStopped" methodname="Stick_Back_Brakes_ThenReversesOnceStopped" classname="ElectricRide.Tests.DrivingAndMissionTests" runstate="Runnable" seed="1550661117" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000199" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1043" name="Stick_Right_TurnsRight_AndLeft_TurnsLeft" fullname="ElectricRide.Tests.DrivingAndMissionTests.Stick_Right_TurnsRight_AndLeft_TurnsLeft" methodname="Stick_Right_TurnsRight_AndLeft_TurnsLeft" classname="ElectricRide.Tests.DrivingAndMissionTests" runstate="Runnable" seed="791230321" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000177" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1042" name="Stick_SlightlyOffUp_StillHoldsTheScooterHeading_WhileTheCameraLags" fullname="ElectricRide.Tests.DrivingAndMissionTests.Stick_SlightlyOffUp_StillHoldsTheScooterHeading_WhileTheCameraLags" methodname="Stick_SlightlyOffUp_StillHoldsTheScooterHeading_WhileTheCameraLags" classname="ElectricRide.Tests.DrivingAndMissionTests" runstate="Runnable" seed="1826240133" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000132" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1041" name="Stick_Up_RidesStraight_AtFullThrottle" fullname="ElectricRide.Tests.DrivingAndMissionTests.Stick_Up_RidesStraight_AtFullThrottle" methodname="Stick_Up_RidesStraight_AtFullThrottle" classname="ElectricRide.Tests.DrivingAndMissionTests" runstate="Runnable" seed="819706999" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000125" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1032" name="MeshDataTests" fullname="ElectricRide.Tests.MeshDataTests" classname="ElectricRide.Tests.MeshDataTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.012996" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1034" name="Box_FacesPointOutwards" fullname="ElectricRide.Tests.MeshDataTests.Box_FacesPointOutwards" methodname="Box_FacesPointOutwards" classname="ElectricRide.Tests.MeshDataTests" runstate="Runnable" seed="1062086879" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.002005" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1033" name="Box_Has24Vertices_36Indices_UnitNormals" fullname="ElectricRide.Tests.MeshDataTests.Box_Has24Vertices_36Indices_UnitNormals" methodname="Box_Has24Vertices_36Indices_UnitNormals" classname="ElectricRide.Tests.MeshDataTests" runstate="Runnable" seed="529773634" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.001141" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1035" name="Cylinder_FacesPointOutwards" fullname="ElectricRide.Tests.MeshDataTests.Cylinder_FacesPointOutwards" methodname="Cylinder_FacesPointOutwards" classname="ElectricRide.Tests.MeshDataTests" runstate="Runnable" seed="1313461618" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.001441" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1037" name="Joystick_ForwardAccelerates_BackBrakes_ThenReverses" fullname="ElectricRide.Tests.MeshDataTests.Joystick_ForwardAccelerates_BackBrakes_ThenReverses" methodname="Joystick_ForwardAccelerates_BackBrakes_ThenReverses" classname="ElectricRide.Tests.MeshDataTests" runstate="Runnable" seed="1547978388" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000559" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1039" name="PhoneSettings_ReduceAccelerationAndPower_NotBelowLimits" fullname="ElectricRide.Tests.MeshDataTests.PhoneSettings_ReduceAccelerationAndPower_NotBelowLimits" methodname="PhoneSettings_ReduceAccelerationAndPower_NotBelowLimits" classname="ElectricRide.Tests.MeshDataTests" runstate="Runnable" seed="347133522" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000156" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1038" name="Profile_LevelsMoneyAndDistance" fullname="ElectricRide.Tests.MeshDataTests.Profile_LevelsMoneyAndDistance" methodname="Profile_LevelsMoneyAndDistance" classname="ElectricRide.Tests.MeshDataTests" runstate="Runnable" seed="401531601" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.001256" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1036" name="Textures_AreGeneratedAtRequestedSize" fullname="ElectricRide.Tests.MeshDataTests.Textures_AreGeneratedAtRequestedSize" methodname="Textures_AreGeneratedAtRequestedSize" classname="ElectricRide.Tests.MeshDataTests" runstate="Runnable" seed="1781757296" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.004644" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1025" name="MotorModelTests" fullname="ElectricRide.Tests.MotorModelTests" classname="ElectricRide.Tests.MotorModelTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.006825" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1029" name="EmptyBattery_NoForce" fullname="ElectricRide.Tests.MotorModelTests.EmptyBattery_NoForce" methodname="EmptyBattery_NoForce" classname="ElectricRide.Tests.MotorModelTests" runstate="Runnable" seed="1237162790" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000572" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1030" name="EveryModel_CanReachItsTopSpeed" fullname="ElectricRide.Tests.MotorModelTests.EveryModel_CanReachItsTopSpeed" methodname="EveryModel_CanReachItsTopSpeed" classname="ElectricRide.Tests.MotorModelTests" runstate="Runnable" seed="1814064560" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.003112" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1028" name="Force_DecreasesWithSpeed_AndIsZeroAtLimit" fullname="ElectricRide.Tests.MotorModelTests.Force_DecreasesWithSpeed_AndIsZeroAtLimit" methodname="Force_DecreasesWithSpeed_AndIsZeroAtLimit" classname="ElectricRide.Tests.MotorModelTests" runstate="Runnable" seed="1715958779" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000741" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1027" name="Force_IsTorqueLimitedAtStandstill" fullname="ElectricRide.Tests.MotorModelTests.Force_IsTorqueLimitedAtStandstill" methodname="Force_IsTorqueLimitedAtStandstill" classname="ElectricRide.Tests.MotorModelTests" runstate="Runnable" seed="6717953" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000295" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1026" name="NoThrottle_NoForce" fullname="ElectricRide.Tests.MotorModelTests.NoThrottle_NoForce" methodname="NoThrottle_NoForce" classname="ElectricRide.Tests.MotorModelTests" runstate="Runnable" seed="1189438833" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000272" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1031" name="Steering_NarrowsWithSpeed" fullname="ElectricRide.Tests.MotorModelTests.Steering_NarrowsWithSpeed" methodname="Steering_NarrowsWithSpeed" classname="ElectricRide.Tests.MotorModelTests" runstate="Runnable" seed="825155227" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.000617" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1001" name="OwnerAccessTests" fullname="ElectricRide.Tests.OwnerAccessTests" classname="ElectricRide.Tests.OwnerAccessTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:07Z" duration="1.728528" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1007" name="AdminActions_NeedTheOwnerAccess" fullname="ElectricRide.Tests.OwnerAccessTests.AdminActions_NeedTheOwnerAccess" methodname="AdminActions_NeedTheOwnerAccess" classname="ElectricRide.Tests.OwnerAccessTests" runstate="Runnable" seed="1929733343" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.010541" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1008" name="AProfileFromAnotherPhone_CannotKeepTheAdminScooter" fullname="ElectricRide.Tests.OwnerAccessTests.AProfileFromAnotherPhone_CannotKeepTheAdminScooter" methodname="AProfileFromAnotherPhone_CannotKeepTheAdminScooter" classname="ElectricRide.Tests.OwnerAccessTests" runstate="Runnable" seed="824773372" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.008319" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1003" name="KeyDerivation_MatchesTheTool" fullname="ElectricRide.Tests.OwnerAccessTests.KeyDerivation_MatchesTheTool" methodname="KeyDerivation_MatchesTheTool" classname="ElectricRide.Tests.OwnerAccessTests" runstate="Runnable" seed="661424551" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:05Z" duration="0.007248" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1006" name="RealVault_IsWellFormed_AndCommonCodesFail" fullname="ElectricRide.Tests.OwnerAccessTests.RealVault_IsWellFormed_AndCommonCodesFail" methodname="RealVault_IsWellFormed_AndCommonCodesFail" classname="ElectricRide.Tests.OwnerAccessTests" runstate="Runnable" seed="340183567" result="Passed" start-time="2026-12-16 08:37:05Z" end-time="2026-12-16 08:37:07Z" duration="1.672755" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1004" name="RightCode_Unlocks_WrongCodes_DoNot_AndRepeatedGuessesLockOut" fullname="ElectricRide.Tests.OwnerAccessTests.RightCode_Unlocks_WrongCodes_DoNot_AndRepeatedGuessesLockOut" methodname="RightCode_Unlocks_WrongCodes_DoNot_AndRepeatedGuessesLockOut" classname="ElectricRide.Tests.OwnerAccessTests" runstate="Runnable" seed="2028179740" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.014593" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1002" name="Sha256_MatchesTheStandard" fullname="ElectricRide.Tests.OwnerAccessTests.Sha256_MatchesTheStandard" methodname="Sha256_MatchesTheStandard" classname="ElectricRide.Tests.OwnerAccessTests" runstate="Runnable" seed="1793433585" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.001562" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1005" name="TheDevice_KeepsTheKey_NotTheCode" fullname="ElectricRide.Tests.OwnerAccessTests.TheDevice_KeepsTheKey_NotTheCode" methodname="TheDevice_KeepsTheKey_NotTheCode" classname="ElectricRide.Tests.OwnerAccessTests" runstate="Runnable" seed="756272371" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.009815" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1053" name="ScooterModelTests" fullname="ElectricRide.Tests.ScooterModelTests" classname="ElectricRide.Tests.ScooterModelTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.154756" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1054" name="EveryCatalogScooter_HasADetailedModel_WithAllMovingParts" fullname="ElectricRide.Tests.ScooterModelTests.EveryCatalogScooter_HasADetailedModel_WithAllMovingParts" methodname="EveryCatalogScooter_HasADetailedModel_WithAllMovingParts" classname="ElectricRide.Tests.ScooterModelTests" runstate="Runnable" seed="714103673" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.001709" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1056" name="Handlebar_AndDeck_MatchThePhysics" fullname="ElectricRide.Tests.ScooterModelTests.Handlebar_AndDeck_MatchThePhysics" methodname="Handlebar_AndDeck_MatchThePhysics" classname="ElectricRide.Tests.ScooterModelTests" runstate="Runnable" seed="1224286006" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.001090" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1057" name="Triangles_FaceOutwards_AndBudgetsFitMobile" fullname="ElectricRide.Tests.ScooterModelTests.Triangles_FaceOutwards_AndBudgetsFitMobile" methodname="Triangles_FaceOutwards_AndBudgetsFitMobile" classname="ElectricRide.Tests.ScooterModelTests" runstate="Runnable" seed="1059563268" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.149055" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[[Test] volt_s1: at most 51940 triangles close up, 15018 far away
+[Test] breeze_9: at most 52698 triangles close up, 15052 far away
+[Test] cityhop_10: at most 55538 triangles close up, 16446 far away
+[Test] pulse_10: at most 55692 triangles close up, 17149 far away
+[Test] metro_max: at most 57590 triangles close up, 18983 far away
+[Test] ranger_10: at most 55154 triangles close up, 19558 far away
+[Test] storm_gt: at most 61568 triangles close up, 20120 far away
+[Test] vortex_11: at most 60458 triangles close up, 20121 far away
+[Test] apex_dual: at most 60566 triangles close up, 20342 far away
+[Test] titan_x: at most 56542 triangles close up, 21684 far away
+[Test] thunderbolt: at most 58916 triangles close up, 21672 far away
+[Test] goliath_13: at most 58244 triangles close up, 21663 far away
+[Test] hyperion_r: at most 59824 triangles close up, 21991 far away
+[Test] overdrive_zero: at most 60784 triangles close up, 21605 far away
+[Test] sovereign_gp: at most 64612 triangles close up, 20477 far away
+]]></output>
+            </test-case>
+            <test-case id="1055" name="Wheels_MatchThePhysicsRadius" fullname="ElectricRide.Tests.ScooterModelTests.Wheels_MatchThePhysicsRadius" methodname="Wheels_MatchThePhysicsRadius" classname="ElectricRide.Tests.ScooterModelTests" runstate="Runnable" seed="406395753" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.001064" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1058" name="StemLedTests" fullname="ElectricRide.Tests.StemLedTests" classname="ElectricRide.Tests.StemLedTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.047553" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1059" name="OnlyTheBigModels_HaveStemLedStrips_InTheirModel" fullname="ElectricRide.Tests.StemLedTests.OnlyTheBigModels_HaveStemLedStrips_InTheirModel" methodname="OnlyTheBigModels_HaveStemLedStrips_InTheirModel" classname="ElectricRide.Tests.StemLedTests" runstate="Runnable" seed="1995410777" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.001282" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1060" name="Switch_WorksOnlyOnBigModels_AndRoundTripsThroughTheTuning" fullname="ElectricRide.Tests.StemLedTests.Switch_WorksOnlyOnBigModels_AndRoundTripsThroughTheTuning" methodname="Switch_WorksOnlyOnBigModels_AndRoundTripsThroughTheTuning" classname="ElectricRide.Tests.StemLedTests" runstate="Runnable" seed="321386430" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.044896" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1061" name="UpdateServiceTests" fullname="ElectricRide.Tests.UpdateServiceTests" classname="ElectricRide.Tests.UpdateServiceTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.006722" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1063" name="Picks_TheNewestPublishedFile_ForThisPlatform" fullname="ElectricRide.Tests.UpdateServiceTests.Picks_TheNewestPublishedFile_ForThisPlatform" methodname="Picks_TheNewestPublishedFile_ForThisPlatform" classname="ElectricRide.Tests.UpdateServiceTests" runstate="Runnable" seed="1414983457" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.004954" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1062" name="Versions_CompareAsNumbers" fullname="ElectricRide.Tests.UpdateServiceTests.Versions_CompareAsNumbers" methodname="Versions_CompareAsNumbers" classname="ElectricRide.Tests.UpdateServiceTests" runstate="Runnable" seed="915993131" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.000306" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1064" name="WeatherTests" fullname="ElectricRide.Tests.WeatherTests" classname="ElectricRide.Tests.WeatherTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.015817" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1065" name="Seasons_FollowTheCalendar" fullname="ElectricRide.Tests.WeatherTests.Seasons_FollowTheCalendar" methodname="Seasons_FollowTheCalendar" classname="ElectricRide.Tests.WeatherTests" runstate="Runnable" seed="1568088386" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.000486" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1067" name="Snow_OnlyInWinter_StormsMostInSummer_AndEveryKindHappens" fullname="ElectricRide.Tests.WeatherTests.Snow_OnlyInWinter_StormsMostInSummer_AndEveryKindHappens" methodname="Snow_OnlyInWinter_StormsMostInSummer_AndEveryKindHappens" classname="ElectricRide.Tests.WeatherTests" runstate="Runnable" seed="509872203" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.013187" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1066" name="Winter_IsCold_SummerIsHot_AndAfternoonsWarmerThanDawn" fullname="ElectricRide.Tests.WeatherTests.Winter_IsCold_SummerIsHot_AndAfternoonsWarmerThanDawn" methodname="Winter_IsCold_SummerIsHot_AndAfternoonsWarmerThanDawn" classname="ElectricRide.Tests.WeatherTests" runstate="Runnable" seed="1617119687" result="Passed" start-time="2026-12-16 08:37:07Z" end-time="2026-12-16 08:37:07Z" duration="0.000625" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Saving results to: /home/runner/.config/unity3d/Delfyns/Electric Ride/TestResults.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>
