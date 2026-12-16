@@ -1259,6 +1259,8 @@ namespace ElectricRide.City
                 float a = R(0f, Mathf.PI * 2f);
                 float dist = R(250f, 330f);
                 var p = new Vector3(Mathf.Cos(a) * dist, 0f, Mathf.Sin(a) * dist * 1.15f);
+                // never inside the play area (the boulevard runs through the corners)
+                if (Mathf.Abs(p.x) < LimitX + 6f && Mathf.Abs(p.z) < LimitZ + 6f) continue;
                 float s = R(1.2f, 2f);
                 b.Get(m.pineNeedles, p, false).AddLathe(p, Quaternion.identity,
                     new List<Vector2> { new Vector2(0.01f, 0f), new Vector2(3.2f * s, 1.5f * s), new Vector2(0.01f, 11f * s) }, 6);
