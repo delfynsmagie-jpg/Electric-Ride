@@ -933,6 +933,42 @@ def ui_icon(fname, kind, size=128):
         c.rectangle(-0.045, -0.24, 0.09, 0.14)
         c.fill()
         c.restore()
+    elif kind in ("man", "woman"):
+        # bust silhouette: head, neck and shoulders (the woman with long hair and narrower shoulders)
+        woman = kind == "woman"
+        if woman:
+            c.move_to(0.3, 0.52)
+            c.curve_to(0.24, 0.2, 0.36, 0.08, 0.5, 0.08)
+            c.curve_to(0.64, 0.08, 0.76, 0.2, 0.7, 0.52)
+            c.close_path()
+            c.fill()
+        c.save()
+        c.translate(0.5, 0.33)
+        c.scale(0.15, 0.18)
+        c.arc(0, 0, 1, 0, 2 * math.pi)
+        c.restore()
+        c.fill()
+        c.rectangle(0.45, 0.45, 0.1, 0.1)
+        c.fill()
+        sh = 0.3 if woman else 0.36
+        c.move_to(0.5 - sh, 0.92)
+        c.curve_to(0.5 - sh, 0.62, 0.44, 0.56, 0.5, 0.56)
+        c.curve_to(0.56, 0.56, 0.5 + sh, 0.62, 0.5 + sh, 0.92)
+        c.close_path()
+        c.fill()
+    elif kind == "dice":
+        rounded(c, 0.14, 0.14, 0.72, 0.72, 0.14)
+        c.fill()
+        c.set_operator(cairo.OPERATOR_CLEAR)
+        for (x, y) in ((0.32, 0.32), (0.5, 0.5), (0.68, 0.68), (0.68, 0.32), (0.32, 0.68)):
+            c.arc(x, y, 0.065, 0, 2 * math.pi)
+            c.fill()
+    elif kind == "check":
+        c.set_line_width(0.14)
+        c.move_to(0.2, 0.52)
+        c.line_to(0.42, 0.74)
+        c.line_to(0.82, 0.28)
+        c.stroke()
     s.write_to_png(os.path.join(OUT, fname))
 
 
@@ -1223,7 +1259,7 @@ if __name__ == "__main__":
     box_print("box_scooter.png")
     floor_board("board_attente.png", "EN ATTENTE", "Diagnostic en cours", "#ff8a1f")
     floor_board("board_pretes.png", "PRÊTES", "À récupérer à l'accueil", "#3ddc85")
-    for k in ("profile", "settings", "phone", "close", "coin", "battery", "garage", "sprint"):
+    for k in ("profile", "settings", "phone", "close", "coin", "battery", "garage", "sprint", "man", "woman", "dice", "check"):
         ui_icon("ui_" + k + ".png", k)
     for k in ("limit30", "cycle", "stop", "yield", "parking"):
         road_sign("road_" + k + ".png", k)

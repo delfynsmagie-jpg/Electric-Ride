@@ -24,6 +24,38 @@ namespace ElectricRide.UI
             return btn;
         }
 
+        /// <summary>Red of every close button.</summary>
+        public static readonly Color CloseRed = new Color(0.9f, 0.14f, 0.18f, 1f);
+
+        /// <summary>
+        /// Red round close button with a white cross and a white rim, easy to see on any
+        /// background. The touch area is a bit larger than the drawn button.
+        /// </summary>
+        public static HoldButton CloseButton(RectTransform parent, Vector2 anchor, Vector2 pos, float size, Action onTap)
+        {
+            var c = new Vector2(0.5f, 0.5f);
+            var rt = UIFactory.NewRect("Close", parent, anchor, c, pos, new Vector2(size * 1.3f, size * 1.3f));
+            UIFactory.AddImage(rt, UIFactory.Circle, new Color(0f, 0f, 0f, 0f));   // touch area
+            var shadow = UIFactory.NewRect("Shadow", rt, c, c, new Vector2(0f, -size * 0.06f), new Vector2(size * 1.1f, size * 1.1f));
+            UIFactory.AddImage(shadow, UIFactory.Circle, new Color(0f, 0f, 0f, 0.4f), false);
+            var rim = UIFactory.NewRect("Rim", rt, c, c, Vector2.zero, new Vector2(size, size));
+            UIFactory.AddImage(rim, UIFactory.Circle, Color.white, false);
+            var face = UIFactory.NewRect("Face", rim, c, c, Vector2.zero, new Vector2(size * 0.84f, size * 0.84f));
+            var bg = UIFactory.AddImage(face, UIFactory.Circle, CloseRed, false);
+            foreach (float angle in new[] { 45f, -45f })
+            {
+                var bar = UIFactory.NewRect("Bar", face, c, c, Vector2.zero, new Vector2(size * 0.46f, Mathf.Max(5f, size * 0.1f)));
+                UIFactory.AddImage(bar, UIFactory.RoundedSmall, Color.white, false);
+                bar.localRotation = Quaternion.Euler(0f, 0f, angle);
+            }
+            var btn = rt.gameObject.AddComponent<HoldButton>();
+            btn.visual = bg;
+            btn.idle = CloseRed;
+            btn.held = new Color(0.62f, 0.06f, 0.1f, 1f);
+            if (onTap != null) btn.Pressed += onTap;
+            return btn;
+        }
+
         public static HoldButton IconButton(RectTransform parent, string icon, Vector2 anchor, Vector2 pos, float size, Action onTap)
         {
             var rt = UIFactory.NewRect("Icon_" + icon, parent, anchor, new Vector2(0.5f, 0.5f), pos, new Vector2(size, size));

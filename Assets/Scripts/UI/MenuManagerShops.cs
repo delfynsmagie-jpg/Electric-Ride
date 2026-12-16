@@ -64,7 +64,7 @@ namespace ElectricRide.UI
             sub.resizeTextMaxSize = 20;
             var wallet = UIFactory.NewRect("Wallet", card, new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-120f, -92f), new Vector2(260f, 34f));
             walletText = UIFactory.Label(wallet, PlayerProfile.FormatMoney(PlayerProfile.Ensure().money), 26, Gold, TextAnchor.MiddleRight, FontStyle.Bold);
-            Widgets.IconButton(card, "close", new Vector2(1f, 1f), new Vector2(-54f, -50f), 70f, Close);
+            Widgets.CloseButton(card, new Vector2(1f, 1f), new Vector2(-58f, -54f), 80f, Close);
             content = UIFactory.Stretch("Content", card);
             content.offsetMax = new Vector2(0f, -122f);
             refresh = () => { if (walletText != null) walletText.text = PlayerProfile.FormatMoney(PlayerProfile.Ensure().money); };

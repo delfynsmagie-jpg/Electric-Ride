@@ -93,7 +93,7 @@ namespace ElectricRide.UI
                 UIFactory.Label(titleRt, title, 44, Color.white, TextAnchor.MiddleLeft, FontStyle.BoldAndItalic);
                 var line = UIFactory.NewRect("Line", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(44f, -94f), new Vector2(90f, 6f));
                 UIFactory.AddImage(line, UIFactory.RoundedSmall, UIFactory.Accent, false);
-                Widgets.IconButton(card, "close", new Vector2(1f, 1f), new Vector2(-62f, -58f), 76f, Close);
+                Widgets.CloseButton(card, new Vector2(1f, 1f), new Vector2(-64f, -60f), 84f, Close);
             }
             content = UIFactory.Stretch("Content", card);
             if (!phone) content.offsetMax = new Vector2(0f, -110f);

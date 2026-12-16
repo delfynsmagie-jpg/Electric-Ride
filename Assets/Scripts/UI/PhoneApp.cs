@@ -88,7 +88,7 @@ namespace ElectricRide.UI
             };
 
             // close button beside the phone
-            Widgets.IconButton(card, "close", new Vector2(1f, 1f), new Vector2(54f, -30f), 72f, () => ctx.close?.Invoke());
+            Widgets.CloseButton(card, new Vector2(1f, 1f), new Vector2(66f, -40f), 92f, () => ctx.close?.Invoke());
 
             // toast (GPS set, purchases...)
             var toastRt = UIFactory.NewRect("Toast", screen, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 70f), new Vector2(480f, 56f));
@@ -216,6 +216,7 @@ namespace ElectricRide.UI
             backBtn.held = new Color(1f, 1f, 1f, 0.25f);
             backBtn.Pressed += () => CloseApp(phone);
             Label(header, AppNames[index], 30, Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(380f, 50f), FontStyle.Bold);
+            Widgets.CloseButton(header, new Vector2(1f, 0.5f), new Vector2(-42f, 0f), 58f, () => CloseApp(phone));
             var content = UIFactory.Stretch("Content", page);
             content.offsetMax = new Vector2(0f, -130f);
             content.offsetMin = new Vector2(0f, 60f);
