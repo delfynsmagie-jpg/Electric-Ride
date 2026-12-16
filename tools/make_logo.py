@@ -5,10 +5,9 @@ its bright outline: everything it encloses stays opaque, black outlines included
 glow around it turns into transparency (black -> clear, the light kept). Outputs:
 
   Assets/Resources/ElectricRide/Art/logo_electric_ride.png  1024 px, transparent (loading screen, splash)
-  Assets/Art/Icon/AppIcon.png              1024 px, logo on the dark badge colour (legacy icon, Windows)
+  Assets/Art/Icon/AppIcon.png              1024 px, logo on the night blue (default icon, Windows)
   Assets/Art/Icon/AppIconBackground.png    1024 px, Android adaptive icon background
   Assets/Art/Icon/AppIconForeground.png    1024 px, Android adaptive icon foreground (transparent)
-  Assets/Art/Icon/AppIconRound.png         1024 px, round icon (transparent outside the circle)
 
 usage: python3 tools/make_logo.py
 """
@@ -103,20 +102,12 @@ def main():
     save(resize_rgba(logo, 1024), os.path.join(ART, "logo_electric_ride.png"))
 
     bg = badge_background(1024)
-    # legacy / Windows icon: the badge nearly edge to edge on the night blue
+    # default / Windows icon: the badge nearly edge to edge on the night blue
     save(over(place(logo, 1024, 0.98), bg), os.path.join(ICON, "AppIcon.png"), "RGB")
     # Android adaptive icon: launchers show the middle 72 of 108 units through their mask,
     # so the ring (most of the picture) is set to about 69 units, just inside the circle
     save(bg, os.path.join(ICON, "AppIconBackground.png"), "RGB")
     save(place(logo, 1024, 0.655), os.path.join(ICON, "AppIconForeground.png"))
-    # round icon: the badge on a night-blue disc, clear outside it
-    yy, xx = np.mgrid[0:1024, 0:1024].astype(np.float32)
-    disc = np.clip(512 - np.sqrt((xx - 511.5) ** 2 + (yy - 511.5) ** 2), 0, 1)
-    round_bg = bg.copy()
-    round_bg[..., 3] = disc * 255
-    rnd = over(place(logo, 1024, 0.98), round_bg)
-    rnd[..., 3] = np.maximum(rnd[..., 3] * disc, 0)
-    save(rnd, os.path.join(ICON, "AppIconRound.png"))
 
 
 if __name__ == "__main__":

@@ -310,21 +310,18 @@ namespace ElectricRide.EditorTools
         }
 
         /// <summary>
-        /// App icons from the game's logo: the default icon (Windows, older Android) and, on
-        /// Android, the adaptive icon (night-blue background + the badge in the launcher's
-        /// safe area), the round icon and the legacy one.
+        /// App icons from the game's logo: the default icon (Windows) and, on Android, the
+        /// adaptive icon (night-blue background + the badge inside the launcher's mask).
         /// </summary>
         static void CreateIcon()
         {
             var icon = ImportIcon("AppIcon.png", false);
             if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
 #if UNITY_ANDROID
+            // Unity 6.7 keeps only the adaptive icon on Android (8.0 and later, the game's minimum)
             var background = ImportIcon("AppIconBackground.png", false);
             var foreground = ImportIcon("AppIconForeground.png", true);
-            var round = ImportIcon("AppIconRound.png", true);
             SetAndroidIcons(UnityEditor.Android.AndroidPlatformIconKind.Adaptive, background, foreground);
-            SetAndroidIcons(UnityEditor.Android.AndroidPlatformIconKind.Round, round);
-            SetAndroidIcons(UnityEditor.Android.AndroidPlatformIconKind.Legacy, icon);
 #endif
             Debug.Log("[Bootstrap] App icons set from the logo.");
         }
