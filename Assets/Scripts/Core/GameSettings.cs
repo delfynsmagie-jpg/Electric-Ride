@@ -17,6 +17,10 @@ namespace ElectricRide.Core
         public float masterVolume = 0.9f;
         public float engineVolume = 0.8f;
         public float ambienceVolume = 0.6f;
+        public float musicVolume = 0.55f;
+        /// <summary>Radio station (RadioPlayer.Stations): 0 = off, 1 Électro, 2 Chill, 3 Hip-hop, 4 Rock.</summary>
+        public int radioStation = 1;
+        public int radioTrack;
         public float cameraSensitivity = 1f;
         /// <summary>Camera vibration on rough ground and at speed (0 = off).</summary>
         public float cameraShake = 1f;
@@ -36,7 +40,8 @@ namespace ElectricRide.Core
             string json = PlayerPrefs.GetString(PrefKey, "");
             if (!string.IsNullOrEmpty(json))
             {
-                try { s = JsonUtility.FromJson<GameSettings>(json); }
+                // overwrite a fresh object so settings added in an update keep their defaults
+                try { s = new GameSettings(); JsonUtility.FromJsonOverwrite(json, s); }
                 catch (Exception e) { Debug.LogWarning("[Settings] unreadable, using defaults: " + e.Message); }
             }
             if (s == null) s = new GameSettings();
@@ -45,6 +50,9 @@ namespace ElectricRide.Core
             s.masterVolume = Mathf.Clamp01(s.masterVolume);
             s.engineVolume = Mathf.Clamp01(s.engineVolume);
             s.ambienceVolume = Mathf.Clamp01(s.ambienceVolume);
+            s.musicVolume = Mathf.Clamp01(s.musicVolume);
+            s.radioStation = Mathf.Clamp(s.radioStation, 0, 4);
+            s.radioTrack = Mathf.Max(0, s.radioTrack);
             s.cameraSensitivity = Mathf.Clamp(s.cameraSensitivity, 0.3f, 2.5f);
             s.cameraShake = Mathf.Clamp01(s.cameraShake);
             Current = s;
@@ -59,6 +67,13 @@ namespace ElectricRide.Core
             Application.targetFrameRate = targetFps;
             QualitySettings.vSyncCount = 0;
             AudioListener.volume = masterVolume;
+        }
+
+        /// <summary>Writes the settings without applying them again (small changes such as the radio track).</summary>
+        public void Persist()
+        {
+            PlayerPrefs.SetString(PrefKey, JsonUtility.ToJson(this));
+            PlayerPrefs.Save();
         }
 
         public void Save()

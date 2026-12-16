@@ -104,6 +104,9 @@ namespace ElectricRide.Core
             Menus = menus;
             CreateShops(menus, hud);
 
+            // radio (original tracks, keeps playing in the menus)
+            RadioPlayer.Create();
+
             ambience = new GameObject("CityAmbience").AddComponent<AudioSource>();
             ambience.clip = ProceduralAudio.CityAmbience();
             ambience.loop = true;

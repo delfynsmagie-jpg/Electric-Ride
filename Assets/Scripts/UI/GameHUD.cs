@@ -151,6 +151,7 @@ namespace ElectricRide.UI
 
             BuildWallet(safe);
             BuildScooterCard(safe);
+            BuildRadio(safe);
             BuildTopRight(safe);
             BuildSpeedometer(safe);
             miniMap = MiniMap.Create(safe, player);
@@ -201,6 +202,77 @@ namespace ElectricRide.UI
             batteryFill = UIFactory.AddImage(bf, UIFactory.RoundedSmall, UIFactory.Accent, false);
             var batTxt = UIFactory.NewRect("BatteryText", scooterCard, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(272f, 15f), new Vector2(80f, 36f));
             scooterBattery = UIFactory.Label(batTxt, "", 22, Color.white, TextAnchor.MiddleLeft);
+        }
+
+        // ------------------------------------------------------------------ radio chip
+
+        RectTransform radioChip;
+        Text radioText;
+        readonly RectTransform[] radioBars = new RectTransform[3];
+        float radioShow, radioWidth = 360f;
+
+        /// <summary>
+        /// Small radio chip under the scooter card: three bars dancing while music plays, the
+        /// station and the track. Tap = next station (Électro, Chill, Hip-hop, Rock, off).
+        /// It is wide for a few seconds when a track starts, then shows the station only.
+        /// </summary>
+        void BuildRadio(RectTransform safe)
+        {
+            radioChip = UIFactory.NewRect("Radio", safe, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -288f), new Vector2(360f, 54f));
+            var bg = UIFactory.AddImage(radioChip, UIFactory.RoundedSmall, UIFactory.Panel);
+            for (int i = 0; i < 3; i++)
+            {
+                radioBars[i] = UIFactory.NewRect("Bar" + i, radioChip, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(24f + i * 11f, 0f), new Vector2(7f, 20f));
+                UIFactory.AddImage(radioBars[i], UIFactory.RoundedSmall, UIFactory.Accent, false);
+            }
+            var textRt = UIFactory.NewRect("Text", radioChip, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(62f, 0f), new Vector2(286f, 40f));
+            radioText = UIFactory.Label(textRt, "", 20, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            radioText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var btn = radioChip.gameObject.AddComponent<HoldButton>();
+            btn.visual = bg;
+            btn.idle = UIFactory.Panel;
+            btn.held = new Color(UIFactory.Accent.r, UIFactory.Accent.g, UIFactory.Accent.b, 0.6f);
+            btn.Pressed += NextStation;
+            Audio.RadioPlayer.TrackStarted += OnTrack;
+        }
+
+        void OnTrack(int station, string title) => radioShow = 6f;
+
+        void NextStation()
+        {
+            var s = GameSettings.Ensure();
+            s.radioStation = (s.radioStation + 1) % Audio.RadioPlayer.StationNames.Length;
+            s.radioTrack = 0;
+            s.Save();
+            radioShow = 6f;
+        }
+
+        void RefreshRadio()
+        {
+            if (radioChip == null) return;
+            var radio = Audio.RadioPlayer.Current;
+            int st = radio != null ? radio.Station : 0;
+            bool on = st > 0;
+            radioShow -= Time.unscaledDeltaTime;
+            bool wide = radioShow > 0f;
+            string name = Audio.RadioPlayer.StationLongNames[Mathf.Clamp(st, 0, Audio.RadioPlayer.StationLongNames.Length - 1)];
+            string text = on && wide && radio.NowPlaying.Length > 0 ? name + "  ·  " + radio.NowPlaying : on ? name : "Radio éteinte · touche pour allumer";
+            if (text != radioText.text)
+            {
+                radioText.text = text;
+                radioText.color = on ? Color.white : UIFactory.TextDim;
+                radioWidth = Mathf.Clamp(radioText.preferredWidth + 82f, 200f, 560f);
+            }
+            float w = radioWidth;
+            var size = radioChip.sizeDelta;
+            size.x = Mathf.Lerp(size.x, w, 1f - Mathf.Exp(-10f * Time.unscaledDeltaTime));
+            radioChip.sizeDelta = size;
+            float time = Time.unscaledTime;
+            for (int i = 0; i < 3; i++)
+            {
+                float h = on ? 8f + 16f * Mathf.Abs(Mathf.Sin(time * (3.1f + i * 1.7f) + i * 1.3f)) : 6f;
+                radioBars[i].sizeDelta = new Vector2(7f, h);
+            }
         }
 
         void BuildTopRight(RectTransform safe)
@@ -269,6 +341,7 @@ namespace ElectricRide.UI
         {
             ReadInputs();
             RefreshVisibility();
+            RefreshRadio();
             RefreshTexts();
             RefreshNavigation();
         }
@@ -311,6 +384,7 @@ namespace ElectricRide.UI
                 if (kb.eKey.wasPressedThisFrame) Interact();
                 if (kb.mKey.wasPressedThisFrame) CycleMode();
                 if (kb.lKey.wasPressedThisFrame) ToggleLeds();
+                if (kb.rKey.wasPressedThisFrame) NextStation();
                 if (kb.tabKey.wasPressedThisFrame) PhoneRequested?.Invoke();
             }
             // PC: hold the right mouse button to look around
@@ -437,7 +511,11 @@ namespace ElectricRide.UI
             speechPanel.gameObject.SetActive(false);
         }
 
-        void OnDestroy() => MissionBoard.Notify -= ShowToast;
+        void OnDestroy()
+        {
+            MissionBoard.Notify -= ShowToast;
+            Audio.RadioPlayer.TrackStarted -= OnTrack;
+        }
 
         /// <summary>A person speaking (shop staff): name on top, what they say below.</summary>
         public void ShowSpeech(string who, string text)

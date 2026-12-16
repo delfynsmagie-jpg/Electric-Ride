@@ -10,10 +10,134 @@ namespace ElectricRide.Audio
     public static class ProceduralAudio
     {
         const int Rate = 44100;
-        static AudioClip motor, roll, squeal, chime, ambience, birds, wind, thump, crash, screech;
+        static AudioClip motor, roll, squeal, chime, ambience, birds, wind, thump, crash, screech, hiss;
+        static readonly AudioClip[] whine = new AudioClip[3], growl = new AudioClip[3];
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => motor = roll = squeal = chime = ambience = birds = wind = thump = crash = screech = null;
+        static void ResetStatics()
+        {
+            motor = roll = squeal = chime = ambience = birds = wind = thump = crash = screech = hiss = null;
+            for (int i = 0; i < 3; i++) whine[i] = growl[i] = null;
+        }
+
+        /// <summary>Reference electrical frequency of the small and medium motor loops (Hz): pitch = real frequency / this.</summary>
+        public const float MotorBaseHz = 160f;
+
+        /// <summary>
+        /// Reference frequency of the motor loops of a size: the big scooters reach 180 km/h,
+        /// so their loop is recorded higher to keep rising all the way (pitch stays under 3).
+        /// </summary>
+        public static float MotorBaseHzFor(int size) => size >= 2 ? 280f : MotorBaseHz;
+
+        /// <summary>
+        /// Hub motor whine at an electrical frequency of 160 Hz, played faster or slower to follow
+        /// the wheel exactly like a real brushless motor. Size 0 = small scooter (thin whistle on
+        /// the commutation harmonics), 1 = medium, 2 = big dual-motor (deep, with the second
+        /// motor slightly detuned so the two beat together, loop at 280 Hz). 1 s seamless loop.
+        /// </summary>
+        public static AudioClip MotorWhine(int size)
+        {
+            size = Mathf.Clamp(size, 0, 2);
+            if (whine[size] != null) return whine[size];
+            // (harmonic order, amplitude): 1-3 = the winding, 6/12/18 = six-step commutation
+            float[][] table =
+            {
+                new[] { 1f, 0.22f, 2f, 0.1f, 3f, 0.05f, 6f, 0.42f, 12f, 0.3f, 18f, 0.14f, 24f, 0.07f, 36f, 0.03f },
+                new[] { 1f, 0.4f, 2f, 0.2f, 3f, 0.1f, 6f, 0.38f, 12f, 0.2f, 18f, 0.09f, 24f, 0.04f },
+                new[] { 1f, 0.62f, 2f, 0.38f, 3f, 0.24f, 4f, 0.12f, 6f, 0.32f, 12f, 0.13f, 18f, 0.05f },
+            };
+            var h = table[size];
+            float baseHz = MotorBaseHzFor(size);
+            int n = Rate;
+            var data = new float[n];
+            float peak = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float v = 0f;
+                for (int k = 0; k < h.Length; k += 2)
+                    v += h[k + 1] * Mathf.Sin(2f * Mathf.PI * baseHz * h[k] * t + k * 0.7f);
+                if (size == 2)
+                {
+                    // second motor (front wheel) 1 Hz apart: a slow beat like a real dual-motor scooter
+                    v += 0.34f * Mathf.Sin(2f * Mathf.PI * (baseHz + 1f) * t + 0.3f);
+                    v += 0.16f * Mathf.Sin(2f * Mathf.PI * (baseHz + 1f) * 6f * t + 1.9f);
+                }
+                // one soft swell per wheel turn (pole pairs ~ 16)
+                v *= 1f + 0.08f * Mathf.Sin(2f * Mathf.PI * 10f * t);
+                data[i] = v;
+                peak = Mathf.Max(peak, Mathf.Abs(v));
+            }
+            Normalise(data, peak, 0.8f);
+            whine[size] = AudioClip.Create("MotorWhine" + size, n, 1, Rate, false);
+            whine[size].SetData(data, 0);
+            return whine[size];
+        }
+
+        /// <summary>
+        /// The rough buzz of a motor pulling hard (strong current): saturated commutation harmonics
+        /// with a grainy texture, louder and deeper on big scooters. Same 160 Hz base as the whine.
+        /// </summary>
+        public static AudioClip MotorGrowl(int size)
+        {
+            size = Mathf.Clamp(size, 0, 2);
+            if (growl[size] != null) return growl[size];
+            int n = Rate;
+            var data = new float[n];
+            float lp = 0f, peak = 0f;
+            float drive = 1.6f + size * 0.9f;
+            float baseHz = MotorBaseHzFor(size);
+            for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < n; i++)
+            {
+                lp += (Hash(i * 7 + 101 + size) - lp) * 0.02f;
+                if (pass == 0) continue;
+                float t = i / (float)Rate;
+                float w = 2f * Mathf.PI * baseHz * t;
+                float v = 0.5f * Mathf.Sin(w) + 0.3f * Mathf.Sin(3f * w + 0.4f) + 0.35f * Mathf.Sin(6f * w + 1.2f) + 0.12f * Mathf.Sin(12f * w);
+                if (size >= 1) v += 0.25f * Mathf.Sin(0.5f * w + 0.8f);             // sub-harmonic body
+                if (size == 2) v += 0.3f * Mathf.Sin(2f * Mathf.PI * (baseHz + 2f) * 0.5f * t);
+                v = (float)System.Math.Tanh(v * drive);                                  // the current saturates
+                v *= 0.75f + 2.2f * lp;                                                 // grainy
+                data[i] = v;
+                peak = Mathf.Max(peak, Mathf.Abs(v));
+            }
+            Normalise(data, peak, 0.75f);
+            growl[size] = AudioClip.Create("MotorGrowl" + size, n, 1, Rate, false);
+            growl[size].SetData(data, 0);
+            return growl[size];
+        }
+
+        /// <summary>Controller and coil whine: faint high hiss with a thin PWM tone, heard while the scooter is on.</summary>
+        public static AudioClip ControllerHiss()
+        {
+            if (hiss != null) return hiss;
+            int n = Rate;
+            var data = new float[n];
+            float lp = 0f, peak = 0f;
+            for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < n; i++)
+            {
+                float white = Hash(i * 5 + 333);
+                lp += (white - lp) * 0.35f;
+                if (pass == 0) continue;
+                float t = i / (float)Rate;
+                float v = (white - lp) * 0.5f + 0.18f * Mathf.Sin(2f * Mathf.PI * 7900f * t) + 0.06f * Mathf.Sin(2f * Mathf.PI * 3950f * t);
+                data[i] = v;
+                peak = Mathf.Max(peak, Mathf.Abs(v));
+            }
+            Normalise(data, peak, 0.5f);
+            hiss = AudioClip.Create("ControllerHiss", n, 1, Rate, false);
+            hiss.SetData(data, 0);
+            return hiss;
+        }
+
+        static void Normalise(float[] data, float peak, float target)
+        {
+            if (peak <= 1e-5f) return;
+            float k = target / peak;
+            for (int i = 0; i < data.Length; i++) data[i] *= k;
+        }
 
         /// <summary>Birdsong loop for the park and the woods: chirps and short trills at random.</summary>
         public static AudioClip Birdsong()

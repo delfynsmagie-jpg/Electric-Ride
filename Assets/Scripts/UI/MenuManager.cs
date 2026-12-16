@@ -1,4 +1,5 @@
 using System;
+using ElectricRide.Audio;
 using ElectricRide.Core;
 using ElectricRide.Missions;
 using ElectricRide.Player;
@@ -225,7 +226,7 @@ namespace ElectricRide.UI
         {
             var s = GameSettings.Ensure();
             var c = Open("PARAMÈTRES", new Vector2(1400f, 960f));
-            float y = -40f, step = 80f;
+            float y = -36f, step = 72f;
             const float ControlX = 560f, ControlW = 600f;
 
             Widgets.RowLabel(c, "Graphismes", y);
@@ -236,6 +237,11 @@ namespace ElectricRide.UI
             new Widgets.Segmented(c, new[] { "30 FPS", "60 FPS" }, s.targetFps >= 60 ? 1 : 0, new Vector2(0f, 1f), new Vector2(0f, 0.5f),
                 new Vector2(ControlX, y), ControlW, 64f, i => { s.targetFps = i == 1 ? 60 : 30; s.Save(); });
             y -= step;
+            Widgets.RowLabel(c, "Radio", y);
+            new Widgets.Segmented(c, RadioPlayer.StationNames, s.radioStation, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(ControlX, y),
+                ControlW, 64f, i => { s.radioStation = i; s.radioTrack = 0; s.Save(); }, 19);
+            y -= step;
+            SliderRow(c, "Volume de la musique", ref y, step, ControlX, ControlW, s.musicVolume, v => { s.musicVolume = v; s.Persist(); });
             SliderRow(c, "Volume général", ref y, step, ControlX, ControlW, s.masterVolume, v => { s.masterVolume = v; s.Save(); AudioListener.volume = v; });
             SliderRow(c, "Son de la trottinette", ref y, step, ControlX, ControlW, s.engineVolume, v => { s.engineVolume = v; s.Save(); });
             SliderRow(c, "Ambiance de la ville", ref y, step, ControlX, ControlW, s.ambienceVolume, v => { s.ambienceVolume = v; s.Save(); });
@@ -250,13 +256,14 @@ namespace ElectricRide.UI
             });
             y -= step;
             SliderRow(c, "Secousses de la caméra", ref y, step, ControlX, ControlW, s.cameraShake, v => { s.cameraShake = v; s.Save(); });
-            Widgets.RowLabel(c, "Afficher les FPS", y);
-            new Widgets.Segmented(c, new[] { "Non", "Oui" }, s.showFps ? 1 : 0, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(ControlX, y),
-                300f, 64f, i => { s.showFps = i == 1; s.Save(); });
-            y -= step;
+            // two small switches share the last row
             Widgets.RowLabel(c, "Vibrations", y);
             new Widgets.Segmented(c, new[] { "Non", "Oui" }, s.vibration ? 1 : 0, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(ControlX, y),
-                300f, 64f, i => { s.vibration = i == 1; s.Save(); });
+                200f, 64f, i => { s.vibration = i == 1; s.Save(); });
+            Line(c, "Compteur FPS", new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(ControlX + 228f, y), new Vector2(170f, 40f), 22, Color.white,
+                TextAnchor.MiddleLeft, FontStyle.Bold);
+            new Widgets.Segmented(c, new[] { "Non", "Oui" }, s.showFps ? 1 : 0, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(ControlX + 400f, y),
+                200f, 64f, i => { s.showFps = i == 1; s.Save(); });
             var ver = UIFactory.NewRect("Version", c, new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-130f, 52f), new Vector2(600f, 36f));
             UIFactory.Label(ver, "Electric Ride v" + Application.version + " · " + SystemInfo.deviceModel, 20, UIFactory.TextDim, TextAnchor.MiddleRight, FontStyle.Normal);
             // five quick taps on the version: the owner's code panel
