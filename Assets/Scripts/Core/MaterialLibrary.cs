@@ -62,6 +62,9 @@ namespace ElectricRide.Core
 
         public static bool UsesNormalMap(Material m) => m != null && normalMapped.Contains(m);
 
+        /// <summary>A material made earlier under this key (the weather tints the city's materials).</summary>
+        public static bool TryGet(string key, out Material m) => cache.TryGetValue(key, out m) && m != null;
+
         public static Material Lit(string key, Color color, float smoothness = 0.3f, float metallic = 0f,
             Texture2D texture = null, Vector2? tiling = null)
         {

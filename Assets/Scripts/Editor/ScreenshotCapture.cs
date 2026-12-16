@@ -420,6 +420,20 @@ namespace ElectricRide.EditorTools
             Shot(cam, dir, "59_pieces_storm_gt", studio4 + new Vector3(1.5f, 0.95f, -0.8f), studio4 + new Vector3(0f, 0.6f, 0f), 44f);
             UnityEngine.Object.DestroyImmediate(equipped.gameObject);
 
+            // the weather and the Grand Boulevard
+            var weather = WeatherSystem.Create(cam);
+            weather.Init();
+            Shot(cam, dir, "60_grand_boulevard", new Vector3(CityBuilder.RingX - 3f, 2.2f, -60f), new Vector3(CityBuilder.RingX, 1.2f, 40f), 62f);
+            Shot(cam, dir, "61_boulevard_aerien", new Vector3(CityBuilder.RingX + 60f, 90f, -CityBuilder.RingZ - 60f), new Vector3(60f, 0f, -40f), 60f);
+            weather.Preview(WeatherKind.Rain, 0.9f, 0f);
+            Shot(cam, dir, "62_pluie", new Vector3(4f, 2.2f, -20f), new Vector3(2f, 1.2f, 30f), 62f);
+            weather.Preview(WeatherKind.Storm, 1f, 0f);
+            Shot(cam, dir, "63_orage", new Vector3(-30f, 3f, -60f), new Vector3(10f, 4f, 10f), 64f);
+            weather.Preview(WeatherKind.Snow, 0.2f, 0.85f);
+            Shot(cam, dir, "64_neige", new Vector3(-50f, 2.6f, -22f), new Vector3(-92f, 1f, 8f), 62f);
+            weather.Restore();
+            UnityEngine.Object.DestroyImmediate(weather.gameObject);
+
             board.Abandon();
             UnityEngine.Object.DestroyImmediate(board.gameObject);
             Time.timeScale = 1f;

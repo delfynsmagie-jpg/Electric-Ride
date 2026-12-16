@@ -10,13 +10,13 @@ namespace ElectricRide.Audio
     public static class ProceduralAudio
     {
         const int Rate = 44100;
-        static AudioClip motor, roll, squeal, chime, ambience, birds, wind, thump, crash, screech, hiss;
+        static AudioClip motor, roll, squeal, chime, ambience, birds, wind, thump, crash, screech, hiss, rain, thunder;
         static readonly AudioClip[] whine = new AudioClip[3], growl = new AudioClip[3];
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
-            motor = roll = squeal = chime = ambience = birds = wind = thump = crash = screech = hiss = null;
+            motor = roll = squeal = chime = ambience = birds = wind = thump = crash = screech = hiss = rain = thunder = null;
             for (int i = 0; i < 3; i++) whine[i] = growl[i] = null;
         }
 
@@ -130,6 +130,60 @@ namespace ElectricRide.Audio
             hiss = AudioClip.Create("ControllerHiss", n, 1, Rate, false);
             hiss.SetData(data, 0);
             return hiss;
+        }
+
+        /// <summary>Rain on the city: dense patter (filtered noise with drop clicks), 3 s seamless loop, stereo-free.</summary>
+        public static AudioClip Rain()
+        {
+            if (rain != null) return rain;
+            int n = Rate * 3;
+            var data = new float[n];
+            float lp = 0f, hp = 0f, peak = 0f;
+            for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < n; i++)
+            {
+                float w = Hash(i * 13 + 71);
+                lp += (w - lp) * 0.45f;
+                hp += (lp - hp) * 0.04f;
+                if (pass == 0) continue;
+                float v = (lp - hp) * 0.9f;
+                // drops: short bright clicks at random
+                float d = Hash(i * 7 + 5);
+                if (d > 0.9985f) v += 0.6f * Hash(i * 3 + 9);
+                data[i] = v;
+                peak = Mathf.Max(peak, Mathf.Abs(v));
+            }
+            Normalise(data, peak, 0.7f);
+            rain = AudioClip.Create("Rain", n, 1, Rate, false);
+            rain.SetData(data, 0);
+            return rain;
+        }
+
+        /// <summary>A thunder clap rolling away: a sharp crack then a long low rumble (5 s).</summary>
+        public static AudioClip Thunder()
+        {
+            if (thunder != null) return thunder;
+            int n = Rate * 5;
+            var data = new float[n];
+            float lp = 0f, lp2 = 0f, peak = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float w = Hash(i * 3 + 999);
+                lp += (w - lp) * 0.02f;
+                lp2 += (lp - lp2) * 0.05f;
+                float crack = w * Mathf.Exp(-t * 18f) * 0.5f;
+                // rumbles in a few rolls
+                float roll = 1f + 0.6f * Mathf.Sin(t * 5.3f) * Mathf.Sin(t * 1.7f + 1f);
+                float env = Mathf.Min(1f, t * 8f) * Mathf.Exp(-t * 0.75f);
+                float v = crack + lp2 * 9f * env * roll;
+                data[i] = v;
+                peak = Mathf.Max(peak, Mathf.Abs(v));
+            }
+            Normalise(data, peak, 0.9f);
+            thunder = AudioClip.Create("Thunder", n, 1, Rate, false);
+            thunder.SetData(data, 0);
+            return thunder;
         }
 
         static void Normalise(float[] data, float peak, float target)

@@ -106,6 +106,8 @@ namespace ElectricRide.Core
 
             // radio (original tracks, keeps playing in the menus)
             RadioPlayer.Create();
+            // seasons from the real date, weather changing by itself
+            WeatherSystem.Create(MainCamera);
 
             ambience = new GameObject("CityAmbience").AddComponent<AudioSource>();
             ambience.clip = ProceduralAudio.CityAmbience();

@@ -234,6 +234,30 @@ namespace ElectricRide.UI
             btn.held = new Color(UIFactory.Accent.r, UIFactory.Accent.g, UIFactory.Accent.b, 0.6f);
             btn.Pressed += NextStation;
             Audio.RadioPlayer.TrackStarted += OnTrack;
+
+            // weather and temperature, under the radio
+            var wRt = UIFactory.NewRect("Weather", safe, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -350f), new Vector2(300f, 44f));
+            UIFactory.AddImage(wRt, UIFactory.RoundedSmall, new Color(0f, 0f, 0f, 0.32f), false);
+            var wtRt = UIFactory.NewRect("Text", wRt, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(280f, 36f));
+            weatherText = UIFactory.Label(wtRt, "", 19, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            weatherChip = wRt;
+        }
+
+        RectTransform weatherChip;
+        Text weatherText;
+        string weatherShown;
+
+        void RefreshWeather()
+        {
+            var w = WeatherSystem.Current;
+            if (weatherChip == null) return;
+            weatherChip.gameObject.SetActive(w != null);
+            if (w == null) return;
+            string t = Mathf.RoundToInt(w.temperature) + "°C  ·  " + WeatherSystem.KindName(w.kind) + "  ·  " + WeatherSystem.SeasonName(w.season);
+            if (t == weatherShown) return;
+            weatherShown = t;
+            weatherText.text = t;
+            weatherText.color = w.temperature <= 3f ? new Color(0.65f, 0.85f, 1f) : w.temperature >= 27f ? new Color(1f, 0.72f, 0.4f) : Color.white;
         }
 
         void OnTrack(int station, string title) => radioShow = 6f;
@@ -342,6 +366,7 @@ namespace ElectricRide.UI
             ReadInputs();
             RefreshVisibility();
             RefreshRadio();
+            RefreshWeather();
             RefreshTexts();
             RefreshNavigation();
         }

@@ -284,6 +284,18 @@ namespace ElectricRide.UI
             PowerRow(c, ref y, "Batterie infinie", "La batterie de ta trottinette reste pleine.", AdminPowers.InfiniteBattery, v => AdminPowers.InfiniteBattery = v);
             PowerRow(c, ref y, "Indestructible", "Les chutes n'abîment plus ta trottinette.", AdminPowers.Indestructible, v => AdminPowers.Indestructible = v);
             PowerRow(c, ref y, "Énergie infinie", "La barre d'énergie du sprint ne se vide plus.", AdminPowers.InfiniteEnergy, v => AdminPowers.InfiniteEnergy = v);
+            // weather on demand (AUTO = it changes by itself)
+            var w = WeatherSystem.Current;
+            Widgets.RowLabel(c, "Météo", y + 16f, 60f, 28);
+            Line(c, w != null ? "En ce moment : " + WeatherSystem.KindName(w.kind) + ", " + Mathf.RoundToInt(w.temperature) + "°C (" + WeatherSystem.SeasonName(w.season) + ")" : "",
+                new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(60f, y - 22f), new Vector2(760f, 30f), 19, UIFactory.TextDim, TextAnchor.MiddleLeft);
+            int current = w == null || w.forced == null ? 0 : (int)w.forced.Value + 1;
+            new Widgets.Segmented(c, new[] { "AUTO", "SOLEIL", "NUAGES", "PLUIE", "ORAGE", "NEIGE" }, current, new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                new Vector2(560f, y), 1000f, 68f, i =>
+                {
+                    if (WeatherSystem.Current != null) WeatherSystem.Current.Force(i == 0 ? (WeatherKind?)null : (WeatherKind)(i - 1));
+                    OpenAdmin();
+                }, 20);
             Line(c, "Ces pouvoirs ne marchent que sur ce téléphone déverrouillé.", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 40f),
                 new Vector2(1200f, 40f), 20, UIFactory.TextDim, TextAnchor.MiddleCenter);
         }
